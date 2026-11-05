@@ -18,7 +18,10 @@ Add-Record @(
     (ResultLine 'c1' 'a.bin 5 MB'),
     (SayLine "Here it is:`n`n``````powershell`n`$x = 1`nWrite-Output `$x`n```````n`nThat prints one." 'end_turn')
 )
-$ok = Wait-Rig '$script:chat.Count -ge 3 -and $ui.ChatPanel.Children.Count -ge 3' 10000
+# Earlier tests may leave the player on another chat for a few seconds:
+# follow this test's own record and wait until its words are on screen.
+[void](Rig '& $chatsFollow (Join-Path (Join-Path $projectsRoot "test-project") "rig-session.jsonl"); "ok"')
+$ok = Wait-Rig '$live.path -like "*rig-session.jsonl" -and @($script:chat | Where-Object { $_.text -eq "Show me the code" }).Count -ge 1 -and @($script:chat | Where-Object { $_.kind -eq "tool" }).Count -ge 1 -and $ui.ChatPanel.Children.Count -ge 3' 15000
 Start-Sleep -Milliseconds 800
 Check 'copy: the test conversation is drawn' $ok (Rig '"$($script:chat.Count)"')
 
@@ -81,7 +84,7 @@ Check 'copy: Ctrl+C copies selected conversation text' ("$($r.t)".Length -gt 0) 
 $r = RigJson '[System.Windows.Clipboard]::SetText("pasted words"); $ui.MessageInput.Text = ""; [void]$ui.MessageInput.Focus(); [System.Windows.Input.ApplicationCommands]::Paste.Execute($null, $ui.MessageInput); $t = $ui.MessageInput.Text; $ui.MessageInput.Text = ""; @{ t = $t } | ConvertTo-Json -Compress'
 Check 'paste: Ctrl+V puts copied text into the message box' ($r.t -eq 'pasted words') "$r"
 
-[void](Rig 'try { if ($script:clipKeep) { [System.Windows.Clipboard]::SetText($script:clipKeep) } } catch { }; "ok"')
+[void](Rig 'try { if ($script:clipKeep) { [System.Windows.Clipboard]::SetText($script:clipKeep) } } catch { }; $live.pinned = ""; "ok"')
 Reset-Record
 Check 'no new errors in the player''s error log' ((ErrSize) -eq $errBefore) (Get-Content $errLog -Tail 5 -ErrorAction SilentlyContinue | Out-String)
 Summary 'copy'

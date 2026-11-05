@@ -554,6 +554,8 @@ try {
             }
             [System.Windows.Input.Mouse]::OverrideCursor = $null
         })
+    # Filled by features.ps1 (loaded just before the window shows).
+    $featTick = $null; $featOnEntry = $null; $featReset = $null
     $ui = @{}
     foreach ($name in 'StateDot', 'Spinner', 'StateText', 'ExpandButton', 'ToggleButton', 'CloseButton', 'PictureBox',
         'Picture', 'NoPicture', 'DoneBanner', 'DoneText', 'ProjectText', 'TitleText', 'StepText', 'Progress',
@@ -3440,6 +3442,7 @@ try {
         }
         try { $entry = & $readEntry $line } catch { return }
         if (-not ($entry -is [System.Collections.IDictionary])) { return }
+        if ($featOnEntry) { try { & $featOnEntry $entry } catch { } }
         if (-not $script:loadingHistory -and "$($entry.type)" -eq 'assistant') { & $dropEarly }
         # How long after Claude wrote this line the player read it, noted in
         # lag.log, to show where a delay comes from when the player seems to
@@ -3664,6 +3667,7 @@ try {
         $live.model = $null; $live.effort = $null; $live.context = 0; $live.turnTokens = @{}; $live.lastTokens = 0
         # Changing to another chat is not "Claude has finished": no sound.
         $script:lastState = ''
+        if ($featReset) { try { & $featReset } catch { } }
         $script:recent.Clear(); $script:lastStep = ''; $script:lastStepTime = ''
         # The earlier conversation appears at once, not written out.
         $script:chat.Clear(); $script:tools.Clear(); $script:typingItem = $null; $script:chatDirty = $true; $script:forceFull = $true; & $wake
@@ -4500,7 +4504,11 @@ try {
                 }
             }
         }
-        if ($state -ne 'working' -and $script:lastState -eq 'working' -and -not $gaveUp) { [System.Media.SystemSounds]::Asterisk.Play() }
+        if ($state -ne 'working' -and $script:lastState -eq 'working' -and -not $gaveUp) {
+            # The sound can be turned off in the settings; the other alerts are in features.ps1.
+            if (-not $script:featCfg -or $script:featCfg.sound) { [System.Media.SystemSounds]::Asterisk.Play() }
+            if ($featTick) { try { & $featTick 'done' } catch { try { "$(Get-Date -Format s)  features: $_" | Add-Content -Path $errorLog } catch { } } }
+        }
         # A few seconds after Claude has finished, the memory the task used
         # up is given back to Windows (in a quiet moment, so it is not felt).
         if ($state -ne 'working' -and $script:lastState -eq 'working') { $script:tidyAt = (Get-Date).AddSeconds(4) }
@@ -4712,6 +4720,9 @@ try {
 
     # Shown as an ordinary window with its own message loop, not as a dialog:
     # hiding a dialog ends it, and the cross now hides the player.
+    # Extras (alerts, permission box, dashboard, settings, themes, hotkeys...).
+    $featFile = Join-Path $dir 'features.ps1'
+    if (Test-Path $featFile) { try { . $featFile } catch { "$(Get-Date -Format s)  features.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     $window.Add_Closed({ [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
     $window.Show()
     [System.Windows.Threading.Dispatcher]::Run()

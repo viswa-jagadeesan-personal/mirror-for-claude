@@ -1,0 +1,18 @@
+# Sample plugin for the Claude Mini Player. To use it, copy it to a name
+# ending in .ps1 in this folder and reopen the player (stop its powershell.exe,
+# then click the Mini Player button). Plain ASCII only.
+#
+# A plugin adds script blocks to these lists:
+#   $featPlugins.done   { param($title, $text) }   Claude has finished a task
+#   $featPlugins.entry  { param($entry) }          one entry of Claude's record was read
+#   $featPlugins.tick   { }                         about once a second
+# Useful names: $window, $ui (the player's parts), $live (what Claude is doing),
+# $say 'text' (the line above the message box), $featAlert 'title' 'text',
+# $featNote 'text' (writes to features.log).
+
+[void]$featPlugins.done.Add({
+        param($title, $text)
+        # Example: keep a list of finished tasks on the Desktop.
+        $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  $title"
+        Add-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'claude_finished.txt') -Value $line
+    })

@@ -12,6 +12,8 @@ $script:checks = 0; $script:fails = 0; $script:failList = New-Object System.Coll
 function Rig([string]$code, [int]$timeoutMs = 20000) {
     $cmd = Join-Path $script:rigHome 'rig_cmd.ps1'; $out = Join-Path $script:rigHome 'rig_out.txt'
     if (Test-Path $out) { [System.IO.File]::Delete($out) }
+    # A command an earlier, timed-out call left behind would block this one.
+    if (Test-Path $cmd) { try { [System.IO.File]::Delete($cmd) } catch { } }
     [System.IO.File]::WriteAllText("$cmd.tmp", $code, $script:utf8)
     [System.IO.File]::Move("$cmd.tmp", $cmd)
     $until = (Get-Date).AddMilliseconds($timeoutMs)

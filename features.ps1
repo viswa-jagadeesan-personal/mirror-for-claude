@@ -1,0 +1,897 @@
+# Extras for the mini player: alerts, the permission box, the dashboard,
+# settings, views, themes, hotkeys, snip, quick prompts and plugins.
+#
+# mini_player.ps1 dot-sources this file just before the window is shown, so
+# everything here can use the player's own names ($window, $ui, $dir, $live,
+# $launch, $say, $pasteAttachment, $jsonReader, $errorLog). It fills three
+# names the player calls (they start as $null there):
+#   $featTick     Claude has just finished a task
+#   $featOnEntry  one entry of Claude's record was read (a dictionary)
+#   $featReset    the player changed to another chat
+# Keep this file plain ASCII with no BOM (Windows PowerShell reads it as ANSI).
+# Nothing here may stop the player: every outside call is wrapped.
+
+$featLogPath = Join-Path $dir 'features.log'
+$featNote = {
+    param($text)
+    try {
+        if ((Test-Path $featLogPath) -and (Get-Item $featLogPath).Length -gt 300KB) { Move-Item $featLogPath "$featLogPath.old" -Force -Confirm:$false }
+        Add-Content -Path $featLogPath -Value "$(Get-Date -Format s)  $text" -Encoding ascii
+    }
+    catch { }
+}
+
+Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Collections.Concurrent;
+namespace MiniPlayerFeat {
+    public class HotKeys : System.Windows.Forms.NativeWindow {
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        public ConcurrentQueue<int> Hits = new ConcurrentQueue<int>();
+        System.Collections.Generic.List<int> ids = new System.Collections.Generic.List<int>();
+        public HotKeys() { CreateHandle(new System.Windows.Forms.CreateParams()); }
+        public bool Add(int id, uint mods, uint vk) { bool ok = RegisterHotKey(Handle, id, mods | 0x4000, vk); if (ok) ids.Add(id); return ok; }
+        public void Clear() { foreach (int id in ids) UnregisterHotKey(Handle, id); ids.Clear(); }
+        protected override void WndProc(ref System.Windows.Forms.Message m) { if (m.Msg == 0x0312) Hits.Enqueue(m.WParam.ToInt32()); base.WndProc(ref m); }
+    }
+    public static class Flash {
+        [StructLayout(LayoutKind.Sequential)] struct INFO { public uint size; public IntPtr hwnd; public uint flags; public uint count; public uint timeout; }
+        [DllImport("user32.dll")] static extern bool FlashWindowEx(ref INFO info);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        public static bool IsFront(IntPtr h) { return GetForegroundWindow() == h; }
+        public static void Start(IntPtr h) { INFO i = new INFO(); i.size = (uint)Marshal.SizeOf(i); i.hwnd = h; i.flags = 3 | 12; i.count = 0; i.timeout = 0; FlashWindowEx(ref i); }
+    }
+}
+'@
+
+# ---------------------------------------------------------------- settings
+$featSettingsPath = Join-Path $dir 'settings.json'
+$featDefaults = [ordered]@{
+    sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
+    alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'
+    prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
+}
+$script:featCfg = @{}
+$featLoad = {
+    $script:featCfg = @{}
+    foreach ($k in $featDefaults.Keys) { $script:featCfg[$k] = $featDefaults[$k] }
+    if (Test-Path $featSettingsPath) {
+        try {
+            $saved = [System.IO.File]::ReadAllText($featSettingsPath) | ConvertFrom-Json
+            foreach ($p in $saved.PSObject.Properties) { if ($featDefaults.Contains($p.Name)) { $script:featCfg[$p.Name] = $p.Value } }
+            $script:featCfg.prompts = @($script:featCfg.prompts | Where-Object { "$_".Trim() } | ForEach-Object { "$_" })
+        }
+        catch { & $featNote "settings.json could not be read, defaults used: $_" }
+    }
+}
+$featSave = {
+    try {
+        $text = [pscustomobject]$script:featCfg | ConvertTo-Json -Depth 4
+        [System.IO.File]::WriteAllText($featSettingsPath, $text, (New-Object System.Text.UTF8Encoding $false))
+    }
+    catch { & $featNote "settings could not be saved: $_" }
+}
+& $featLoad
+
+# ---------------------------------------------------------------- helpers
+# Work that may take long (git, node, the web) runs on its own thread; the
+# feature timer hands its result back on the window's thread.
+$script:featJobs = New-Object System.Collections.ArrayList
+$featRun = {
+    param([string]$code, $argument, [scriptblock]$done)
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript($code).AddArgument($argument)
+    [void]$script:featJobs.Add(@{ ps = $ps; handle = $ps.BeginInvoke(); done = $done; started = Get-Date })
+}
+$featCollect = {
+    for ($i = $script:featJobs.Count - 1; $i -ge 0; $i--) {
+        $job = $script:featJobs[$i]
+        $late = ((Get-Date) - $job.started).TotalSeconds -gt 120
+        if (-not $job.handle.IsCompleted -and -not $late) { continue }
+        $script:featJobs.RemoveAt($i)
+        $out = ''
+        try { if ($late) { $job.ps.Stop(); $out = 'TIMEOUT' } else { $out = ($job.ps.EndInvoke($job.handle) | Out-String).Trim() } } catch { $out = "ERROR: $_" }
+        try { $job.ps.Dispose() } catch { }
+        if ($job.done) { try { & $job.done $out } catch { & $featNote "job result: $_" } }
+    }
+}
+$featBrush = { param($hex) $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($hex)); $b.Freeze(); $b }
+$featText = {
+    param($text, $size = 12, $color = '#FFCCCCCC', $bold = $false)
+    $t = New-Object System.Windows.Controls.TextBlock
+    $t.Text = "$text"; $t.FontSize = $size; $t.Foreground = & $featBrush $color; $t.TextWrapping = 'Wrap'
+    if ($bold) { $t.FontWeight = 'SemiBold' }
+    $t
+}
+$featButton = {
+    param($label, $back = '#FF3C3C3C', [scriptblock]$click)
+    $b = New-Object System.Windows.Controls.Button
+    $b.Content = "$label"; $b.Padding = '10,3,10,4'; $b.Margin = '0,0,6,0'; $b.FontSize = 12
+    $b.Background = & $featBrush $back; $b.Foreground = & $featBrush '#FFFFFFFF'; $b.BorderBrush = & $featBrush '#FF5A5A5A'; $b.Cursor = 'Hand'
+    if ($click) { $b.Add_Click($click) }
+    $b
+}
+$featShort = { param($text, $max) $t = ("$text" -replace '\s+', ' ').Trim(); if ($t.Length -gt $max) { $t.Substring(0, $max - 3) + '...' } else { $t } }
+$featHandle = { (New-Object System.Windows.Interop.WindowInteropHelper $window).Handle }
+$featShowPlayer = { $window.Show(); if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }; try { [void]$window.Activate() } catch { } }
+
+# ---------------------------------------------------------------- plugins
+# Each plugins\*.ps1 is dot-sourced once at start. A plugin adds script
+# blocks to these lists (see plugins\example.ps1.txt):
+#   $featPlugins.done   { param($title, $text) }   Claude finished
+#   $featPlugins.entry  { param($entry) }          a record entry was read
+#   $featPlugins.tick   { }                         about twice a second
+$featPlugins = @{ done = New-Object System.Collections.ArrayList; entry = New-Object System.Collections.ArrayList; tick = New-Object System.Collections.ArrayList }
+$featPluginDir = Join-Path $dir 'plugins'
+$featCallPlugins = {
+    param($list, $a, $b)
+    foreach ($p in @($featPlugins[$list])) { try { & $p $a $b } catch { & $featNote "plugin ($list): $_" } }
+}
+if (Test-Path $featPluginDir) {
+    foreach ($pf in @(Get-ChildItem $featPluginDir -Filter '*.ps1' -File -ErrorAction SilentlyContinue)) {
+        try { . $pf.FullName; & $featNote "plugin loaded: $($pf.Name)" } catch { & $featNote "plugin $($pf.Name) failed to load: $_" }
+    }
+}
+
+# ---------------------------------------------------------------- alerts
+$script:featTray = $null
+$script:featVoice = $null
+$featAlert = {
+    param($title, $text, [switch]$Test)
+    $cfg = $script:featCfg
+    $front = $false
+    try { $front = $window.IsVisible -and [MiniPlayerFeat.Flash]::IsFront((& $featHandle)) } catch { }
+    if ($cfg.flash -and -not $front) { try { [MiniPlayerFeat.Flash]::Start((& $featHandle)) } catch { } }
+    if ($cfg.toast) {
+        try {
+            if (-not $script:featTray) {
+                Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+                $script:featTray = New-Object System.Windows.Forms.NotifyIcon
+                $script:featTray.Icon = [System.Drawing.SystemIcons]::Information
+                $script:featTray.Text = 'Claude Mini Player'
+                $script:featTray.Add_BalloonTipClicked({ & $featShowPlayer })
+                $script:featTray.Add_Click({ & $featShowPlayer })
+            }
+            $script:featTray.Visible = $true
+            $script:featTray.ShowBalloonTip(5000, "$title", (& $featShort $text 200), 'Info')
+        }
+        catch { & $featNote "toast: $_" }
+    }
+    if ($cfg.speak) {
+        try {
+            if (-not $script:featVoice) { Add-Type -AssemblyName System.Speech; $script:featVoice = New-Object System.Speech.Synthesis.SpeechSynthesizer }
+            $script:featVoice.SpeakAsyncCancelAll(); [void]$script:featVoice.SpeakAsync("$title")
+        }
+        catch { & $featNote "speak: $_" }
+    }
+    if ($cfg.nudge -and $window.IsVisible) {
+        $script:featNudge = 0; $script:featNudgeLeft = $window.Left
+        $nt = New-Object System.Windows.Threading.DispatcherTimer
+        $nt.Interval = [TimeSpan]::FromMilliseconds(40)
+        $nt.Add_Tick({
+                param($s, $e)
+                $script:featNudge++
+                if ($script:featNudge -ge 8) { $window.Left = $script:featNudgeLeft; $s.Stop(); return }
+                $window.Left = $script:featNudgeLeft + $(if ($script:featNudge % 2) { 6 } else { -6 })
+            })
+        $nt.Start()
+    }
+    $topic = "$($cfg.ntfy)".Trim()
+    $script:featNtfyTest = [bool]$Test
+    if ($topic) {
+        & $featRun {
+            param($a)
+            try {
+                $web = New-Object System.Net.WebClient
+                $web.Headers.Add('Title', $a.title)
+                $web.Encoding = [System.Text.Encoding]::UTF8
+                [void]$web.UploadString("https://ntfy.sh/$($a.topic)", $a.text)
+                'sent'
+            }
+            catch { "failed: $_" }
+        } @{ topic = $topic; title = (& $featShort $title 80); text = (& $featShort $text 300) } {
+            param($r)
+            if ($r -ne 'sent') { & $featNote "ntfy: $r" }
+            if ($script:featNtfyTest) { & $say $(if ($r -eq 'sent') { 'Test sent to your phone.' } else { "Phone alert failed: $r" }) }
+        }
+    }
+}
+$featTick = {
+    param($what)
+    $title = if ("$($live.customTitle)") { "$($live.customTitle)" } elseif ("$($live.title)") { "$($live.title)" } else { 'Claude' }
+    $text = "$($live.claude)"
+    if (-not $text) { $text = 'Claude has finished.' }
+    & $featAlert 'Claude has finished' "$title`n$text"
+    & $featCallPlugins 'done' $title $text
+}
+
+# ---------------------------------------------------------------- record entries
+$script:featCwd = ''
+$script:featFiles = [ordered]@{}
+$script:featTasks = New-Object System.Collections.ArrayList
+$featOnEntry = {
+    param($e)
+    if ($e.cwd) { $script:featCwd = "$($e.cwd)" }
+    if ($featPlugins.entry.Count) { & $featCallPlugins 'entry' $e }
+    if ("$($e.type)" -ne 'assistant' -or -not ($e.message -is [System.Collections.IDictionary])) { return }
+    $content = $e.message.content
+    if (-not ($content -is [System.Array])) { return }
+    foreach ($b in $content) {
+        if (-not ($b -is [System.Collections.IDictionary]) -or "$($b.type)" -ne 'tool_use') { continue }
+        $in = $b.input
+        if (-not ($in -is [System.Collections.IDictionary])) { continue }
+        $name = "$($b.name)"
+        $file = "$($in.file_path)$($in.notebook_path)"
+        if ($file -and $name -in 'Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit') {
+            $f = $script:featFiles[$file]
+            if (-not $f) { $f = @{ read = 0; changed = 0 }; $script:featFiles[$file] = $f }
+            if ($name -eq 'Read') { $f.read++ } else { $f.changed++ }
+            $f.at = Get-Date
+            if ($script:featFiles.Count -gt 400) { $script:featFiles.RemoveAt(0) }
+        }
+        elseif ($name -eq 'TodoWrite' -and $in.todos -is [System.Array]) {
+            $script:featTasks.Clear()
+            foreach ($t in $in.todos) { [void]$script:featTasks.Add(@{ id = "$($script:featTasks.Count + 1)"; text = "$($t.content)"; status = "$($t.status)" }) }
+        }
+        elseif ($name -eq 'TaskCreate') {
+            [void]$script:featTasks.Add(@{ id = "$($script:featTasks.Count + 1)"; text = "$($in.subject)$(if (-not $in.subject) { $in.description })"; status = 'pending' })
+        }
+        elseif ($name -eq 'TaskUpdate') {
+            foreach ($t in $script:featTasks) { if ($t.id -eq "$($in.taskId)" -and "$($in.status)") { $t.status = "$($in.status)" } }
+        }
+    }
+    $script:featDashDirty = $true
+}
+$featReset = {
+    $script:featFiles.Clear(); $script:featTasks.Clear(); $script:featCwd = ''; $script:featDashDirty = $true
+}
+
+# ---------------------------------------------------------------- permission box
+$permFile = Join-Path $dir 'bridge\permission.json'
+$permAnswerFile = Join-Path $dir 'bridge\permission_answer.json'
+$script:permShown = ''; $script:permAnswered = ''
+$permBox = New-Object System.Windows.Controls.Border
+$permBox.Background = & $featBrush '#FF3C3C3C'; $permBox.BorderBrush = & $featBrush '#FF474747'; $permBox.BorderThickness = 1
+$permBox.CornerRadius = 6; $permBox.Padding = '12,10,12,10'; $permBox.Margin = '8,0,8,4'
+$permBox.VerticalAlignment = 'Bottom'; $permBox.Visibility = 'Collapsed'
+[System.Windows.Controls.Panel]::SetZIndex($permBox, 6)
+[System.Windows.Controls.Grid]::SetRow($permBox, 3)
+$permStack = New-Object System.Windows.Controls.StackPanel
+$permBox.Child = $permStack
+try { [void]$ui.QuestionScroll.Parent.Children.Add($permBox) } catch { & $featNote "permission box could not be placed: $_" }
+
+$permAnswer = {
+    param($id, $action)
+    $permBox.Visibility = 'Collapsed'; $script:permAnswered = $id; $script:permShown = ''
+    try {
+        $tmp = "$permAnswerFile.tmp"
+        [System.IO.File]::WriteAllText($tmp, (@{ id = $id; action = $action } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
+        if (Test-Path $permAnswerFile) { [System.IO.File]::Delete($permAnswerFile) }
+        [System.IO.File]::Move($tmp, $permAnswerFile)
+        & $say $(switch ($action) { 'allow' { 'Allowed.' } 'always' { 'Allowed, and Claude will not ask again for this.' } default { 'Denied.' } })
+    }
+    catch { & $featNote "permission answer: $_"; & $say 'The answer could not be passed on. Please answer in VS Code.' }
+}
+$permDetail = {
+    param($tool, $in)
+    if (-not ($in -is [System.Collections.IDictionary])) { return '' }
+    switch -Regex ($tool) {
+        '^(Bash|PowerShell)$' { return "$($in.command)" }
+        '^(Edit|MultiEdit)$' { return "$($in.file_path)`n- $(& $featShort $in.old_string 160)`n+ $(& $featShort $in.new_string 160)" }
+        '^(Write|Read|NotebookEdit)$' { return "$($in.file_path)$($in.notebook_path)" }
+        '^WebFetch$' { return "$($in.url)" }
+    }
+    try { return (& $featShort ($jsonReader.Serialize($in)) 500) } catch { return '' }
+}
+$permRender = {
+    param($req)
+    $permStack.Children.Clear()
+    $id = "$($req.id)"
+    $head = & $featText 'Allow this?' 11 '#FFA1A1A1'
+    [void]$permStack.Children.Add($head)
+    $words = & $featText "$($req.words)" 13 '#FFCCCCCC' $true
+    $words.Margin = '0,2,0,6'
+    [void]$permStack.Children.Add($words)
+    $detail = & $permDetail "$($req.tool)" $req.input
+    if ($detail) {
+        $box = New-Object System.Windows.Controls.TextBox
+        $box.Text = $detail; $box.IsReadOnly = $true; $box.TextWrapping = 'Wrap'; $box.MaxHeight = 110
+        $box.VerticalScrollBarVisibility = 'Auto'; $box.FontFamily = 'Consolas'; $box.FontSize = 11.5
+        $box.Background = & $featBrush '#FF161616'; $box.Foreground = & $featBrush '#FFCCCCCC'; $box.BorderThickness = 0; $box.Padding = '6,4,6,4'
+        $box.Margin = '0,0,0,8'
+        [void]$permStack.Children.Add($box)
+    }
+    $row = New-Object System.Windows.Controls.WrapPanel
+    $script:permId = $id
+    [void]$row.Children.Add((& $featButton 'Allow' '#FF0E639C' { & $permAnswer $script:permId 'allow' }))
+    if ($req.canAlways) { [void]$row.Children.Add((& $featButton 'Always allow' '#FF3C3C3C' { & $permAnswer $script:permId 'always' })) }
+    [void]$row.Children.Add((& $featButton 'Deny' '#FF3C3C3C' { & $permAnswer $script:permId 'deny' }))
+    $folder = if ("$($req.cwd)") { Split-Path -Leaf "$($req.cwd)" } else { '' }
+    $where = & $featText "$folder  ($($req.tool))".Trim() 11 '#FF777777'
+    $where.VerticalAlignment = 'Center'
+    [void]$row.Children.Add($where)
+    [void]$permStack.Children.Add($row)
+    $permBox.Visibility = 'Visible'
+}
+$permCheck = {
+    if (-not (Test-Path $permFile)) {
+        if ($permBox.Visibility -eq 'Visible') { $permBox.Visibility = 'Collapsed'; $script:permShown = '' }
+        return
+    }
+    if (-not $script:featCfg.permissionBox) { return }
+    $req = $null
+    try { $req = $jsonReader.DeserializeObject([System.IO.File]::ReadAllText($permFile)) } catch { return }
+    if (-not ($req -is [System.Collections.IDictionary])) { return }
+    $id = "$($req.id)"
+    if (-not $id -or $id -eq $script:permShown -or $id -eq $script:permAnswered) { return }
+    $script:permShown = $id
+    & $permRender $req
+    if ($script:featCfg.alertOnAsk) { & $featAlert 'Claude needs your OK' "$($req.words)" }
+}
+
+# ---------------------------------------------------------------- views
+$script:featViewApplied = ''
+$featApplyView = {
+    $view = "$($script:featCfg.view)"
+    if ($view -eq $script:featViewApplied) { return }
+    if ($script:featViewApplied -eq 'compact' -and $script:featTallHeight) { $window.Height = $script:featTallHeight }
+    switch ($view) {
+        'compact' {
+            $ui.PictureBox.Visibility = 'Collapsed'; $ui.ClaudeBox.Visibility = 'Collapsed'
+            $script:featTallHeight = $window.Height; $window.Height = [Math]::Max($window.MinHeight, 170)
+        }
+        'chat' { $ui.PictureBox.Visibility = 'Collapsed'; $ui.ClaudeBox.Visibility = 'Visible' }
+        default { $ui.ClaudeBox.Visibility = 'Visible' }
+    }
+    $script:featViewApplied = $view
+}
+$featNextView = {
+    $order = @('normal', 'chat', 'compact')
+    $i = [Array]::IndexOf($order, "$($script:featCfg.view)")
+    $script:featCfg.view = $order[($i + 1) % $order.Count]
+    & $featApplyView; & $featSave
+    & $say "View: $($script:featCfg.view)"
+}
+
+# ---------------------------------------------------------------- themes
+# The player's colours are fixed in its layout, so a theme swaps known
+# colours for others wherever they appear. What was swapped is remembered
+# so going back to the dark theme puts the old colours back.
+$featThemes = @{
+    light    = @{
+        '#FF252526' = '#FFF3F3F3'; '#FF303031' = '#FFE4E4E4'; '#FF3C3C3C' = '#FFFFFFFF'; '#FF474747' = '#FFC4C4C4'; '#FF414141' = '#FFC4C4C4'
+        '#FFCCCCCC' = '#FF1F1F1F'; '#FFBABABA' = '#FF333333'; '#FF9A9A9A' = '#FF5F5F5F'; '#FF828282' = '#FF616161'; '#FF777777' = '#FF6A6A6A'
+        '#FF989898' = '#FF616161'; '#FFA1A1A1' = '#FF5F5F5F'; '#FF161616' = '#FFEAEAEA'; '#FF1A1A1B' = '#FFEDEDED'; '#FF3B3B3C' = '#FFDDDDDD'
+        '#FF4A4A4A' = '#FFDADADA'; '#FF383838' = '#FFDADADA'; '#FF181818' = '#FFE0E0E0'; '#FF1E2A22' = '#FFE3F2E7'; '#FF5B5B5B' = '#FF8A8A8A'
+    }
+    contrast = @{
+        '#FF252526' = '#FF000000'; '#FF303031' = '#FF000000'; '#FF3C3C3C' = '#FF0A0A0A'; '#FF474747' = '#FF6FC3DF'; '#FF414141' = '#FF6FC3DF'
+        '#FFCCCCCC' = '#FFFFFFFF'; '#FFBABABA' = '#FFFFFFFF'; '#FF9A9A9A' = '#FFE0E0E0'; '#FF828282' = '#FFE0E0E0'; '#FF777777' = '#FFD0D0D0'
+        '#FF989898' = '#FFE0E0E0'; '#FFA1A1A1' = '#FFE0E0E0'; '#FF161616' = '#FF000000'; '#FF1A1A1B' = '#FF000000'; '#FF3B3B3C' = '#FF1A1A1A'
+        '#FF4A4A4A' = '#FF1A1A1A'; '#FF383838' = '#FF1A1A1A'; '#FF181818' = '#FF000000'
+    }
+}
+$script:featSwapped = New-Object System.Collections.ArrayList
+$featBrushProps = @('Background', 'Foreground', 'BorderBrush', 'Fill', 'Stroke')
+$featPaint = {
+    param($root, $map)
+    if (-not $root) { return }
+    $todo = New-Object System.Collections.Stack
+    $todo.Push($root)
+    while ($todo.Count) {
+        $el = $todo.Pop()
+        foreach ($prop in $featBrushProps) {
+            $p = $null
+            try { $p = $el.GetType().GetProperty($prop) } catch { }
+            if (-not $p -or -not $p.CanWrite) { continue }
+            $brush = $null
+            try { $brush = $p.GetValue($el) } catch { continue }
+            if (-not ($brush -is [System.Windows.Media.SolidColorBrush])) { continue }
+            $new = $map["$($brush.Color)"]
+            if (-not $new) { continue }
+            try { $p.SetValue($el, (& $featBrush $new)); [void]$script:featSwapped.Add(@((New-Object System.WeakReference $el), $p, $brush)) } catch { }
+        }
+        if ($el -is [System.Windows.Media.Visual]) {
+            $n = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el)
+            for ($i = 0; $i -lt $n; $i++) { $todo.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) }
+        }
+    }
+    if ($script:featSwapped.Count -gt 20000) {
+        $alive = @($script:featSwapped | Where-Object { $_[0].IsAlive })
+        $script:featSwapped.Clear(); foreach ($a in $alive) { [void]$script:featSwapped.Add($a) }
+    }
+}
+$script:featThemeApplied = 'dark'
+$featApplyTheme = {
+    $theme = "$($script:featCfg.theme)"
+    if ($theme -ne $script:featThemeApplied) {
+        foreach ($s in $script:featSwapped) { $el = $s[0].Target; if ($el) { try { $s[1].SetValue($el, $s[2]) } catch { } } }
+        $script:featSwapped.Clear()
+        $script:featThemeApplied = $theme
+        $script:featChatFirst = $null
+        if ($featThemes[$theme]) { & $featPaint $window $featThemes[$theme] }
+        return
+    }
+    $map = $featThemes[$theme]
+    if (-not $map) { return }
+    # Afterwards only what the player draws anew is painted: the newest rows
+    # of the conversation, the question box and the bottom area. The whole
+    # window is painted again when the conversation was redrawn from the top.
+    $first = if ($ui.ChatPanel.Children.Count) { $ui.ChatPanel.Children[0] } else { $null }
+    if (-not [object]::ReferenceEquals($first, $script:featChatFirst)) { $script:featChatFirst = $first; & $featPaint $window $map; return }
+    $kids = $ui.ChatPanel.Children
+    for ($i = [Math]::Max(0, $kids.Count - 3); $i -lt $kids.Count; $i++) { & $featPaint $kids[$i] $map }
+    foreach ($part in @($ui.QuestionPanel, $ui.QueuePanel, $ui.ThinkRow, $ui.WorkRow, $ui.BottomRow, $ui.AttachRow)) { & $featPaint $part $map }
+}
+
+# ---------------------------------------------------------------- quick prompts
+$featPromptsMenu = New-Object System.Windows.Controls.ContextMenu
+$featUsePrompt = {
+    param($text)
+    & $featShowPlayer
+    $box = $ui.MessageInput
+    if ("$($box.Text)".Trim()) { $box.Text = "$($box.Text.TrimEnd()) $text" } else { $box.Text = "$text" }
+    $box.CaretIndex = $box.Text.Length
+    [void]$box.Focus()
+    & $say 'Press Enter to send.'
+}
+$featOpenPrompts = {
+    param($target)
+    $featPromptsMenu.Items.Clear()
+    $n = 0
+    foreach ($p in @($script:featCfg.prompts)) {
+        $n++
+        $item = New-Object System.Windows.Controls.MenuItem
+        $item.Header = $(if ($n -le 9) { "$n   $p" } else { "$p" })
+        $item.Tag = "$p"
+        $item.Add_Click({ param($s, $e) & $featUsePrompt $s.Tag })
+        [void]$featPromptsMenu.Items.Add($item)
+    }
+    [void]$featPromptsMenu.Items.Add((New-Object System.Windows.Controls.Separator))
+    $edit = New-Object System.Windows.Controls.MenuItem
+    $edit.Header = 'Change these...'
+    $edit.Add_Click({ & $featOpenSettings })
+    [void]$featPromptsMenu.Items.Add($edit)
+    $featPromptsMenu.PlacementTarget = $target
+    $featPromptsMenu.Placement = 'Top'
+    $featPromptsMenu.IsOpen = $true
+}
+
+# ---------------------------------------------------------------- snip
+$script:featSnipUntil = $null
+$featSnip = {
+    $script:featSnipSeq = [MiniPlayer.Native]::GetClipboardSequenceNumber()
+    $script:featSnipUntil = (Get-Date).AddSeconds(90)
+    try { & $launch 'ms-screenclip:' $null } catch { & $featNote "snip: $_"; $script:featSnipUntil = $null; return }
+    & $say 'Draw a box around what you want. It is added to your message.'
+}
+$featSnipCheck = {
+    if (-not $script:featSnipUntil) { return }
+    if ((Get-Date) -gt $script:featSnipUntil) { $script:featSnipUntil = $null; & $say ''; return }
+    if ([MiniPlayer.Native]::GetClipboardSequenceNumber() -eq $script:featSnipSeq) { return }
+    $script:featSnipSeq = [MiniPlayer.Native]::GetClipboardSequenceNumber()
+    $has = $false
+    try { $has = [System.Windows.Clipboard]::ContainsImage() } catch { }
+    if (-not $has) { return }
+    $script:featSnipUntil = $null
+    & $featShowPlayer
+    [void](& $pasteAttachment)
+    [void]$ui.MessageInput.Focus()
+    & $say 'Picture added. Type your message and press Enter.'
+}
+
+# ---------------------------------------------------------------- dashboard
+$featDashXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Claude Dashboard" Width="520" Height="600" Topmost="True" Background="#FF252526" WindowStartupLocation="Manual"
+        FontFamily="Segoe UI" ShowInTaskbar="True">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <WrapPanel x:Name="Tabs" Grid.Row="0" Margin="10,10,10,4"/>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="10,4,4,4">
+      <StackPanel x:Name="Body" Margin="0,0,8,0"/>
+    </ScrollViewer>
+    <TextBlock x:Name="Foot" Grid.Row="2" Margin="12,4,12,8" Foreground="#FF828282" FontSize="11" TextWrapping="Wrap"/>
+  </Grid>
+</Window>
+'@
+$script:featDash = $null; $script:featDashTab = 'files'
+$script:featUsage = $null; $script:featUsageAt = [datetime]::MinValue; $script:featUsageBusy = $false
+$script:featGit = $null; $script:featGitAt = [datetime]::MinValue; $script:featGitBusy = $false; $script:featGitFor = ''
+$featNum = { param($n) $n = [double]$n; if ($n -ge 1e6) { '{0:0.0}M' -f ($n / 1e6) } elseif ($n -ge 1e3) { '{0:0.0}k' -f ($n / 1e3) } else { "$n" } }
+$featUsageRefresh = {
+    if ($script:featUsageBusy) { return }
+    $script:featUsageBusy = $true
+    & $featRun {
+        param($a)
+        $out = & node $a.script scan $a.out 2>&1
+        if ($LASTEXITCODE) { "ERROR: $out" } else { 'ok' }
+    } @{ script = (Join-Path $dir 'usage_scan.js'); out = (Join-Path $dir 'usage.json') } {
+        param($r)
+        $script:featUsageBusy = $false; $script:featUsageAt = Get-Date
+        if ($r -ne 'ok') { & $featNote "usage scan: $r"; return }
+        try { $script:featUsage = $jsonReader.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $dir 'usage.json'))) } catch { }
+        $script:featDashDirty = $true
+    }
+}
+$featGitRefresh = {
+    $cwd = $script:featCwd
+    if (-not $cwd -or $script:featGitBusy) { return }
+    $script:featGitBusy = $true; $script:featGitFor = $cwd
+    & $featRun {
+        param($cwd)
+        $r = @{}
+        $r.inside = ((& git -C $cwd rev-parse --is-inside-work-tree 2>$null) -eq 'true')
+        if ($r.inside) {
+            $r.branch = "$(& git -C $cwd rev-parse --abbrev-ref HEAD 2>$null)"
+            $r.remote = "$(& git -C $cwd remote get-url origin 2>$null)"
+            $r.changed = @(& git -C $cwd status --porcelain 2>$null).Count
+            $ahead = & git -C $cwd rev-list --count '@{u}..HEAD' 2>$null
+            $r.upstream = ($LASTEXITCODE -eq 0)
+            $r.ahead = if ($r.upstream) { [int]"$ahead" } else { [int]"$(& git -C $cwd rev-list --count HEAD 2>$null)" }
+            $r.log = @(& git -C $cwd log -8 '--pretty=format:%h  %s  (%cr)' 2>$null)
+        }
+        $r | ConvertTo-Json -Compress -Depth 3
+    } $cwd {
+        param($r)
+        $script:featGitBusy = $false; $script:featGitAt = Get-Date
+        try { $script:featGit = $r | ConvertFrom-Json } catch { $script:featGit = $null; & $featNote "git status: $r" }
+        $script:featDashDirty = $true
+    }
+}
+$featPush = {
+    $g = $script:featGit; $cwd = $script:featGitFor
+    if (-not $g -or -not $cwd) { return }
+    $ask = [System.Windows.MessageBox]::Show("Push $($g.ahead) commit(s) of $(Split-Path -Leaf $cwd) ($($g.branch)) to GitHub now?", 'Push to GitHub', 'YesNo', 'Question')
+    if ("$ask" -ne 'Yes') { return }
+    $script:featPushNote = 'Pushing...'; $script:featDashDirty = $true
+    & $featRun {
+        param($cwd)
+        $out = & git -C $cwd push 2>&1 | Out-String
+        "$LASTEXITCODE|$out"
+    } $cwd {
+        param($r)
+        $code, $out = $r -split '\|', 2
+        $script:featPushNote = if ($code -eq '0') { "Pushed to GitHub." } else { "Push to GitHub failed: $(& $featShort $out 300)" }
+        & $featNote "push $cwd -> $code $(& $featShort $out 300)"
+        $script:featGitAt = [datetime]::MinValue; $script:featDashDirty = $true
+    }
+}
+$featDashRow = {
+    param($text, $sub, $color = '#FFCCCCCC', [scriptblock]$click, $tag)
+    $b = New-Object System.Windows.Controls.Border
+    $b.Padding = '6,4,6,4'; $b.Margin = '0,0,0,2'; $b.CornerRadius = 4; $b.Background = & $featBrush '#FF2D2D2E'
+    $s = New-Object System.Windows.Controls.StackPanel
+    [void]$s.Children.Add((& $featText $text 12.5 $color))
+    if ($sub) { [void]$s.Children.Add((& $featText $sub 11 '#FF828282')) }
+    $b.Child = $s
+    if ($click) { $b.Cursor = 'Hand'; $b.Tag = $tag; $b.Add_MouseLeftButtonUp($click) }
+    $b
+}
+$featDashHeading = { param($text) $t = & $featText $text 13 '#FFCCCCCC' $true; $t.Margin = '0,10,0,4'; $t }
+$featRenderDash = {
+    $d = $script:featDash
+    if (-not $d -or -not $d.win.IsVisible) { return }
+    $script:featDashDirty = $false
+    foreach ($t in $d.tabs.Children) { $t.Background = & $featBrush $(if ($t.Tag -eq $script:featDashTab) { '#FF0E639C' } else { '#FF3C3C3C' }) }
+    $body = $d.body; $body.Children.Clear()
+    $add = { param($el) [void]$body.Children.Add($el) }
+    switch ($script:featDashTab) {
+        'files' {
+            if (-not $script:featFiles.Count) { & $add (& $featText 'No files read or changed in this chat yet.' 12 '#FF828282'); break }
+            $changed = @($script:featFiles.Keys | Where-Object { $script:featFiles[$_].changed })
+            $read = @($script:featFiles.Keys | Where-Object { -not $script:featFiles[$_].changed })
+            foreach ($group in @(@('Changed', $changed), @('Only read', $read))) {
+                if (-not $group[1].Count) { continue }
+                & $add (& $featDashHeading "$($group[0]) ($($group[1].Count))")
+                foreach ($f in ($group[1] | Sort-Object { $script:featFiles[$_].at } -Descending)) {
+                    $i = $script:featFiles[$f]
+                    $sub = "$f  -  $(if ($i.changed) { "changed $($i.changed)x" })$(if ($i.changed -and $i.read) { ', ' })$(if ($i.read) { "read $($i.read)x" })"
+                    & $add (& $featDashRow (Split-Path -Leaf $f) $sub '#FFCCCCCC' { param($s, $e) try { & $launch 'code' "-g `"$($s.Tag)`"" } catch { } } $f)
+                }
+            }
+            $d.foot.Text = 'Click a file to open it in VS Code.'
+        }
+        'tasks' {
+            if (-not $script:featTasks.Count) { & $add (& $featText 'Claude has not made a task list in this chat.' 12 '#FF828282'); break }
+            $doneCount = @($script:featTasks | Where-Object { $_.status -eq 'completed' }).Count
+            & $add (& $featDashHeading "$doneCount of $($script:featTasks.Count) done")
+            foreach ($t in $script:featTasks) {
+                $mark = switch ($t.status) { 'completed' { [char]0x2714 } 'in_progress' { [char]0x25B6 } default { [char]0x25CB } }
+                $color = switch ($t.status) { 'completed' { '#FF74C991' } 'in_progress' { '#FFE2C08D' } default { '#FFCCCCCC' } }
+                & $add (& $featDashRow "$mark  $($t.text)" '' $color)
+            }
+            $d.foot.Text = ''
+        }
+        'usage' {
+            $u = $script:featUsage
+            if (-not $u) { & $add (& $featText 'Counting tokens from your records...' 12 '#FF828282'); break }
+            $tot = $u.todayUsage.total
+            & $add (& $featDashHeading "Today ($($u.today))")
+            & $add (& $featDashRow "$(& $featNum ($tot.input + $tot.output + $tot.cacheRead + $tot.cacheWrite)) tokens in all" "written by Claude $(& $featNum $tot.output)  -  read fresh $(& $featNum $tot.input)  -  from cache $(& $featNum $tot.cacheRead)  -  to cache $(& $featNum $tot.cacheWrite)  -  $($tot.messages) replies")
+            foreach ($k in @($u.todayUsage.byModel.Keys)) { $m = $u.todayUsage.byModel[$k]; & $add (& $featDashRow "  $k" "$(& $featNum ($m.input + $m.output + $m.cacheRead + $m.cacheWrite)) tokens, $($m.messages) replies" '#FFBABABA') }
+            $mt = $u.monthUsage.total
+            & $add (& $featDashHeading "This month ($($u.month))")
+            & $add (& $featDashRow "$(& $featNum ($mt.input + $mt.output + $mt.cacheRead + $mt.cacheWrite)) tokens in all" "written by Claude $(& $featNum $mt.output)  -  $($mt.messages) replies")
+            & $add (& $featDashHeading 'Last 14 days')
+            $max = 1; foreach ($day in $u.last14) { if ($day.tokens -gt $max) { $max = $day.tokens } }
+            foreach ($day in $u.last14) {
+                $g = New-Object System.Windows.Controls.Grid
+                $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = 80
+                $c2 = New-Object System.Windows.Controls.ColumnDefinition
+                $c3 = New-Object System.Windows.Controls.ColumnDefinition; $c3.Width = 60
+                $g.ColumnDefinitions.Add($c1); $g.ColumnDefinitions.Add($c2); $g.ColumnDefinitions.Add($c3)
+                $l = & $featText ("$($day.day)".Substring(5)) 11 '#FF9A9A9A'
+                $bar = New-Object System.Windows.Shapes.Rectangle
+                $bar.Height = 9; $bar.RadiusX = 2; $bar.RadiusY = 2; $bar.HorizontalAlignment = 'Left'; $bar.Fill = & $featBrush '#FFD97757'
+                $bar.Width = [Math]::Max(1, 300 * $day.tokens / $max)
+                $n = & $featText (& $featNum $day.tokens) 11 '#FF9A9A9A'
+                [System.Windows.Controls.Grid]::SetColumn($bar, 1); [System.Windows.Controls.Grid]::SetColumn($n, 2)
+                [void]$g.Children.Add($l); [void]$g.Children.Add($bar); [void]$g.Children.Add($n); $g.Margin = '0,1,0,1'
+                & $add $g
+            }
+            $btn = & $featButton 'Make a report of today' '#FF0E639C' {
+                & $say 'Making the day report...'
+                & $featRun { param($s) & node $s report 2>&1 | Out-String } (Join-Path $dir 'usage_scan.js') {
+                    param($r)
+                    $file = "$r".Trim()
+                    if (Test-Path $file) { & $launch $file $null; & $say "Report saved: $file" } else { & $say 'The report could not be made.'; & $featNote "report: $r" }
+                }
+            }
+            $btn.Margin = '0,12,0,0'; $btn.HorizontalAlignment = 'Left'
+            & $add $btn
+            $d.foot.Text = "Counted $(([datetime]$script:featUsageAt).ToString('HH:mm:ss')). Tokens are counted from your own Claude records on this laptop."
+        }
+        'sessions' {
+            $u = $script:featUsage
+            if (-not $u) { & $add (& $featText 'Reading your chats...' 12 '#FF828282'); break }
+            foreach ($s in @($u.sessions | Select-Object -First 40)) {
+                $when = try { ([datetime]$s.modified).ToLocalTime().ToString('dd MMM HH:mm') } catch { '' }
+                $t = $s.tokens
+                $sub = "$(Split-Path -Leaf "$($s.cwd)")  -  $when  -  $($s.userMessages) messages  -  $(& $featNum ($t.input + $t.output + $t.cacheRead + $t.cacheWrite)) tokens"
+                $title = if ("$($s.title)") { "$($s.title)" } else { 'Untitled chat' }
+                & $add (& $featDashRow $title $sub '#FFCCCCCC' {
+                        param($src, $e)
+                        try { [System.Windows.Clipboard]::SetText("claude --resume $($src.Tag)"); $script:featDash.foot.Text = "Copied: claude --resume $($src.Tag)  (paste it in a terminal to go back to that chat)" } catch { }
+                    } "$($s.id)")
+            }
+            $d.foot.Text = 'Click a chat to copy the command that reopens it.'
+        }
+        'project' {
+            $cwd = $script:featCwd
+            if (-not $cwd) { & $add (& $featText 'No project yet: Claude has not worked in a folder in this chat.' 12 '#FF828282'); break }
+            & $add (& $featDashHeading (Split-Path -Leaf $cwd))
+            & $add (& $featText $cwd 11 '#FF828282')
+            $g = $script:featGit
+            if ($script:featGitFor -ne $cwd -or -not $g) { & $add (& $featText 'Checking git...' 12 '#FF828282'); break }
+            if (-not $g.inside) { & $add (& $featText 'This folder is not a git repository.' 12 '#FF828282'); break }
+            $pushLine = if (-not $g.remote) { 'No GitHub link (remote) set yet.' } elseif (-not $g.upstream) { "Branch $($g.branch) has never been pushed." } elseif ($g.ahead -gt 0) { "$($g.ahead) commit(s) not pushed yet." } else { 'Everything is pushed.' }
+            & $add (& $featDashRow "Branch $($g.branch)" "$pushLine  -  $($g.changed) file(s) changed and not committed" $(if ($g.ahead -gt 0 -or -not $g.upstream) { '#FFE2C08D' } else { '#FF74C991' }))
+            if ($g.remote) { & $add (& $featText "$($g.remote)" 11 '#FF828282') }
+            if ($g.remote -and ($g.ahead -gt 0 -or -not $g.upstream)) {
+                $pb = & $featButton 'Push to GitHub' '#FF0E639C' { & $featPush }
+                $pb.Margin = '0,8,0,0'; $pb.HorizontalAlignment = 'Left'
+                & $add $pb
+            }
+            if ($script:featPushNote) { & $add (& $featText $script:featPushNote 12 '#FFE2C08D') }
+            & $add (& $featDashHeading 'Latest commits')
+            foreach ($c in @($g.log)) { & $add (& $featText $c 11.5 '#FFBABABA') }
+            $d.foot.Text = "Checked $(([datetime]$script:featGitAt).ToString('HH:mm:ss'))."
+        }
+    }
+}
+$featDashTick = {
+    $d = $script:featDash
+    if (-not $d -or -not $d.win.IsVisible) { return }
+    $now = Get-Date
+    if ($script:featDashTab -in 'usage', 'sessions' -and ($now - $script:featUsageAt).TotalSeconds -gt 60) { & $featUsageRefresh }
+    if ($script:featDashTab -eq 'project' -and (($now - $script:featGitAt).TotalSeconds -gt 20 -or $script:featGitFor -ne $script:featCwd)) { & $featGitRefresh }
+    if ($script:featDashDirty) { & $featRenderDash }
+}
+$featOpenDash = {
+    if (-not $script:featDash) {
+        $w = [Windows.Markup.XamlReader]::Parse($featDashXaml)
+        $script:featDash = @{ win = $w; tabs = $w.FindName('Tabs'); body = $w.FindName('Body'); foot = $w.FindName('Foot') }
+        foreach ($tab in @(@('files', 'Files'), @('tasks', 'Tasks'), @('usage', 'Usage'), @('sessions', 'Chats'), @('project', 'Project'))) {
+            $b = & $featButton $tab[1] '#FF3C3C3C' { param($s, $e) $script:featDashTab = $s.Tag; $script:featDashDirty = $true; & $featDashTick }
+            $b.Tag = $tab[0]; $b.Margin = '0,0,4,4'
+            [void]$script:featDash.tabs.Children.Add($b)
+        }
+        $w.Add_Closing({ param($s, $e) $e.Cancel = $true; $s.Hide() })
+        $w.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $s.Hide() } })
+    }
+    $w = $script:featDash.win
+    if ($w.IsVisible) { $w.Hide(); return }
+    $w.Left = [Math]::Max(0, $window.Left - $w.Width - 8); $w.Top = [Math]::Max(0, $window.Top + $window.ActualHeight - $w.Height)
+    $w.Show(); [void]$w.Activate()
+    if ($featThemes["$($script:featCfg.theme)"]) { & $featPaint $w $featThemes["$($script:featCfg.theme)"] }
+    $script:featDashDirty = $true; $script:featUsageAt = [datetime]::MinValue; $script:featGitAt = [datetime]::MinValue
+    & $featDashTick
+}
+
+# ---------------------------------------------------------------- settings window
+$featSetXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mini Player Settings" Width="420" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="FontSize" Value="12.5"/></Style>
+    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="FontSize" Value="12.5"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Background" Value="#FF3C3C3C"/><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="BorderBrush" Value="#FF474747"/><Setter Property="Padding" Value="4,3"/></Style>
+  </Window.Resources>
+  <StackPanel Margin="16,12,16,14">
+    <TextBlock Text="When Claude finishes or needs you" FontWeight="SemiBold" Margin="0,0,0,4"/>
+    <CheckBox x:Name="Sound" Content="Play a sound"/>
+    <CheckBox x:Name="Toast" Content="Show a Windows notification"/>
+    <CheckBox x:Name="Flash" Content="Flash the player in the taskbar (when it is not in front)"/>
+    <CheckBox x:Name="Nudge" Content="Give the player a little shake"/>
+    <CheckBox x:Name="Speak" Content="Say it out loud"/>
+    <CheckBox x:Name="AlertOnAsk" Content="Also alert when Claude asks to allow a step"/>
+    <TextBlock Text="Phone alerts through the free ntfy app: your private topic name (empty = off)" Margin="0,8,0,3" TextWrapping="Wrap" Foreground="#FFA1A1A1" FontSize="11.5"/>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBox x:Name="Ntfy"/><Button x:Name="NtfyTest" Grid.Column="1" Content="Test" Margin="6,0,0,0" Padding="10,2"/></Grid>
+    <TextBlock Text="Player" FontWeight="SemiBold" Margin="0,14,0,4"/>
+    <CheckBox x:Name="PermissionBox" Content="Show Allow / Deny for Claude's steps in the player"/>
+    <CheckBox x:Name="Hotkeys" Content="Keyboard shortcuts anywhere (Ctrl+Alt+M, D, S, P, Q, V)"/>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/><ColumnDefinition Width="50"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Theme" VerticalAlignment="Center"/><ComboBox x:Name="Theme" Grid.Column="1"/>
+      <TextBlock Text="View" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"/><ComboBox x:Name="View" Grid.Column="3"/></Grid>
+    <TextBlock Text="Quick prompts (one per line; Ctrl+1 to Ctrl+9 in the player)" FontWeight="SemiBold" Margin="0,14,0,4"/>
+    <TextBox x:Name="Prompts" AcceptsReturn="True" Height="96" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+    <DockPanel Margin="0,14,0,0" LastChildFill="False">
+      <Button x:Name="Plugins" Content="Open plugins folder" Padding="10,3" DockPanel.Dock="Left"/>
+      <Button x:Name="Cancel" Content="Cancel" Padding="14,3" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+      <Button x:Name="Save" Content="Save" Padding="16,3" DockPanel.Dock="Right" IsDefault="True"/>
+    </DockPanel>
+  </StackPanel>
+</Window>
+'@
+$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys' }
+$featOpenSettings = {
+    $w = [Windows.Markup.XamlReader]::Parse($featSetXaml)
+    $script:featSetWin = $w
+    foreach ($k in $featChecks.Keys) { $w.FindName($k).IsChecked = [bool]$script:featCfg[$featChecks[$k]] }
+    $w.FindName('Ntfy').Text = "$($script:featCfg.ntfy)"
+    foreach ($t in 'dark', 'light', 'contrast') { [void]$w.FindName('Theme').Items.Add($t) }
+    foreach ($v in 'normal', 'chat', 'compact') { [void]$w.FindName('View').Items.Add($v) }
+    $w.FindName('Theme').SelectedItem = "$($script:featCfg.theme)"
+    $w.FindName('View').SelectedItem = "$($script:featCfg.view)"
+    $w.FindName('Prompts').Text = (@($script:featCfg.prompts) -join "`r`n")
+    $w.FindName('Cancel').Add_Click({ $script:featSetWin.Close() })
+    $w.FindName('Plugins').Add_Click({
+            if (-not (Test-Path $featPluginDir)) { New-Item -ItemType Directory $featPluginDir | Out-Null }
+            & $launch 'explorer.exe' "`"$featPluginDir`""
+        })
+    $w.FindName('NtfyTest').Add_Click({
+            $old = $script:featCfg
+            $script:featCfg = @{} + $old
+            foreach ($k in 'sound', 'toast', 'flash', 'nudge', 'speak') { $script:featCfg[$k] = $false }
+            $script:featCfg.ntfy = $script:featSetWin.FindName('Ntfy').Text
+            & $featAlert 'Mini player test' 'This is a test alert from the Claude Mini Player.' -Test
+            $script:featCfg = $old
+        })
+    $w.FindName('Save').Add_Click({
+            $sw = $script:featSetWin
+            $hotBefore = $script:featCfg.hotkeys
+            foreach ($k in $featChecks.Keys) { $script:featCfg[$featChecks[$k]] = [bool]$sw.FindName($k).IsChecked }
+            $script:featCfg.ntfy = ($sw.FindName('Ntfy').Text -replace '[^A-Za-z0-9_\-]', '')
+            $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"
+            $script:featCfg.view = "$($sw.FindName('View').SelectedItem)"
+            $script:featCfg.prompts = @($sw.FindName('Prompts').Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            & $featSave
+            if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
+            & $featApplyView; & $featApplyTheme
+            $sw.Close()
+            & $say 'Settings saved.'
+        })
+    $w.Show(); [void]$w.Activate()
+}
+
+# ---------------------------------------------------------------- hotkeys
+# Anywhere in Windows (Ctrl+Alt + key):
+#   M show or hide the player   D dashboard   S snip a picture
+#   P type a message            Q quick prompts   V next view
+$script:featKeys = $null
+$featHotkeyMap = @{ 1 = 0x4D; 2 = 0x44; 3 = 0x53; 4 = 0x50; 5 = 0x51; 6 = 0x56 }
+$featHotkeysSetup = {
+    try {
+        if (-not $script:featKeys) { $script:featKeys = New-Object MiniPlayerFeat.HotKeys }
+        $script:featKeys.Clear()
+        if (-not $script:featCfg.hotkeys) { return }
+        $failed = @()
+        foreach ($id in $featHotkeyMap.Keys) { if (-not $script:featKeys.Add($id, 0x3, $featHotkeyMap[$id])) { $failed += [char]$featHotkeyMap[$id] } }
+        if ($failed.Count) { & $featNote "hotkeys taken by another program: Ctrl+Alt+$($failed -join ', Ctrl+Alt+')" }
+    }
+    catch { & $featNote "hotkeys: $_" }
+}
+$featHotkeyHit = {
+    param($id)
+    switch ($id) {
+        1 { if ($window.IsVisible -and [MiniPlayerFeat.Flash]::IsFront((& $featHandle))) { $window.Hide() } else { & $featShowPlayer } }
+        2 { & $featOpenDash }
+        3 { & $featSnip }
+        4 { & $featShowPlayer; [void]$ui.MessageInput.Focus() }
+        5 { & $featShowPlayer; & $featOpenPrompts $ui.MessageInput }
+        6 { & $featShowPlayer; & $featNextView }
+    }
+}
+& $featHotkeysSetup
+
+# Inside the player: Ctrl+1 to Ctrl+9 put that quick prompt in the box.
+$window.Add_PreviewKeyDown({
+        param($s, $e)
+        if ([System.Windows.Input.Keyboard]::Modifiers -ne 'Control') { return }
+        $k = "$($e.Key)"
+        if ($k -match '^D([1-9])$' -or $k -match '^NumPad([1-9])$') {
+            $n = [int]$Matches[1]
+            $list = @($script:featCfg.prompts)
+            if ($n -le $list.Count) { & $featUsePrompt $list[$n - 1]; $e.Handled = $true }
+        }
+    })
+
+# ---------------------------------------------------------------- buttons
+$featIconButton = {
+    param($glyph, $tip, [scriptblock]$click)
+    $b = New-Object System.Windows.Controls.Button
+    try { $b.Style = $window.FindResource('IconButton') } catch { }
+    $b.Content = [string]$glyph; $b.ToolTip = $tip; $b.FontFamily = 'Segoe UI Symbol'; $b.FontSize = 13
+    $b.Foreground = & $featBrush '#FFCCCCCC'
+    $b.Add_Click($click)
+    $b
+}
+try {
+    $bar = $ui.CloseButton.Parent
+    $at = $bar.Children.IndexOf($ui.CloseButton)
+    $bar.Children.Insert($at, (& $featIconButton ([char]0x2699) 'Settings' { & $featOpenSettings }))
+    $bar.Children.Insert($at, (& $featIconButton ([char]0x2630) 'Dashboard: files, tasks, tokens, chats, git (Ctrl+Alt+D)' { & $featOpenDash }))
+    $row = $ui.BottomRow
+    $after = $row.Children.IndexOf($ui.SlashButton) + 1
+    $quick = & $featIconButton ([char]0x26A1) 'Quick prompts (Ctrl+1 to Ctrl+9)' { param($s, $e) & $featOpenPrompts $s }
+    $snip = & $featIconButton ([char]0x2702) 'Snip part of the screen and add it (Ctrl+Alt+S)' { & $featSnip }
+    foreach ($b in @($quick, $snip)) { [System.Windows.Controls.DockPanel]::SetDock($b, 'Left'); $b.Margin = '2,0,0,0' }
+    $row.Children.Insert($after, $snip)
+    $row.Children.Insert($after, $quick)
+}
+catch { & $featNote "buttons: $_" }
+
+# ---------------------------------------------------------------- the feature timer
+$script:featLastQuestion = $null
+$featTimer = New-Object System.Windows.Threading.DispatcherTimer
+$featTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+$script:featTickN = 0
+$featTimer.Add_Tick({
+        $script:featTickN++
+        try { & $permCheck } catch { & $featNote "permission box: $_" }
+        try {
+            $hit = 0
+            while ($script:featKeys -and $script:featKeys.Hits.TryDequeue([ref]$hit)) { & $featHotkeyHit $hit }
+        }
+        catch { & $featNote "hotkey: $_" }
+        try { & $featSnipCheck } catch { & $featNote "snip check: $_" }
+        try { if ($script:featJobs.Count) { & $featCollect } } catch { }
+        try { & $featDashTick } catch { & $featNote "dashboard: $_" }
+        if ($script:featTickN % 2 -eq 0) {
+            try { if ($script:featCfg.theme -ne 'dark' -or $script:featThemeApplied -ne 'dark') { & $featApplyTheme } } catch { & $featNote "theme: $_" }
+            # A new question from Claude is an alert too.
+            try {
+                $q = $script:question
+                if ($q -and -not [object]::ReferenceEquals($q, $script:featLastQuestion) -and $script:featCfg.alertOnAsk -and -not $q.test) {
+                    & $featAlert 'Claude has a question' 'Claude is waiting for your answer.'
+                }
+                $script:featLastQuestion = $q
+            }
+            catch { }
+            if ($featPlugins.tick.Count) { & $featCallPlugins 'tick' }
+        }
+    })
+$featTimer.Start()
+& $featApplyView
+$window.Add_Closed({
+        try { $featTimer.Stop() } catch { }
+        try { if ($script:featKeys) { $script:featKeys.Clear(); $script:featKeys.DestroyHandle() } } catch { }
+        try { if ($script:featTray) { $script:featTray.Visible = $false; $script:featTray.Dispose() } } catch { }
+        try { if ($script:featDash) { $script:featDash.win.Close() } } catch { }
+    })
+& $featNote 'features loaded'

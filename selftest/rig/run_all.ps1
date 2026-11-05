@@ -45,6 +45,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_b.log" '^(FAIL|part B|      )|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_b.log"
 
+'=== features (alerts, permission box, dashboard, settings, themes) ==='
+& "$here\tests_features.ps1" *> "$work\data\tests_features.log"
+& $show "$work\data\tests_features.log" '^(FAIL|features)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_features.log"
+
 if (-not $NoMouse) {
     '=== real mouse ==='
     & "$here\tests_mouse.ps1" *> "$work\data\tests_mouse.log"

@@ -75,6 +75,11 @@ $script:code = $script:code.Insert($start.Index, $inject)
 # Top-left of the screen, away from the real player.
 Set-Content -Path (Join-Path $home2 'window_position.txt') -Value '30,60,330,560' -Encoding ascii
 Copy-Item 'C:\Users\HP\.claude\mini_player\question_hook.js' (Join-Path $home2 'question_hook.js') -ErrorAction SilentlyContinue
+# The extras, from next to the player's file; quiet settings (no flashing,
+# no shortcuts taken from the real player, no phone alerts).
+Copy-Item (Join-Path (Split-Path $Source) 'features.ps1') (Join-Path $home2 'features.ps1') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path (Split-Path $Source) 'usage_scan.js') (Join-Path $home2 'usage_scan.js') -ErrorAction SilentlyContinue
+Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false}'
 # An empty conversation record for it to follow.
 [System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')
 

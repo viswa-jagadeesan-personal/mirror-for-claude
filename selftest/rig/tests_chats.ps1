@@ -209,8 +209,18 @@ Check 'tiny: it shrinks again once answered' $shrank (Rig '"$($tinyBorder.Actual
 $peek = Wait-Rig '$window.IsVisible -and -not $tinyWin.IsVisible -and $script:tinyPeek' 3000
 Check 'tiny: hovering the bar opens the player' $peek (Rig '"$($window.IsVisible) $($script:tinyPeek)"')
 [void](Rig '[void]$ui.MessageInput.Focus(); "ok"')
-$closed = Wait-Rig '-not $window.IsVisible -and $tinyWin.IsVisible' 5000
-Check 'tiny: the peek closes when the mouse is not over it' $closed (Rig '"$($window.IsVisible) $($tinyWin.IsVisible)"')
+# (The real pointer may happen to rest over the test window: then the peek
+# must stay, which is right; the mouse is not moved by these tests.)
+if ((Rig '"$($window.IsMouseOver)"').Trim() -eq 'True') {
+    Start-Sleep -Milliseconds 1500
+    $stays = (Rig '"$($window.IsVisible)"').Trim() -eq 'True'
+    Check 'tiny: the peek stays open while the mouse is over it' $stays 'it closed under the mouse'
+    [void](Rig '$script:tinyPeek = $false; $window.Hide(); "ok"')
+}
+else {
+    $closed = Wait-Rig '-not $window.IsVisible -and $tinyWin.IsVisible' 5000
+    Check 'tiny: the peek closes when the mouse is not over it' $closed (Rig '"$($window.IsVisible) $($tinyWin.IsVisible)"')
+}
 # A click opens it for good.
 [void](Rig '$a = New-Object System.Windows.Input.MouseButtonEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left); $a.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonUpEvent; $tinyBorder.RaiseEvent($a); "ok"')
 $open = Wait-Rig '$window.IsVisible -and -not $tinyWin.IsVisible' 3000
@@ -226,6 +236,15 @@ Check 'tiny: the bar comes back when the player is hidden' $back (Rig '"$($tinyW
 $gone = Wait-Rig '-not $window.IsVisible -and -not $tinyWin.IsVisible -and -not $script:tinyOn' 3000
 Check 'tiny: the cross closes both the player and the bar' $gone (Rig '"$($window.IsVisible) $($tinyWin.IsVisible) $($script:tinyOn)"')
 [void](Rig '& $featShowPlayer; "ok"')
+
+# Sending: VS Code chats go through the add-on; terminal chats are pasted
+# into their own window, and only into a terminal or an editor.
+$r = RigJson '@{ vs = (& $chatsSendRoute @{ entrypoint = "claude-vscode" }); cli = (& $chatsSendRoute @{ entrypoint = "cli" }); none = (& $chatsSendRoute $null); sdk = (& $chatsSendRoute @{ entrypoint = "sdk-ts" }); jet = (& $chatsSendRoute @{ entrypoint = "claude-jetbrains" }) } | ConvertTo-Json -Compress'
+Check 'send: a VS Code chat goes through the VS Code add-on' ($r.vs -eq 'vscode' -and $r.none -eq 'vscode' -and $r.sdk -eq 'vscode') "$r"
+Check 'send: a terminal or JetBrains chat is pasted into its own window' ($r.cli -eq 'window' -and $r.jet -eq 'window') "$r"
+Check 'send: the list of windows it may type into has terminals and editors, not browsers' ((RigJson '@{ wt = ($chatsSendTargets -contains "WindowsTerminal"); idea = ($chatsSendTargets -contains "idea64"); chrome = ($chatsSendTargets -contains "chrome"); edge = ($chatsSendTargets -contains "msedge") } | ConvertTo-Json -Compress') | ForEach-Object { $_.wt -and $_.idea -and -not $_.chrome -and -not $_.edge }) 'list wrong'
+$r = RigJson '$keep = $script:chatsList; $script:chatsList = @(@{ path = $live.path; entrypoint = "cli"; cwd = "C:\nowhere\zz-no-window-$(Get-Random)"; project = "zz-no-window" }); $pressed = $false; $oldPress = $chatsPress; $chatsPress = { $script:rigPressed = $true; $true }; $script:rigPressed = $false; $h = & $sendElsewhere "hello"; $chatsPress = $oldPress; $script:chatsList = $keep; @{ handled = $h; pressed = $script:rigPressed } | ConvertTo-Json -Compress'
+Check 'send: a terminal chat whose window is missing types nothing anywhere' ($r.handled -and -not $r.pressed) "$r"
 
 # Names under the message box's buttons (off by default, as in VS Code).
 $r = (Rig '"$($featLabels.Visibility)"').Trim()

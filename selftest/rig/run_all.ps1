@@ -18,7 +18,7 @@
 #   cpu      how much processor the player uses, idle and while Claude works
 #
 # Takes about ten minutes. -Quick leaves out the slowest checks.
-param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [int]$PerFile = 1200, [switch]$NoMouse, [switch]$Quick, [switch]$KeepOpen)
+param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [int]$PerFile = 1200, [switch]$NoMouse, [switch]$NoKeys, [switch]$Quick, [switch]$KeepOpen)
 $here = $PSScriptRoot
 $work = Join-Path $env:TEMP 'mini_player_rig'
 New-Item -ItemType Directory -Force (Join-Path $work 'data') | Out-Null
@@ -67,6 +67,14 @@ foreach ($nodeTest in 'peek_test.js', 'permission_hook_test.js', 'usage_scan_tes
     & $show $log '^(FAIL|peek :|permission hook:|usage scan:)'
     $line = Get-Content $log | Where-Object { $_ -match ': (\d+) checks, (\d+) failed' } | Select-Object -Last 1
     if ($line -match ': (\d+) checks, (\d+) failed') { [void]$totals.Add(@([int]$Matches[1], [int]$Matches[2])) } else { [void]$totals.Add(@(0, 1)); "   ($nodeTest did not finish: see $log)" }
+}
+
+if (-not $NoKeys) {
+    '=== sending into a real terminal window (takes the keyboard for about a second; -NoKeys skips) ==='
+    $log = "$work\data\send_terminal.log"
+    & powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path (Split-Path $here) 'send_terminal_test.ps1') *> $log
+    & $show $log '^(FAIL|send to terminal)'
+    & $count $log
 }
 
 '=== intense (speed of every button, Claude''s spinner, colours of every theme) ==='

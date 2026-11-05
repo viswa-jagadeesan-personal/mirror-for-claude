@@ -103,6 +103,7 @@ namespace MiniPlayerChats {
             return found;
         }
         public static string Title(IntPtr h) { StringBuilder t = new StringBuilder(512); GetWindowText(h, t, 512); return t.ToString(); }
+        public static int Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
     }
 }
 '@
@@ -138,6 +139,71 @@ $chatsJump = {
     [MiniPlayer.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
     if (-not $ok) { [void][MiniPlayer.Finder]::ForceFront($handle) }
     & $featNote "chat list: brought forward the window of $leaf"
+}
+
+# ---------------------------------------------------------------- sending to a terminal or another editor
+# VS Code chats go through the Mini Player add-on (mini_player.ps1). A chat
+# running in a terminal (entrypoint "cli"), or in an editor without that
+# add-on (JetBrains, Cursor, ...), gets the message pasted into its own
+# window: forward, paste, Enter; your clipboard and window are put back.
+$chatsSendTargets = @('WindowsTerminal', 'OpenConsole', 'conhost', 'cmd', 'powershell', 'pwsh', 'wezterm-gui', 'alacritty', 'mintty', 'Hyper', 'Tabby', 'WaveTerm', 'Warp',
+    'idea64', 'pycharm64', 'webstorm64', 'goland64', 'rider64', 'clion64', 'phpstorm64', 'rubymine64', 'datagrip64', 'studio64', 'Cursor', 'Windsurf', 'Zed', 'Trae', 'Kiro')
+$chatsSendRoute = {
+    param($chat)
+    if (-not $chat) { return 'vscode' }
+    $ep = "$($chat.entrypoint)"
+    if (-not $ep -or $ep -match 'vscode' -or $ep -match '^sdk') { return 'vscode' }
+    'window'
+}
+$chatsPress = {
+    param([IntPtr]$handle, [string]$text)
+    $keep = $null
+    try { if ([System.Windows.Clipboard]::ContainsText()) { $keep = [System.Windows.Clipboard]::GetText() } } catch { }
+    $put = $false
+    for ($n = 0; $n -lt 5 -and -not $put; $n++) { try { [System.Windows.Clipboard]::SetText($text); $put = $true } catch { Start-Sleep -Milliseconds 30 } }
+    if (-not $put) { return $false }
+    $back = [MiniPlayer.Finder]::FrontOther()
+    if ([MiniPlayer.Native]::IsIconic($handle)) { [void][MiniPlayer.Native]::ShowWindow($handle, 9) }
+    [MiniPlayer.Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+    $ok = [MiniPlayer.Native]::SetForegroundWindow($handle)
+    [MiniPlayer.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    if (-not $ok) { $ok = [MiniPlayer.Finder]::ForceFront($handle) }
+    Start-Sleep -Milliseconds 120
+    if (-not $ok) { return $false }
+    # Ctrl+V, then Enter (terminals and editors paste with Ctrl+V).
+    [MiniPlayer.Native]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); [MiniPlayer.Native]::keybd_event(0x56, 0, 0, [UIntPtr]::Zero)
+    [MiniPlayer.Native]::keybd_event(0x56, 0, 2, [UIntPtr]::Zero); [MiniPlayer.Native]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 150
+    [MiniPlayer.Native]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [MiniPlayer.Native]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 120
+    if ($null -ne $keep) { try { [System.Windows.Clipboard]::SetText($keep) } catch { } }
+    if ($back -ne [IntPtr]::Zero) { [void][MiniPlayer.Finder]::ForceFront($back) }
+    $true
+}
+$sendElsewhere = {
+    param($text)
+    $mine = @($script:chatsList | Where-Object { & $chatsIsMine $_ }) | Select-Object -First 1
+    if ((& $chatsSendRoute $mine) -ne 'window') { return $false }
+    $handle = & $chatsFindWindow $mine
+    if ($handle -eq [IntPtr]::Zero -or [MiniPlayerChats.Windows]::Title($handle) -match 'Visual Studio Code') {
+        # (Any VS Code window is the last fallback of the finder; a terminal
+        # chat must not be typed into VS Code.)
+        & $say "The window of this chat ($($mine.project)) was not found. Bring it up and send again."
+        return $true
+    }
+    # Only into a terminal or an editor, never a browser or another app whose
+    # title happens to show the folder name.
+    $prog = ''
+    try { $prog = (Get-Process -Id ([MiniPlayerChats.Windows]::Pid($handle)) -ErrorAction Stop).ProcessName } catch { }
+    if ($chatsSendTargets -notcontains $prog) {
+        & $say "The chat's window looks like $prog, not a terminal or editor; nothing was typed. Send it there yourself."
+        & $featNote "send elsewhere: refused $prog ($([MiniPlayerChats.Windows]::Title($handle)))"
+        return $true
+    }
+    $sent = & $chatsPress $handle $text
+    & $featNote "sent to the window of $($mine.project): $sent"
+    & $say $(if ($sent) { "Sent to $([MiniPlayerChats.Windows]::Title($handle))" } else { 'Windows did not let the player bring that window forward. Click it once and send again.' })
+    $true
 }
 
 # ---------------------------------------------------------------- follow a chat

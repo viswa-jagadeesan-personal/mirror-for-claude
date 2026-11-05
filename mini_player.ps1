@@ -555,7 +555,7 @@ try {
             [System.Windows.Input.Mouse]::OverrideCursor = $null
         })
     # Filled by features.ps1 (loaded just before the window shows).
-    $featTick = $null; $featOnEntry = $null; $featReset = $null
+    $featTick = $null; $featOnEntry = $null; $featReset = $null; $sendElsewhere = $null
     # The finished sound. Claude Code itself rings the terminal bell, which
     # Windows plays as its "Critical Stop" sound (SystemHand; Windows
     # Terminal and the console both use it). Setting soundKind = 'asterisk'
@@ -2981,6 +2981,17 @@ try {
             if (-not $text) { $text = 'Please look at the attached file(s).' }
             $text += "`n`nAttached from the mini player (open these files to see them):"
             foreach ($path in $script:attachments) { $text += "`n- $path" }
+        }
+        # A chat that runs in a terminal (or an editor without the VS Code
+        # add-on) gets the message pasted into its own window (chats.ps1).
+        if ($sendElsewhere) {
+            $handled = $false
+            try { $handled = & $sendElsewhere $text } catch { try { Add-Content -Path $errorLog -Value "$(Get-Date -Format s) send elsewhere: $_" } catch { } }
+            if ($handled) {
+                $ui.MessageInput.Text = ''; $script:attachments.Clear(); & $showAttachments
+                $script:browseWeb = $false; & $showWebChoice
+                return
+            }
         }
         if (-not (& $addOnAlive)) {
             & $say 'VS Code is closed, or its Mini Player add-on is not running yet. Open VS Code, press Ctrl+Shift+P, choose "Reload Window", then send again.'

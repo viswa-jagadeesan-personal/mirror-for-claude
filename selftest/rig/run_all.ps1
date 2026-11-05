@@ -1,0 +1,71 @@
+# Runs every test of the mini player, on a separate TEST copy of it.
+#
+#   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\HP\.claude\mini_player\selftest\rig\run_all.ps1"
+#
+# The test copy is built from the real player's file (or from -Source), in a
+# temporary folder. It follows a made-up conversation record, cannot press
+# keys, cannot bring VS Code forward and makes no sound, so nothing is sent
+# to Claude. Its window ("Claude Mini Player TEST") shows at the top-left of
+# the screen while the tests run and is closed at the end.
+#
+#   replay   real entries from your own conversation records are read by the
+#            test copy and compared, entry by entry, with what should be shown
+#   part A   reading, working/waiting, drawing, scrolling, a random storm
+#   part B   sending, questions, switching chats, links, formatting, speed, memory
+#   mouse    real clicks and a real drag on the test window (the pointer
+#            moves by itself for about fifteen seconds; -NoMouse skips this)
+#   live     entries fed at the speed Claude writes them: how long the window freezes
+#   cpu      how much processor the player uses, idle and while Claude works
+#
+# Takes about ten minutes. -Quick leaves out the slowest checks.
+param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [int]$PerFile = 1200, [switch]$NoMouse, [switch]$Quick, [switch]$KeepOpen)
+$here = $PSScriptRoot
+$work = Join-Path $env:TEMP 'mini_player_rig'
+New-Item -ItemType Directory -Force (Join-Path $work 'data') | Out-Null
+$show = { param($file, $pattern) Get-Content $file | Where-Object { $_ -match $pattern } | ForEach-Object { if ($_.Length -gt 400) { $_.Substring(0, 400) } else { $_ } } }
+$totals = New-Object System.Collections.ArrayList
+$count = { param($file) $line = Get-Content $file | Where-Object { $_ -match ': (\d+) checks, (\d+) failed' } | Select-Object -Last 1; if ($line -match ': (\d+) checks, (\d+) failed') { [void]$totals.Add(@([int]$Matches[1], [int]$Matches[2])) } else { [void]$totals.Add(@(0, 1)); "   (this part did not finish: see $file)" } }
+
+'=== the file itself ==='
+& "$here\lint.ps1" -File $Source
+& "$here\build.ps1" -Source $Source -Activated
+
+'=== replay of real records ==='
+& "$here\replay.ps1" -PerFile $PerFile -Rebuild *> "$work\data\replay.log"
+& $show "$work\data\replay.log" '^(corpus|entries|time inside|entries that|PROBLEM|     |replay)'
+& $count "$work\data\replay.log"
+
+'=== part A ==='
+& "$here\tests_a.ps1" *> "$work\data\tests_a.log"
+& $show "$work\data\tests_a.log" '^(FAIL|part A)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_a.log"
+
+'=== part B ==='
+if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else { & "$here\tests_b.ps1" *> "$work\data\tests_b.log" }
+& $show "$work\data\tests_b.log" '^(FAIL|part B|      )|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_b.log"
+
+if (-not $NoMouse) {
+    '=== real mouse ==='
+    & "$here\tests_mouse.ps1" *> "$work\data\tests_mouse.log"
+    & $show "$work\data\tests_mouse.log" '^(FAIL|real mouse)|RIG-ERROR|did not answer|Exception'
+    & $count "$work\data\tests_mouse.log"
+}
+
+'=== entries at live speed ==='
+& "$here\live.ps1" -Count 250 -GapMs 90 | Where-Object { $_ -match 'Window freezes|conversation items|lines\)|average' }
+
+'=== processor use ==='
+& "$here\cpu.ps1"
+
+$errorLog = Join-Path $work 'player\mini_player_error.log'
+'=== the test copy''s error log ==='
+if (Test-Path $errorLog) { Get-Content $errorLog -Tail 12 } else { 'empty' }
+
+$checks = ($totals | ForEach-Object { $_[0] } | Measure-Object -Sum).Sum; $failed = ($totals | ForEach-Object { $_[1] } | Measure-Object -Sum).Sum
+''
+"ALL TESTS: $checks checks, $failed failed"
+if (-not $KeepOpen) {
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'mini_player_rig\\player\\mini_player\.ps1' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false -ErrorAction SilentlyContinue }
+}

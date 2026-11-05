@@ -1,0 +1,21 @@
+{
+  "name": "claude-mini-player",
+  "displayName": "Claude Mini Player Button",
+  "description": "Adds a small button to the VS Code status bar that opens the Claude Mini Player.",
+  "version": "0.0.7",
+  "publisher": "local",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      { "command": "claudeMiniPlayer.open", "title": "Claude Mini Player: Open" }
+    ]
+  }
+}

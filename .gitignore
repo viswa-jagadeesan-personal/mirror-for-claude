@@ -1,0 +1,14 @@
+# Logs and run-time state (rewritten while the player runs)
+*.log
+*.log.old
+*.txt
+!selftest/**/*.txt
+*.signal
+status.json
+history.json
+send_test.json
+test_question.json
+bridge/
+# Old copies and packages (git history replaces them)
+*.bak
+*.vsix

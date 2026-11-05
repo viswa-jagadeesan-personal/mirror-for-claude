@@ -1,0 +1,85 @@
+# Builds a separate TEST copy of the mini player and starts it.
+# The copy lives in its own folder, follows a made-up conversation record
+# (never Claude's real ones), cannot press keys, cannot bring VS Code forward
+# and makes no sound. A small timer inside it runs commands the tests leave
+# in a file, so the tests can look at and drive the real window from inside.
+param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [switch]$NoStart, [switch]$Activated)
+
+$rig = $PSScriptRoot
+$work = Join-Path $env:TEMP 'mini_player_rig'
+$home2 = Join-Path $work 'player'
+$projects = Join-Path $work 'projects'
+
+# Close an earlier test copy.
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'mini_player_rig\\player\\mini_player\.ps1' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 400
+Remove-Item $home2, $projects -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force (Join-Path $home2 'bridge'), (Join-Path $projects 'test-project'), (Join-Path $work 'data') | Out-Null
+
+$code = [System.IO.File]::ReadAllText($Source)
+$swap = {
+    param($from, $to, [switch]$Regex, [switch]$Optional)
+    $before = $script:code
+    if ($Regex) { $script:code = [regex]::Replace($script:code, $from, $to) } else { $script:code = $script:code.Replace($from, $to) }
+    if ($before -eq $script:code -and -not $Optional) { throw "build: nothing to replace for: $from" }
+}
+$script:code = $code
+& $swap "'ClaudeMiniPlayer'" "'ClaudeMiniPlayerRig'"
+& $swap 'Title="Claude Mini Player"' 'Title="Claude Mini Player TEST"'
+& $swap "`$projectsRoot = Join-Path `$env:USERPROFILE '.claude\projects'" "`$projectsRoot = '$projects'"
+# No key presses: they are written to a list instead.
+& $swap '\[MiniPlayer\.Native\]::keybd_event\(([^\r\n]*?), \[UIntPtr\]::Zero\)' '[void]$script:keyLog.Add("$1")' -Regex
+# VS Code is never brought forward; whether it "is in front" is set by the test.
+& $swap '$openVsCode = {' "`$openVsCode = {`r`n        [void]`$script:keyLog.Add('openVsCode'); return"
+& $swap '$frontVsCode = {' "`$frontVsCode = {`r`n        return `$script:fakeFront"
+& $swap "[MiniPlayer.Finder]::FrontTitleContains('Visual Studio Code')" '$script:fakeFront'
+& $swap '$script:lastOther = $front' '$script:lastOther = [IntPtr]::Zero'
+& $swap '[void][MiniPlayer.Finder]::ForceFront($vsWindow)' '[void]$script:keyLog.Add("forceFront")'
+& $swap '[System.Media.SystemSounds]::Asterisk.Play()' '$script:sounds++'
+# Links are not really opened; what would be opened is written to the list.
+& $swap '$launch = { param($file, $arguments)' '$launch = { param($file, $arguments) [void]$script:keyLog.Add("launch|$file|$arguments"); return;' -Optional
+& $swap '[void]$window.Activate()' '$null = 0' -Optional
+& $swap 'try { [void]$window.Activate() } catch { }' '$null = 0' -Optional
+
+$inject = @'
+    $script:keyLog = New-Object System.Collections.ArrayList
+    $script:fakeFront = $false; $script:sounds = 0
+    $window.ShowActivated = $false
+    $rigTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $rigTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+    $rigTimer.Add_Tick({
+            $cmdFile = Join-Path $dir 'rig_cmd.ps1'
+            if (-not (Test-Path $cmdFile)) { return }
+            $rigCode = $null
+            try { $rigCode = [System.IO.File]::ReadAllText($cmdFile); [System.IO.File]::Delete($cmdFile) } catch { return }
+            $rigResult = ''
+            try { $rigResult = (Invoke-Expression $rigCode | Out-String -Width 100000) } catch { $rigResult = "RIG-ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line)" }
+            try {
+                [System.IO.File]::WriteAllText((Join-Path $dir 'rig_out.tmp'), "$rigResult", (New-Object System.Text.UTF8Encoding $false))
+                [System.IO.File]::Move((Join-Path $dir 'rig_out.tmp'), (Join-Path $dir 'rig_out.txt'))
+            } catch { }
+        })
+    $rigTimer.Start()
+
+'@
+# -Activated: the window opens as the real player does (taking the keyboard).
+if ($Activated) { $inject = $inject.Replace('$window.ShowActivated = $false', '$window.ShowActivated = $true') }
+& $swap '    [void]$window.ShowDialog()' ($inject + '    [void]$window.ShowDialog()')
+
+[System.IO.File]::WriteAllText((Join-Path $home2 'mini_player.ps1'), $script:code, (New-Object System.Text.UTF8Encoding $true))
+# Top-left of the screen, away from the real player.
+Set-Content -Path (Join-Path $home2 'window_position.txt') -Value '30,60,330,560' -Encoding ascii
+Copy-Item 'C:\Users\HP\.claude\mini_player\question_hook.js' (Join-Path $home2 'question_hook.js') -ErrorAction SilentlyContinue
+# An empty conversation record for it to follow.
+[System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')
+
+if (-not $NoStart) {
+    $command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $home2 'mini_player.ps1')`""
+    [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command })
+    # Ready when it answers a command.
+    . (Join-Path $rig 'lib.ps1')
+    $ok = $false
+    for ($i = 0; $i -lt 40 -and -not $ok; $i++) { Start-Sleep -Milliseconds 500; try { $ok = ((Rig '"ready"' 1500).Trim() -eq 'ready') } catch { } }
+    if ($ok) { 'test player is running' } else { 'TEST PLAYER DID NOT START'; if (Test-Path (Join-Path $home2 'mini_player_error.log')) { Get-Content (Join-Path $home2 'mini_player_error.log') } }
+}

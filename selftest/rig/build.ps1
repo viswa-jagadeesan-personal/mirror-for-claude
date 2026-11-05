@@ -36,7 +36,7 @@ $script:code = $code
 & $swap "[MiniPlayer.Finder]::FrontTitleContains('Visual Studio Code')" '$script:fakeFront'
 & $swap '$script:lastOther = $front' '$script:lastOther = [IntPtr]::Zero'
 & $swap '[void][MiniPlayer.Finder]::ForceFront($vsWindow)' '[void]$script:keyLog.Add("forceFront")'
-& $swap '[System.Media.SystemSounds]::Asterisk.Play()' '$script:sounds++'
+& $swap '{ & $playDoneSound }' '{ $script:sounds++ }'
 # Links are not really opened; what would be opened is written to the list.
 & $swap '$launch = { param($file, $arguments)' '$launch = { param($file, $arguments) [void]$script:keyLog.Add("launch|$file|$arguments"); return;' -Optional
 & $swap '[void]$window.Activate()' '$null = 0' -Optional
@@ -82,6 +82,7 @@ Copy-Item (Join-Path (Split-Path $Source) 'usage_scan.js') (Join-Path $home2 'us
 # The chat list, phase tag and tiny bar (chats.ps1) and their scanner.
 Copy-Item (Join-Path (Split-Path $Source) 'chats.ps1') (Join-Path $home2 'chats.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'sessions_scan.js') (Join-Path $home2 'sessions_scan.js') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps1') -ErrorAction SilentlyContinue
 Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false}'
 # An empty conversation record for it to follow.
 [System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')

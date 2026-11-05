@@ -50,7 +50,7 @@ namespace MiniPlayerFeat {
 $featSettingsPath = Join-Path $dir 'settings.json'
 $featDefaults = [ordered]@{
     sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
-    alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false
+    alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
     prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
 }
 $script:featCfg = @{}
@@ -728,7 +728,10 @@ $featSetXaml = @'
   </Window.Resources>
   <StackPanel Margin="16,12,16,14">
     <TextBlock Text="When Claude finishes or needs you" FontWeight="SemiBold" Margin="0,0,0,4"/>
-    <CheckBox x:Name="Sound" Content="Play a sound"/>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <CheckBox x:Name="Sound" Content="Play a sound:" VerticalAlignment="Center"/>
+      <ComboBox x:Name="SoundKind" Grid.Column="1" Margin="8,0,0,0"/>
+      <Button x:Name="SoundTest" Grid.Column="2" Content="Test" Margin="6,0,0,0" Padding="10,2"/></Grid>
     <CheckBox x:Name="Toast" Content="Show a Windows notification"/>
     <CheckBox x:Name="Flash" Content="Flash the player in the taskbar (when it is not in front)"/>
     <CheckBox x:Name="Nudge" Content="Give the player a little shake"/>
@@ -757,6 +760,7 @@ $featSetXaml = @'
 </Window>
 '@
 $featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels' }
+$featSoundNames = [ordered]@{ claude = "Claude Code's bell (as in its terminal)"; asterisk = 'Soft chime (Windows asterisk)' }
 $featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
 $featOpenSettings = {
     $w = [Windows.Markup.XamlReader]::Parse($featSetXaml)
@@ -767,6 +771,13 @@ $featOpenSettings = {
     foreach ($v in 'normal', 'chat', 'compact') { [void]$w.FindName('View').Items.Add($v) }
     $w.FindName('Theme').SelectedItem = "$($script:featCfg.theme)"
     $w.FindName('View').SelectedItem = "$($script:featCfg.view)"
+    foreach ($v in $featSoundNames.Values) { [void]$w.FindName('SoundKind').Items.Add($v) }
+    $w.FindName('SoundKind').SelectedItem = $featSoundNames["$($script:featCfg.soundKind)"]
+    if (-not $w.FindName('SoundKind').SelectedItem) { $w.FindName('SoundKind').SelectedIndex = 0 }
+    $w.FindName('SoundTest').Add_Click({
+            $pick = "$($script:featSetWin.FindName('SoundKind').SelectedItem)"
+            if ($pick -eq $featSoundNames.asterisk) { [System.Media.SystemSounds]::Asterisk.Play() } else { [System.Media.SystemSounds]::Hand.Play() }
+        })
     foreach ($v in $featChatListNames.Values) { [void]$w.FindName('ChatList').Items.Add($v) }
     $w.FindName('ChatList').SelectedItem = $featChatListNames["$($script:featCfg.chatList)"]
     if (-not $w.FindName('ChatList').SelectedItem) { $w.FindName('ChatList').SelectedIndex = 0 }
@@ -791,6 +802,8 @@ $featOpenSettings = {
             $script:featCfg.ntfy = ($sw.FindName('Ntfy').Text -replace '[^A-Za-z0-9_\-]', '')
             $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"
             $script:featCfg.view = "$($sw.FindName('View').SelectedItem)"
+            $sound = "$($sw.FindName('SoundKind').SelectedItem)"
+            foreach ($k in $featSoundNames.Keys) { if ($featSoundNames[$k] -eq $sound) { $script:featCfg.soundKind = $k } }
             $pick = "$($sw.FindName('ChatList').SelectedItem)"
             foreach ($k in $featChatListNames.Keys) { if ($featChatListNames[$k] -eq $pick) { $script:featCfg.chatList = $k } }
             $script:featCfg.prompts = @($sw.FindName('Prompts').Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -886,6 +899,8 @@ $featApplyLabels = { $featLabels.Visibility = if ($script:featCfg.buttonLabels) 
 # ---------------------------------------------------------------- chats, phase tag, tiny bar
 $chatsTick = $null
 try { . (Join-Path $dir 'chats.ps1') } catch { & $featNote "chats.ps1 failed to load: $_" }
+# Copy buttons on code blocks, commands and Claude's reply, as in VS Code.
+try { . (Join-Path $dir 'copy.ps1') } catch { & $featNote "copy.ps1 failed to load: $_" }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null

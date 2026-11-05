@@ -19,12 +19,13 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const args = process.argv.slice(2);
+const isMain = require.main === module;
+const args = isMain ? process.argv.slice(2) : [];
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
-const once = args.includes('--once');
-const projects = opt('--projects', path.join(os.homedir(), '.claude', 'projects'));
-const bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
-const fixedNow = opt('--now', '');
+let once = args.includes('--once');
+let projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(os.homedir(), '.claude', 'projects'));
+let bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
+let fixedNow = opt('--now', '');
 const now = () => (fixedNow ? Date.parse(fixedNow) : Date.now());
 
 const WINDOW_MS = 24 * 3600 * 1000;   // chats written to in the last day
@@ -219,6 +220,9 @@ function scan() {
   return chats;
 }
 
+// Used as a building block (the terminal player, peek.js): scan() on demand.
+module.exports = { scan, configure: (o) => { if (o.projects) projects = o.projects; if (o.bridge) bridge = o.bridge; if (o.now) fixedNow = o.now; once = true; } };
+if (!isMain) return;
 if (once) { process.stdout.write(JSON.stringify({ time: new Date(now()).toISOString(), chats: scan() }, null, 1)); process.exit(0); }
 
 // Long-running: one copy at a time; stops when the player has been closed.

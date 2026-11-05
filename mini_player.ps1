@@ -556,6 +556,14 @@ try {
         })
     # Filled by features.ps1 (loaded just before the window shows).
     $featTick = $null; $featOnEntry = $null; $featReset = $null
+    # The finished sound. Claude Code itself rings the terminal bell, which
+    # Windows plays as its "Critical Stop" sound (SystemHand; Windows
+    # Terminal and the console both use it). Setting soundKind = 'asterisk'
+    # gives the player's old, softer sound.
+    $playDoneSound = {
+        if ($script:featCfg -and "$($script:featCfg.soundKind)" -eq 'asterisk') { [System.Media.SystemSounds]::Asterisk.Play() }
+        else { [System.Media.SystemSounds]::Hand.Play() }
+    }
     $ui = @{}
     foreach ($name in 'StateDot', 'Spinner', 'StateText', 'ExpandButton', 'ToggleButton', 'CloseButton', 'PictureBox',
         'Picture', 'NoPicture', 'DoneBanner', 'DoneText', 'ProjectText', 'TitleText', 'StepText', 'Progress',
@@ -3584,6 +3592,9 @@ try {
                         $preview = (@("$($in.content)" -split "`r?`n" | Select-Object -First 4 | ForEach-Object { if ($_.Length -gt 220) { $_.Substring(0, 220) } else { $_ } })) -join "`n"
                     }
                     & $addTool "$($block.id)" $toolName $about $shownIn $note $preview
+                    # The whole command, for the copy button on its IN box (as
+                    # in VS Code, which copies all of it, not the 4 lines shown).
+                    if ("$($in.command)") { $made = $script:tools["$($block.id)"]; if ($made) { $made.fullInput = "$($in.command)" } }
                     if ($toolName -eq 'Edit') {
                         $cut = { param($text) , @("$text" -split "`r?`n" | Select-Object -First 9 | ForEach-Object { if ($_.Length -gt 200) { $_.Substring(0, 200) } else { $_ } }) }
                         $edited = $script:chat[$script:chat.Count - 1]
@@ -4511,7 +4522,7 @@ try {
         }
         if ($state -ne 'working' -and $script:lastState -eq 'working' -and -not $gaveUp) {
             # The sound can be turned off in the settings; the other alerts are in features.ps1.
-            if (-not $script:featCfg -or $script:featCfg.sound) { [System.Media.SystemSounds]::Asterisk.Play() }
+            if (-not $script:featCfg -or $script:featCfg.sound) { & $playDoneSound }
             if ($featTick) { try { & $featTick 'done' } catch { try { "$(Get-Date -Format s)  features: $_" | Add-Content -Path $errorLog } catch { } } }
         }
         # A few seconds after Claude has finished, the memory the task used

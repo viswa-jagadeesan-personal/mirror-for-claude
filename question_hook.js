@@ -7,12 +7,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const bridge = path.join(__dirname, 'bridge');
+// MINI_PLAYER_BRIDGE / MINI_PLAYER_WAIT_MS: for tests (as in permission_hook.js).
+const bridge = process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge');
 const questionFile = path.join(bridge, 'question.json');
 const answerFile = path.join(bridge, 'answer.json');
 const aliveFile = path.join(bridge, 'player_alive.txt');
 const logFile = path.join(bridge, 'log.txt');
-const WAIT_MS = 55 * 60 * 1000; // give up after 55 minutes
+const WAIT_MS = Number(process.env.MINI_PLAYER_WAIT_MS) || 55 * 60 * 1000; // give up after 55 minutes
 
 function note(text) {
   try { fs.appendFileSync(logFile, `${new Date().toISOString()} [hook] ${text}\n`); } catch {}

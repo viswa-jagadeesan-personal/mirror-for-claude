@@ -65,7 +65,11 @@ $inject = @'
 '@
 # -Activated: the window opens as the real player does (taking the keyboard).
 if ($Activated) { $inject = $inject.Replace('$window.ShowActivated = $false', '$window.ShowActivated = $true') }
-& $swap '    [void]$window.ShowDialog()' ($inject + '    [void]$window.ShowDialog()')
+# (Since 2026-10-12 the player starts with Show() and Dispatcher.Run(), so its
+# cross can hide it; older copies used ShowDialog().)
+$start = [regex]::Match($script:code, '(?m)^    \$window\.Show\(\)\r?\n    \[System\.Windows\.Threading\.Dispatcher\]::Run\(\)|^    \[void\]\$window\.ShowDialog\(\)')
+if (-not $start.Success) { throw 'build: the place where the window starts was not found' }
+$script:code = $script:code.Insert($start.Index, $inject)
 
 [System.IO.File]::WriteAllText((Join-Path $home2 'mini_player.ps1'), $script:code, (New-Object System.Text.UTF8Encoding $true))
 # Top-left of the screen, away from the real player.

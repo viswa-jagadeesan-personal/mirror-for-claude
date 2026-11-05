@@ -88,4 +88,4 @@ foreach ($line in (Get-Content (Join-Path $dir 'lag.log') -Tail 60)) {
     if ($after -ge -50 -and $after -le 4000) { "   $line    -> $([int]$after) ms after Enter" }
 }
 "slow moments noted by the player since then:"
-Get-Content (Join-Path $dir 'slow.log') -Tail 6 | Where-Object { try { [datetime]::ParseExact(($_ -split '\s+')[0], 'HH:mm:ss', $null) -ge $enterAt.ToLocalTime().AddSeconds(-1) } catch { $false } }
+Get-Content (Join-Path $dir 'slow.log') -Tail 6 | Where-Object { try { [datetime]::ParseExact(($_ -split '\s+')[0], 'yyyy-MM-ddTHH:mm:ss', $null) -ge $enterAt.ToLocalTime().AddSeconds(-1) } catch { $false } }

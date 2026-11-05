@@ -127,8 +127,32 @@ $slowLog = Join-Path $dir 'slow.log'
 $lagLog = Join-Path $dir 'lag.log'
 $noteSlow = {
     param($what, $ms)
-    if ($ms -ge 120) { try { Add-Content -Path $slowLog -Value "$(Get-Date -Format HH:mm:ss)  $ms ms  $what" -Encoding ascii } catch { } }
+    if ($ms -ge 120) { try { [System.IO.File]::AppendAllText($slowLog, "$(Get-Date -Format yyyy-MM-ddTHH:mm:ss)  $ms ms  $what" + "`r`n", [System.Text.Encoding]::ASCII) } catch { } }
 }
+# Every log the player (and the add-on and question hook) write grows only
+# so far: past its limit it becomes "<name>.old" (the one before is dropped)
+# and starts again. Done at the start and once a minute, not at each line
+# (that cost two looks at the disk for every line of Claude's record).
+# (slow.log had no limit and reached 571 KB by 2026-11-05.)
+$trimLogs = {
+    $limits = @{ 'slow.log' = 200000; 'lag.log' = 200000; 'live.log' = 200000; 'side_by_side.log' = 200000; 'sel_debug.log' = 200000; 'mini_player_error.log' = 200000; 'bridge\log.txt' = 500000 }
+    foreach ($name in $limits.Keys) {
+        try {
+            $path = Join-Path $dir $name
+            $info = New-Object System.IO.FileInfo $path
+            if ($info.Exists -and $info.Length -gt $limits[$name]) {
+                $old = "$path.old"
+                if ([System.IO.File]::Exists($old)) { [System.IO.File]::Delete($old) }
+                [System.IO.File]::Move($path, $old)
+            }
+        }
+        catch { }
+    }
+}
+& $trimLogs
+$script:logsTrimmedAt = Get-Date
+# Fewer long "stop everything" memory clean-ups while the window is in use.
+try { [System.Runtime.GCSettings]::LatencyMode = [System.Runtime.GCLatencyMode]::SustainedLowLatency } catch { }
 
 # Only one mini player at a time.
 $created = $false
@@ -3424,8 +3448,7 @@ try {
             try {
                 $written = [datetime]::Parse("$($entry.timestamp)", [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
                 $late = [int]([datetime]::UtcNow - $written).TotalMilliseconds
-                if ((Test-Path $lagLog) -and (Get-Item $lagLog).Length -gt 200000) { Remove-Item $lagLog -Force -Confirm:$false }
-                Add-Content -Path $lagLog -Value "$(Get-Date -Format HH:mm:ss.fff)  $late ms  $($entry.type)" -Encoding ascii
+                [System.IO.File]::AppendAllText($lagLog, "$(Get-Date -Format HH:mm:ss.fff)  $late ms  $($entry.type)" + "`r`n", [System.Text.Encoding]::ASCII)
             } catch { }
         }
         if ("$($entry.cwd)") { $live.cwd = "$($entry.cwd)" }
@@ -3792,7 +3815,10 @@ try {
     # and only what comes after that step is used. A stale view never holds
     # the newest step, so it is never shown; the player then behaves exactly
     # as it does without the helper.
-    $liveWords = [hashtable]::Synchronized(@{ want = $false; leaf = ''; items = @(); version = 0; stop = $false; beat = $null; finds = 0; findMs = 0; found = $false })
+    $liveWords = [hashtable]::Synchronized(@{ want = $false; leaf = ''; items = @(); version = 0; stop = $false; beat = $null; finds = 0; findMs = 0; found = $false; gen = 0 })
+    # Helpers that were replaced, kept until they have ended so their
+    # memory and thread can be given back.
+    $script:oldHelpers = New-Object System.Collections.ArrayList
     $liveReader = {
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         $element = [System.Windows.Automation.AutomationElement]
@@ -3802,7 +3828,10 @@ try {
         $isConversation = New-Object System.Windows.Automation.PropertyCondition($element::NameProperty, 'Claude Code conversation')
         $isLink = New-Object System.Windows.Automation.PropertyCondition($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Hyperlink)
         $container = $null; $lookedAt = [datetime]::MinValue; $lastSeen = ''; $foundAt = [datetime]::MinValue; $empty = 0
-        while (-not $shared.stop) {
+        # A helper that was replaced (it got stuck) ends as soon as it is
+        # free again, instead of reading VS Code next to its replacement.
+        $myGen = [int]$shared.gen
+        while (-not $shared.stop -and [int]$shared.gen -eq $myGen) {
             $busy = [bool]$shared.want
             $shared.beat = Get-Date
             try {
@@ -3877,7 +3906,7 @@ try {
                     }
                     if ($items.Count) { $empty = 0 } else { $empty++ }
                     $seen = ($items | ForEach-Object { "$($_.label)|$($_.state)|$($_.text)|$($_.link)" }) -join "`n"
-                    if ($seen -ne $lastSeen) { $lastSeen = $seen; $shared.items = $items.ToArray(); $shared.version = [int]$shared.version + 1 }
+                    if ($seen -ne $lastSeen -and [int]$shared.gen -eq $myGen) { $lastSeen = $seen; $shared.items = $items.ToArray(); $shared.version = [int]$shared.version + 1 }
                 }
             }
             catch { $container = $null }
@@ -3888,6 +3917,8 @@ try {
     }
     $startLiveHelper = {
         try {
+            if ($script:liveShell) { [void]$script:oldHelpers.Add($script:liveShell) }
+            $liveWords.gen = [int]$liveWords.gen + 1
             $liveWords.beat = Get-Date
             $liveSpace = [runspacefactory]::CreateRunspace()
             $liveSpace.Open()
@@ -3900,14 +3931,22 @@ try {
     }
     & $startLiveHelper
     # A helper that has not come round for 10 s while Claude works is stuck
-    # in a request VS Code never answered: a new one is started (the stuck
-    # one is told to stop, and left behind).
+    # in a request VS Code never answered: a new one is started. The stuck
+    # one ends by itself when VS Code lets it go (its number is no longer
+    # the newest), and is then cleared away below.
     $script:helperNoted = ''
     $watchLiveHelper = {
         if ($script:working -and $liveWords.beat -and ((Get-Date) - $liveWords.beat).TotalSeconds -gt 10) {
             try { Add-Content -Path (Join-Path $dir 'live.log') -Value "$(Get-Date -Format HH:mm:ss.fff)  helper  stuck since $($liveWords.beat.ToString('HH:mm:ss')); started a new one" -Encoding ascii } catch { }
-            try { [void]$script:liveShell.BeginStop($null, $null) } catch { }
             & $startLiveHelper
+        }
+        # Replaced helpers that have ended: their thread and memory go back.
+        for ($n = $script:oldHelpers.Count - 1; $n -ge 0; $n--) {
+            $old = $script:oldHelpers[$n]
+            if ("$($old.InvocationStateInfo.State)" -in 'Completed', 'Stopped', 'Failed') {
+                try { $space = $old.Runspace; $old.Dispose(); if ($space) { $space.Dispose() } } catch { }
+                $script:oldHelpers.RemoveAt($n)
+            }
         }
         $note = "finds=$($liveWords.finds) found=$($liveWords.found)"
         if ($note -ne $script:helperNoted) {
@@ -3981,7 +4020,6 @@ try {
                 if ($first) {
                     try {
                         $sideLog = Join-Path $dir 'side_by_side.log'
-                        if ((Test-Path $sideLog) -and (Get-Item $sideLog).Length -gt 200000) { Remove-Item $sideLog -Force -Confirm:$false }
                         $what = if ($newest.kind -eq 'tool') { "step $($newest.name)" } elseif ($newest.kind -eq 'user') { 'your message' } else { "reply ($($newest.text.Length) letters)" }
                         Add-Content -Path $sideLog -Value "$(Get-Date -Format HH:mm:ss.fff)  $what`: VS Code showed it at $($first.ToString('HH:mm:ss.fff')), the player's own row came $([int]((Get-Date) - $first).TotalMilliseconds) ms later (early line shown meanwhile: $([bool]$newest.early -or $script:liveShown -match '^False\|.'))" -Encoding ascii
                     } catch { }
@@ -4095,9 +4133,8 @@ try {
             # A note of each change, to check the live words against lag.log.
             try {
                 $liveLog = Join-Path $dir 'live.log'
-                if ((Test-Path $liveLog) -and (Get-Item $liveLog).Length -gt 200000) { Remove-Item $liveLog -Force -Confirm:$false }
                 $start = ($text -replace '\s+', ' '); if ($start.Length -gt 60) { $start = $start.Substring(0, 60) }
-                Add-Content -Path $liveLog -Value "$(Get-Date -Format HH:mm:ss.fff)  $(if ($grey -or -not $text) { 'plain' } else { 'LIVE ' })  $($text.Length) letters: $start" -Encoding ascii
+                [System.IO.File]::AppendAllText($liveLog, "$(Get-Date -Format HH:mm:ss.fff)  $(if ($grey -or -not $text) { 'plain' } else { 'LIVE ' })  $($text.Length) letters: $start" + "`r`n", [System.Text.Encoding]::ASCII)
             } catch { }
         }
         $wanted = if ($text) { 'Visible' } else { 'Collapsed' }
@@ -4129,18 +4166,22 @@ try {
         if ($front -ne [IntPtr]::Zero -and -not $script:pending) { $script:lastOther = $front }
         # A new Claude session brings a hidden player back, where it was.
         # ("hide.signal" hides it, the same as its cross; the checks use it.)
+        if (((Get-Date) - $script:logsTrimmedAt).TotalSeconds -ge 60) { $script:logsTrimmedAt = Get-Date; & $trimLogs }
+        # A signal file may still be held open by whoever is writing it (seen
+        # 2026-10-13: "being used by another process" ended the refresh). Then
+        # it is simply taken at the next refresh, a moment later.
+        $takeSignal = { param($path) if (-not [System.IO.File]::Exists($path)) { return $false }; try { [System.IO.File]::Delete($path); $true } catch { $false } }
         $unhide = Join-Path $dir 'unhide.signal'
-        if ([System.IO.File]::Exists($unhide)) {
-            [System.IO.File]::Delete($unhide)
+        if (& $takeSignal $unhide) {
             if (-not $window.IsVisible) { $window.Show() }
         }
         $hide = Join-Path $dir 'hide.signal'
-        if ([System.IO.File]::Exists($hide)) { [System.IO.File]::Delete($hide); $window.Hide() }
+        if (& $takeSignal $hide) { $window.Hide() }
         # The Mini Player button in VS Code asks an open player to show itself.
         $signal = Join-Path $dir 'show.signal'
-        if ([System.IO.File]::Exists($signal)) {
-            $asked = [System.IO.File]::GetLastWriteTimeUtc($signal)
-            [System.IO.File]::Delete($signal)
+        $asked = $null
+        if ([System.IO.File]::Exists($signal)) { try { $asked = [System.IO.File]::GetLastWriteTimeUtc($signal) } catch { } }
+        if ($asked -and (& $takeSignal $signal)) {
             $wasHidden = -not $window.IsVisible
             if ($wasHidden) { $window.Show() }
             try { Add-Content -Path (Join-Path $bridgeDir 'log.txt') -Value "$((Get-Date).ToUniversalTime().ToString('o')) [player] show: on screen $([int]([datetime]::UtcNow - $asked).TotalMilliseconds) ms after it was asked for (was hidden: $wasHidden)" } catch { }
@@ -4199,8 +4240,10 @@ try {
         # The helper reads VS Code's window quickly only while Claude works.
         $liveWords.want = [bool]$script:working
         try { & $watchLiveHelper } catch { }
+        $script:refreshMarks += "helper=$($script:refreshWatch.ElapsedMilliseconds)"
         $liveWords.leaf = if ($script:projectPath) { Split-Path $script:projectPath -Leaf } else { '' }
         & $showLiveWords
+        $script:refreshMarks += "live=$($script:refreshWatch.ElapsedMilliseconds)"
         $script:toolRunning = [bool]$live.toolPending
         & $joinLine
         # As in Claude's panel: a different hint and a stop square while it works.
@@ -4466,7 +4509,10 @@ try {
             try {
                 [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce'
                 [System.GC]::Collect()
-                $me = [System.Diagnostics.Process]::GetCurrentProcess(); $me.MaxWorkingSet = $me.MaxWorkingSet
+                # (Until 2026-11-05 the working set was also handed back to
+                # Windows here, which pushed the player's own pages out: the
+                # next task then stalled the window for seconds while they
+                # were read back in. The collection alone frees the memory.)
             }
             catch { }
         }
@@ -4581,7 +4627,9 @@ try {
 
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(350)
-    $timer.Add_Tick({ $watch = [System.Diagnostics.Stopwatch]::StartNew(); & $refresh; & $noteSlow "refreshing the window ($($script:refreshMarks -join ' ') end=$($watch.ElapsedMilliseconds))" $watch.ElapsedMilliseconds })
+    # (gc2 = full memory clean-ups during the refresh: a long refresh with
+    # gc2=0 was the player's own work, not memory.)
+    $timer.Add_Tick({ $gcBefore = [System.GC]::CollectionCount(2); $watch = [System.Diagnostics.Stopwatch]::StartNew(); & $refresh; & $noteSlow "refreshing the window ($($script:refreshMarks -join ' ') end=$($watch.ElapsedMilliseconds) gc2=$([System.GC]::CollectionCount(2) - $gcBefore))" $watch.ElapsedMilliseconds })
     $timer.Start()
 
     # One timer follows Claude: it reads what is new in the record, and

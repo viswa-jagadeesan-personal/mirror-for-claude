@@ -50,6 +50,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_features.log" '^(FAIL|features)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_features.log"
 
+'=== chats (chat list, phase tags, tiny bar, scanner, compact hook) ==='
+& "$here\tests_chats.ps1" *> "$work\data\tests_chats.log"
+& $show "$work\data\tests_chats.log" '^(FAIL|chats)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_chats.log"
+
 if (-not $NoMouse) {
     '=== real mouse ==='
     & "$here\tests_mouse.ps1" *> "$work\data\tests_mouse.log"

@@ -79,6 +79,9 @@ Copy-Item 'C:\Users\HP\.claude\mini_player\question_hook.js' (Join-Path $home2 '
 # no shortcuts taken from the real player, no phone alerts).
 Copy-Item (Join-Path (Split-Path $Source) 'features.ps1') (Join-Path $home2 'features.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'usage_scan.js') (Join-Path $home2 'usage_scan.js') -ErrorAction SilentlyContinue
+# The chat list, phase tag and tiny bar (chats.ps1) and their scanner.
+Copy-Item (Join-Path (Split-Path $Source) 'chats.ps1') (Join-Path $home2 'chats.ps1') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path (Split-Path $Source) 'sessions_scan.js') (Join-Path $home2 'sessions_scan.js') -ErrorAction SilentlyContinue
 Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false}'
 # An empty conversation record for it to follow.
 [System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')

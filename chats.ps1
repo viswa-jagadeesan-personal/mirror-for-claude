@@ -1,0 +1,508 @@
+# Many chats at once, phase tags and the tiny closed bar.
+#
+# features.ps1 dot-sources this file, so it can use the player's names
+# ($window, $ui, $dir, $live, $switchRecord, $projectsRoot, $jsonReader) and
+# the helpers of features.ps1 ($featNote, $featBrush, $featText, $featCfg ...).
+#
+#   Chat list    every recent Claude chat with a dot or spinner and a tag
+#                (Approval, Processing, Compacting, Done, Waiting, Idle),
+#                most urgent first. Click a chat to follow it in the player;
+#                its >_ button brings that chat's VS Code or terminal window
+#                forward. The list comes from sessions_scan.js (plain Node),
+#                which writes bridge\sessions.json.
+#   Phase tag    the coloured label in the top bar for the chat in view.
+#   Tiny bar     the "-" button in the top bar shrinks the player to a small
+#                black bar with one signal: green dot (your turn), orange
+#                spinner (working), amber "!" (Claude needs you, the bar grows
+#                with the reason) or green tick (done). Hover opens the player
+#                while the mouse is over it; a click opens it for good.
+# Keep this file plain ASCII with no BOM (Windows PowerShell reads it as ANSI).
+
+$chatsFile = Join-Path $dir 'bridge\sessions.json'
+$chatsBeat = Join-Path $dir 'bridge\sessions_alive.txt'
+$chatsScript = Join-Path $dir 'sessions_scan.js'
+$script:chatsList = @()
+$script:chatsRaw = ''
+$script:chatsStamp = [datetime]::MinValue
+$script:chatsOpen = $false          # the full list (all chats) is open
+$script:chatsLastStart = [datetime]::MinValue
+
+# colours for each state: tag text, tag back, signal
+$chatsLook = @{
+    approval   = @{ fg = '#FFF2C14E'; bg = '#33F2C14E'; sig = '#FFF2C14E' }
+    working    = @{ fg = '#FFE8957D'; bg = '#33DA7B67'; sig = '#FFDA7B67' }
+    compacting = @{ fg = '#FFC9A7E8'; bg = '#33A97BD9'; sig = '#FFA97BD9' }
+    done       = @{ fg = '#FF8FD9A8'; bg = '#3374C991'; sig = '#FF74C991' }
+    waiting    = @{ fg = '#FF9CC8F0'; bg = '#334FA3E0'; sig = '#FF74C991' }
+    idle       = @{ fg = '#FF9A9A9A'; bg = '#22FFFFFF'; sig = '#FF5B5B5B' }
+}
+
+# ---------------------------------------------------------------- the scanner
+$chatsStartScanner = {
+    if (-not (Test-Path $chatsScript)) { return }
+    $fresh = $false
+    try { $fresh = (Test-Path $chatsBeat) -and ((Get-Date) - (Get-Item $chatsBeat).LastWriteTime).TotalSeconds -lt 15 } catch { }
+    if ($fresh -or ((Get-Date) - $script:chatsLastStart).TotalSeconds -lt 20) { return }
+    $script:chatsLastStart = Get-Date
+    try {
+        $node = (Get-Command node -ErrorAction Stop).Source
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $node
+        $psi.Arguments = "`"$chatsScript`" --bridge `"$(Join-Path $dir 'bridge')`" --projects `"$projectsRoot`""
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        [void][System.Diagnostics.Process]::Start($psi)
+        & $featNote 'chat list: scanner started'
+    }
+    catch { & $featNote "chat list: the scanner could not start (is Node installed?): $_" }
+}
+
+$chatsRead = {
+    if (-not (Test-Path $chatsFile)) { return $false }
+    $stamp = [System.IO.File]::GetLastWriteTimeUtc($chatsFile)
+    if ($stamp -eq $script:chatsStamp) { return $false }
+    $script:chatsStamp = $stamp
+    $raw = ''
+    try { $raw = [System.IO.File]::ReadAllText($chatsFile) } catch { return $false }
+    if ($raw -eq $script:chatsRaw) { return $false }
+    try { $data = $jsonReader.DeserializeObject($raw) } catch { return $false }
+    $script:chatsRaw = $raw
+    $script:chatsList = @($data.chats)
+    return $true
+}
+
+# ---------------------------------------------------------------- jump to a chat's window
+# The window a chat runs in: its project's VS Code window, else a terminal
+# whose title shows the folder or "claude", else any VS Code window.
+if (-not ('MiniPlayerChats.Windows' -as [type])) {
+    Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+namespace MiniPlayerChats {
+    public static class Windows {
+        delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        // First visible window (not one of this program's own) whose title
+        // has both pieces of text, ignoring case.
+        public static IntPtr Find(string a, string b) {
+            IntPtr found = IntPtr.Zero;
+            uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            EnumWindows(delegate(IntPtr h, IntPtr l) {
+                if (!IsWindowVisible(h)) return true;
+                uint owner; GetWindowThreadProcessId(h, out owner);
+                if (owner == me) return true;
+                StringBuilder t = new StringBuilder(512); GetWindowText(h, t, 512);
+                string s = t.ToString();
+                if (s.Length == 0 || s.StartsWith("Claude Mini Player")) return true;
+                if (s.IndexOf(a, StringComparison.OrdinalIgnoreCase) >= 0 && (b.Length == 0 || s.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0)) { found = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+        public static string Title(IntPtr h) { StringBuilder t = new StringBuilder(512); GetWindowText(h, t, 512); return t.ToString(); }
+    }
+}
+'@
+}
+$chatsFindWindow = {
+    param($chat)
+    $cwd = "$($chat.cwd)"
+    $leaf = if ($cwd) { Split-Path $cwd -Leaf } else { "$($chat.project)" }
+    $isCli = "$($chat.entrypoint)" -match '^(cli|sdk)'
+    if (-not $isCli -and $leaf) { $h = [MiniPlayerChats.Windows]::Find('Visual Studio Code', $leaf); if ($h -ne [IntPtr]::Zero) { return $h } }
+    # A terminal shows the folder or "claude" in its title.
+    foreach ($t in @($leaf, 'claude')) {
+        if (-not $t) { continue }
+        $h = [MiniPlayerChats.Windows]::Find($t, '')
+        if ($h -ne [IntPtr]::Zero) { return $h }
+    }
+    [MiniPlayerChats.Windows]::Find('Visual Studio Code', '')
+}
+$chatsJump = {
+    param($chat)
+    $cwd = "$($chat.cwd)"
+    $leaf = if ($cwd) { Split-Path $cwd -Leaf } else { "$($chat.project)" }
+    $handle = & $chatsFindWindow $chat
+    if ($handle -eq [IntPtr]::Zero) {
+        $code = Get-Command code.cmd -ErrorAction SilentlyContinue
+        if ($code -and $cwd -and (Test-Path $cwd)) { Start-Process -FilePath $code.Source -ArgumentList "`"$cwd`"" -WindowStyle Hidden; & $say "Opening $leaf in VS Code" }
+        else { & $say 'That chat window was not found.' }
+        return
+    }
+    if ([MiniPlayer.Native]::IsIconic($handle)) { [void][MiniPlayer.Native]::ShowWindow($handle, 9) }
+    [MiniPlayer.Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+    $ok = [MiniPlayer.Native]::SetForegroundWindow($handle)
+    [MiniPlayer.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    if (-not $ok) { [void][MiniPlayer.Finder]::ForceFront($handle) }
+    & $featNote "chat list: brought forward the window of $leaf"
+}
+
+# ---------------------------------------------------------------- follow a chat
+$chatsFollow = {
+    param($path)
+    if (-not $path) {
+        $live.pinned = ''; $live.lastScan = [datetime]::MinValue
+        & $say 'Following the newest chat'
+    }
+    else {
+        $live.pinned = "$path"
+        if ($live.path -ne "$path") { & $switchRecord "$path" }
+        & $say 'Following this chat (click it again to follow the newest)'
+    }
+    $script:chatsRaw = ''; $script:chatsStamp = [datetime]::MinValue
+    & $chatsRender
+}
+
+# ---------------------------------------------------------------- drawing pieces
+# A small spinning arc (WPF animates it; no timer work for the player).
+$chatsSpinner = {
+    param($color, $size = 10)
+    $p = New-Object System.Windows.Shapes.Path
+    $p.Data = [System.Windows.Media.Geometry]::Parse('M5,1 A4,4 0 1 1 1,5')
+    $p.Stroke = & $featBrush $color; $p.StrokeThickness = 1.6; $p.Width = $size; $p.Height = $size; $p.Stretch = 'Uniform'
+    $p.StrokeStartLineCap = 'Round'; $p.StrokeEndLineCap = 'Round'
+    $p.RenderTransformOrigin = '0.5,0.5'
+    $rot = New-Object System.Windows.Media.RotateTransform
+    $p.RenderTransform = $rot
+    $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 360, [TimeSpan]::FromMilliseconds(900))
+    $anim.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $rot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $anim)
+    $p
+}
+$chatsSignal = {
+    param($state, $size = 9)
+    $look = $chatsLook[$state]; if (-not $look) { $look = $chatsLook.idle }
+    switch ($state) {
+        { $_ -in 'working', 'compacting' } { return (& $chatsSpinner $look.sig ($size + 1)) }
+        'approval' {
+            $t = & $featText '!' ($size + 3) $look.sig $true
+            $t.FontWeight = 'Bold'; $t.Width = $size + 2; $t.TextAlignment = 'Center'; $t.Margin = '0,-3,0,0'
+            return $t
+        }
+        'done' {
+            $t = & $featText ([string][char]0x2713) ($size + 3) $look.sig $true
+            $t.FontFamily = 'Segoe UI Symbol'; $t.Width = $size + 2; $t.TextAlignment = 'Center'; $t.Margin = '0,-3,0,0'
+            return $t
+        }
+        default {
+            $e = New-Object System.Windows.Shapes.Ellipse
+            $e.Width = $size - 2; $e.Height = $size - 2; $e.Fill = & $featBrush $look.sig; $e.Margin = '1,0,1,0'
+            return $e
+        }
+    }
+}
+$chatsTag = {
+    param($state, $text)
+    $look = $chatsLook[$state]; if (-not $look) { $look = $chatsLook.idle }
+    $b = New-Object System.Windows.Controls.Border
+    $b.CornerRadius = 3; $b.Padding = '5,0,5,1'; $b.Background = & $featBrush $look.bg; $b.VerticalAlignment = 'Center'
+    $t = & $featText "$text" 10.5 $look.fg $true
+    $t.TextWrapping = 'NoWrap'
+    $b.Child = $t
+    $b
+}
+
+# ---------------------------------------------------------------- the chat list
+$chatsBox = New-Object System.Windows.Controls.Border
+$chatsBox.Background = & $featBrush '#FF2A2A2B'; $chatsBox.BorderBrush = & $featBrush '#FF3A3A3A'; $chatsBox.BorderThickness = '0,0,0,1'
+$chatsBox.Padding = '6,4,6,4'; $chatsBox.Visibility = 'Collapsed'
+$chatsStack = New-Object System.Windows.Controls.StackPanel
+$chatsScroll = New-Object System.Windows.Controls.ScrollViewer
+$chatsScroll.VerticalScrollBarVisibility = 'Auto'; $chatsScroll.HorizontalScrollBarVisibility = 'Disabled'; $chatsScroll.MaxHeight = 150
+$chatsScroll.Content = $chatsStack
+$chatsBox.Child = $chatsScroll
+try {
+    # The list sits under the top bar, together with the finished banner.
+    $chatsRootGrid = $ui.DoneBanner.Parent
+    $chatsHolder = New-Object System.Windows.Controls.StackPanel
+    [System.Windows.Controls.Grid]::SetRow($chatsHolder, 2)
+    $chatsRootGrid.Children.Remove($ui.DoneBanner)
+    [void]$chatsHolder.Children.Add($chatsBox)
+    [void]$chatsHolder.Children.Add($ui.DoneBanner)
+    [void]$chatsRootGrid.Children.Add($chatsHolder)
+}
+catch { & $featNote "chat list could not be placed: $_" }
+
+$chatsIsMine = { param($chat) $live.path -and ("$($chat.path)" -eq "$($live.path)") }
+
+$chatsRow = {
+    param($chat, $mine)
+    $g = New-Object System.Windows.Controls.Grid
+    $g.Margin = '0,1,0,1'; $g.Background = & $featBrush $(if ($mine) { '#FF37373D' } else { '#00000000' })
+    $g.Cursor = 'Hand'; $g.Tag = "$($chat.path)"
+    foreach ($w in @('18', '*', 'Auto', 'Auto')) { $c = New-Object System.Windows.Controls.ColumnDefinition; $c.Width = $w; [void]$g.ColumnDefinitions.Add($c) }
+    $sig = & $chatsSignal "$($chat.state)"
+    $sig.HorizontalAlignment = 'Center'; $sig.VerticalAlignment = 'Center'
+    [System.Windows.Controls.Grid]::SetColumn($sig, 0); [void]$g.Children.Add($sig)
+    $words = New-Object System.Windows.Controls.StackPanel
+    $words.Margin = '2,2,6,2'
+    $title = & $featText "$($chat.title)" 12 $(if ($mine) { '#FFFFFFFF' } else { '#FFCCCCCC' }) $mine
+    $title.TextWrapping = 'NoWrap'; $title.TextTrimming = 'CharacterEllipsis'
+    [void]$words.Children.Add($title)
+    $sub = "$($chat.project)"
+    if ("$($chat.activity)") { $sub = "$sub  -  $($chat.activity)" }
+    $subText = & $featText $sub 10.5 '#FF8A8A8A'
+    $subText.TextWrapping = 'NoWrap'; $subText.TextTrimming = 'CharacterEllipsis'
+    [void]$words.Children.Add($subText)
+    [System.Windows.Controls.Grid]::SetColumn($words, 1); [void]$g.Children.Add($words)
+    $tag = & $chatsTag "$($chat.state)" "$($chat.tag)"
+    if ($mine -and $live.pinned) { $tag.ToolTip = 'Followed by choice. Click the chat again to follow the newest.' }
+    [System.Windows.Controls.Grid]::SetColumn($tag, 2); [void]$g.Children.Add($tag)
+    $jump = New-Object System.Windows.Controls.Button
+    try { $jump.Style = $window.FindResource('IconButton') } catch { }
+    $jump.Content = '>_'; $jump.FontFamily = 'Consolas'; $jump.FontSize = 11; $jump.Foreground = & $featBrush '#FFCCCCCC'
+    $jump.Margin = '4,0,0,0'; $jump.Padding = '3,0,3,0'; $jump.Tag = $chat
+    $jump.ToolTip = "Bring this chat's window to the front ($($chat.project))"
+    $jump.Add_Click({ param($s, $e) $e.Handled = $true; try { & $chatsJump $s.Tag } catch { & $featNote "jump: $_" } })
+    [System.Windows.Controls.Grid]::SetColumn($jump, 3); [void]$g.Children.Add($jump)
+    $g.ToolTip = "$($chat.title)`n$($chat.cwd)`n$($chat.tag): $($chat.activity)"
+    $g.Add_MouseLeftButtonUp({
+            param($s, $e)
+            $path = "$($s.Tag)"
+            if ($live.pinned -and $live.pinned -eq $path) { & $chatsFollow '' } else { & $chatsFollow $path }
+        })
+    $g
+}
+
+$chatsHeader = {
+    param($text, $buttons)
+    $d = New-Object System.Windows.Controls.DockPanel
+    $d.Margin = '2,0,0,2'; $d.LastChildFill = $true
+    foreach ($b in $buttons) { [System.Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$d.Children.Add($b) }
+    $t = & $featText $text 10.5 '#FF8A8A8A' $true
+    $t.VerticalAlignment = 'Center'
+    [void]$d.Children.Add($t)
+    $d
+}
+$chatsLink = {
+    param($text, [scriptblock]$click)
+    $t = & $featText $text 10.5 '#FF4FA3E0'
+    $t.Cursor = 'Hand'; $t.Margin = '8,0,2,0'; $t.TextWrapping = 'NoWrap'
+    $t.Add_MouseLeftButtonUp($click)
+    $t
+}
+
+# Which chats the list shows. Closed list: only when another chat needs a
+# look (Claude asks, works, compacts or just finished there); then those and
+# the chat in view. Open list: all of them.
+$chatsWanted = {
+    $all = @($script:chatsList)
+    if ($script:chatsOpen) { return $all }
+    $mode = "$($script:featCfg.chatList)"
+    if ($mode -eq 'off') { return @() }
+    $others = @($all | Where-Object { -not (& $chatsIsMine $_) -and [int]$_.rank -le 2 })
+    if ($mode -ne 'always' -and -not $others.Count) { return @() }
+    @($all | Where-Object { (& $chatsIsMine $_) -or [int]$_.rank -le 2 })
+}
+
+$chatsRender = {
+    $chatsStack.Children.Clear()
+    $show = @(& $chatsWanted)
+    if (-not $script:chatsOpen -and -not $show.Count) { $chatsBox.Visibility = 'Collapsed'; return }
+    $busy = @($script:chatsList | Where-Object { [int]$_.rank -le 1 }).Count
+    $head = if ($script:chatsOpen) { "ALL CHATS ($(@($script:chatsList).Count))" } else { "CHATS - $busy busy" }
+    $btns = @()
+    if ($live.pinned) { $btns += (& $chatsLink 'Follow newest' { & $chatsFollow '' }) }
+    $btns += (& $chatsLink $(if ($script:chatsOpen) { 'Close' } else { 'All' }) { $script:chatsOpen = -not $script:chatsOpen; & $chatsRender })
+    [void]$chatsStack.Children.Add((& $chatsHeader $head $btns))
+    if (-not @($script:chatsList).Count) {
+        $empty = & $featText 'No sessions  -  Run claude in a terminal or in VS Code' 12 '#FF8A8A8A'
+        $empty.Margin = '20,4,0,6'
+        [void]$chatsStack.Children.Add($empty)
+    }
+    $n = 0
+    foreach ($c in $show) {
+        $n++
+        if (-not $script:chatsOpen -and $n -gt 5) {
+            [void]$chatsStack.Children.Add((& $chatsLink "+ $($show.Count - 5) more" { $script:chatsOpen = $true; & $chatsRender }))
+            break
+        }
+        [void]$chatsStack.Children.Add((& $chatsRow $c (& $chatsIsMine $c)))
+    }
+    # Room for about five chats in a tall window, fewer in a short one.
+    $chatsScroll.MaxHeight = [Math]::Max(110, [Math]::Min(250, $window.ActualHeight * 0.36))
+    $chatsBox.Visibility = 'Visible'
+}
+
+# ---------------------------------------------------------------- phase tag of the chat in view
+$phaseHolder = New-Object System.Windows.Controls.ContentControl
+$phaseHolder.VerticalAlignment = 'Center'; $phaseHolder.Margin = '0,0,4,0'; $phaseHolder.Focusable = $false
+$script:phaseShown = ''
+$phaseNow = {
+    # The player's own reading of the chat is quicker than the scanner, so
+    # it wins where they differ; the scanner adds Compacting and Done.
+    $mine = @($script:chatsList | Where-Object { & $chatsIsMine $_ }) | Select-Object -First 1
+    $state = if ($mine) { "$($mine.state)" } else { '' }
+    $askingHere = ($permBox.Visibility -eq 'Visible') -or ($script:question -and -not $script:answered) -or $live.asking
+    if ($askingHere) { return 'approval' }
+    if ($state -eq 'compacting') { return 'compacting' }
+    if ($live.state -eq 'working') { return 'working' }
+    if ($state -in 'done', 'waiting', 'idle') { return $state }
+    if ($live.path) { return 'waiting' }
+    ''
+}
+$phaseRender = {
+    $state = & $phaseNow
+    if ($state -eq $script:phaseShown) { return }
+    $script:phaseShown = $state
+    if (-not $state) { $phaseHolder.Content = $null; return }
+    $names = @{ approval = 'Approval'; working = 'Processing'; compacting = 'Compacting'; done = 'Done'; waiting = 'Waiting'; idle = 'Idle' }
+    $phaseHolder.Content = & $chatsTag $state $names[$state]
+    $phaseHolder.ToolTip = switch ($state) {
+        'approval' { 'Claude needs your OK or your answer' }
+        'working' { 'Claude is working' }
+        'compacting' { 'Claude is shrinking its memory of this chat' }
+        'done' { 'Claude finished. Your turn.' }
+        default { 'Your turn' }
+    }
+}
+
+# ---------------------------------------------------------------- the tiny closed bar
+$script:tinyOn = $false; $script:tinyPeek = $false; $script:tinyLeftAt = $null
+$tinyWin = New-Object System.Windows.Window
+$tinyWin.WindowStyle = 'None'; $tinyWin.AllowsTransparency = $true; $tinyWin.Background = [System.Windows.Media.Brushes]::Transparent
+$tinyWin.Topmost = $true; $tinyWin.ShowInTaskbar = $false; $tinyWin.ResizeMode = 'NoResize'; $tinyWin.SizeToContent = 'WidthAndHeight'
+$tinyWin.ShowActivated = $false; $tinyWin.Title = 'Claude Mini Player (bar)'
+$tinyBorder = New-Object System.Windows.Controls.Border
+$tinyBorder.Background = & $featBrush '#F0141414'; $tinyBorder.BorderBrush = & $featBrush '#FF3A3A3A'; $tinyBorder.BorderThickness = 1
+$tinyBorder.CornerRadius = 13; $tinyBorder.Height = 26; $tinyBorder.MinWidth = 44; $tinyBorder.Padding = '11,0,11,0'; $tinyBorder.Cursor = 'Hand'
+# Windows gives every window a smallest size (about 38 px high here), larger
+# than the bar. The rest of the window is see-through and lets clicks pass;
+# the bar itself sits in its bottom right corner.
+$tinyBorder.HorizontalAlignment = 'Right'; $tinyBorder.VerticalAlignment = 'Bottom'
+$tinyRow = New-Object System.Windows.Controls.StackPanel
+$tinyRow.Orientation = 'Horizontal'; $tinyRow.VerticalAlignment = 'Center'; $tinyRow.HorizontalAlignment = 'Center'
+$tinyBorder.Child = $tinyRow
+$tinyWin.Content = $tinyBorder
+$script:tinyKey = ''
+
+# The one signal: the most urgent state over all chats.
+$tinySignal = {
+    $phase = & $phaseNow
+    $top = @($script:chatsList) | Select-Object -First 1
+    $state = if ($phase -eq 'approval' -or ($top -and "$($top.state)" -eq 'approval')) { 'approval' }
+    elseif ($phase -in 'working', 'compacting') { $phase }
+    elseif ($top -and "$($top.state)" -in 'working', 'compacting') { "$($top.state)" }
+    elseif ($phase -eq 'done' -or ($top -and "$($top.state)" -eq 'done')) { 'done' }
+    else { 'waiting' }
+    $words = ''
+    if ($state -eq 'approval') {
+        if ($permBox.Visibility -eq 'Visible' -and $script:featPermWords) { $words = "Allow? $($script:featPermWords)" }
+        elseif ($top -and "$($top.state)" -eq 'approval') { $words = "$($top.activity)" }
+        else { $words = 'Claude asks you a question' }
+        $words = & $featShort $words 46
+    }
+    $busy = @($script:chatsList | Where-Object { "$($_.state)" -in 'working', 'compacting' }).Count
+    @{ state = $state; words = $words; busy = $busy }
+}
+$tinyPlace = {
+    # Right edge and bottom of the bar sit where the player's are.
+    $right = $window.Left + $window.ActualWidth
+    $bottom = $window.Top + $window.ActualHeight
+    if ($window.ActualWidth -le 0) { $right = $window.Left + $window.Width; $bottom = $window.Top + $window.Height }
+    $tinyWin.Left = $right - $tinyWin.ActualWidth
+    $tinyWin.Top = $bottom - $tinyWin.ActualHeight
+}
+$tinyWin.Add_SizeChanged({ try { & $tinyPlace } catch { } })
+$tinyRender = {
+    $s = & $tinySignal
+    $key = "$($s.state)|$($s.words)|$($s.busy)"
+    if ($key -eq $script:tinyKey) { return }
+    $script:tinyKey = $key
+    $tinyRow.Children.Clear()
+    $sig = & $chatsSignal $s.state 11
+    $sig.VerticalAlignment = 'Center'
+    [void]$tinyRow.Children.Add($sig)
+    if ($s.words) {
+        $t = & $featText $s.words 12 '#FFF2C14E' $true
+        $t.TextWrapping = 'NoWrap'; $t.Margin = '7,0,0,1'; $t.VerticalAlignment = 'Center'
+        [void]$tinyRow.Children.Add($t)
+        $tinyBorder.BorderBrush = & $featBrush '#FFF2C14E'
+    }
+    else {
+        $tinyBorder.BorderBrush = & $featBrush '#FF3A3A3A'
+        if ($s.busy -gt 1) {
+            $t = & $featText "$($s.busy)" 11 '#FFBABABA' $true
+            $t.Margin = '6,0,0,1'; $t.VerticalAlignment = 'Center'
+            [void]$tinyRow.Children.Add($t)
+        }
+    }
+    $tinyWin.ToolTip = switch ($s.state) {
+        'approval' { 'Claude needs you. Click or hover to open.' }
+        'working' { 'Claude is working. Hover to peek, click to open.' }
+        'compacting' { 'Claude is compacting the chat.' }
+        'done' { 'Claude finished. Hover to peek, click to open.' }
+        default { 'Your turn. Hover to peek, click to open.' }
+    }
+}
+$tinyOpen = {
+    param([bool]$peek)
+    $script:tinyPeek = $peek; $script:tinyLeftAt = $null
+    $tinyWin.Hide()
+    & $featShowPlayer
+}
+$tinyShrink = {
+    $script:tinyOn = $true; $script:tinyPeek = $false; $script:tinyKey = ''
+    & $tinyRender
+    $window.Hide()
+    $tinyWin.Show()
+    & $tinyPlace
+    & $featNote 'tiny bar: on'
+}
+$script:tinyHoverAt = $null
+$tinyBorder.Add_MouseEnter({ $script:tinyHoverAt = Get-Date })
+$tinyBorder.Add_MouseLeave({ $script:tinyHoverAt = $null })
+$tinyBorder.Add_MouseLeftButtonUp({ & $tinyOpen $false })
+# Any click or key inside the player makes a peek stay open.
+$window.Add_PreviewMouseDown({ if ($script:tinyPeek) { $script:tinyPeek = $false } })
+$window.Add_PreviewKeyDown({ if ($script:tinyPeek) { $script:tinyPeek = $false } })
+# The cross ends the tiny mode too: it means "away", not "small".
+try { $ui.CloseButton.Add_Click({ $script:tinyOn = $false; $script:tinyPeek = $false; $tinyWin.Hide() }) } catch { }
+
+$tinyTick = {
+    if (-not $script:tinyOn) { if ($tinyWin.IsVisible) { $tinyWin.Hide() }; return }
+    if ($window.IsVisible) {
+        if ($tinyWin.IsVisible) { $tinyWin.Hide() }
+        if ($script:tinyPeek) {
+            # A peek closes again a moment after the mouse leaves, unless
+            # something there needs you or you started typing.
+            $keep = $window.IsMouseOver -or $ui.MessageInput.Text.Length -gt 0 -or $ui.MessageInput.IsKeyboardFocusWithin -or
+            $permBox.Visibility -eq 'Visible' -or ($script:question -and -not $script:answered)
+            if ($keep) { $script:tinyLeftAt = $null }
+            elseif (-not $script:tinyLeftAt) { $script:tinyLeftAt = Get-Date }
+            elseif (((Get-Date) - $script:tinyLeftAt).TotalMilliseconds -gt 900) { $script:tinyPeek = $false; $script:tinyLeftAt = $null; $script:tinyKey = ''; & $tinyRender; $window.Hide(); $tinyWin.Show(); & $tinyPlace }
+        }
+        return
+    }
+    if (-not $tinyWin.IsVisible) { $script:tinyKey = ''; & $tinyRender; $tinyWin.Show(); & $tinyPlace }
+    & $tinyRender
+    if ($script:tinyHoverAt -and ((Get-Date) - $script:tinyHoverAt).TotalMilliseconds -gt 350) { $script:tinyHoverAt = $null; & $tinyOpen $true }
+}
+
+# ---------------------------------------------------------------- top bar buttons
+try {
+    $chatsBar = $ui.CloseButton.Parent
+    $chatsAt = $chatsBar.Children.IndexOf($ui.CloseButton)
+    $chatsBar.Children.Insert($chatsAt, (& $featIconButton ([char]0x2013) 'Shrink to a small bar (hover it to peek, click it to open)' { & $tinyShrink }))
+    $chatsListBtn = & $featIconButton ([char]0x25A4) 'All chats: what each Claude chat is doing' { $script:chatsOpen = -not $script:chatsOpen; & $chatsRender }
+    $chatsBar.Children.Insert(0, $chatsListBtn)
+    $chatsBar.Children.Insert(0, $phaseHolder)
+}
+catch { & $featNote "chat buttons: $_" }
+
+# ---------------------------------------------------------------- the tick (called from the feature timer)
+$script:chatsTickN = 0
+$chatsTick = {
+    $script:chatsTickN++
+    if ($script:chatsTickN % 25 -eq 1) { & $chatsStartScanner }
+    $changed = & $chatsRead
+    $pathNow = "$($live.path)|$($live.pinned)"
+    if ($changed -or $pathNow -ne $script:chatsPathShown) { $script:chatsPathShown = $pathNow; & $chatsRender }
+    & $phaseRender
+    & $tinyTick
+}
+$window.Add_Closed({ try { $tinyWin.Close() } catch { } })
+& $featNote 'chats loaded'

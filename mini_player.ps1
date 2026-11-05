@@ -3356,6 +3356,9 @@ try {
     }
 
     $findRecord = {
+        # A chat picked in the chat list (features: chats.ps1) is followed
+        # until another is picked or "Follow newest" is chosen.
+        if ($live.pinned) { if ([System.IO.File]::Exists($live.pinned)) { return $live.pinned } else { $live.pinned = '' } }
         $best = ''; $bestTime = [datetime]::MinValue
         if (Test-Path $projectsRoot) {
             foreach ($folder in [System.IO.Directory]::GetDirectories($projectsRoot)) {
@@ -3689,6 +3692,8 @@ try {
         $stamp = [System.IO.File]::GetLastWriteTimeUtc($sessionSignal)
         if ($stamp -eq $live.signalStamp) { return }
         $live.signalStamp = $stamp
+        # A chat picked in the chat list stays in view.
+        if ($live.pinned) { return }
         # An old note (the player was closed when it was written) is ignored.
         if (((Get-Date).ToUniversalTime() - $stamp).TotalSeconds -gt 60) { return }
         try { $signal = Get-Content $sessionSignal -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return }
@@ -3733,7 +3738,7 @@ try {
                 # one that also happens to be writing. (With two chats active
                 # the player used to jump between them every five seconds,
                 # drawing everything again each time.)
-                $busyHere = $live.path -and $live.state -eq 'working' -and ((Get-Date) - $live.lastChange).TotalSeconds -lt 20
+                $busyHere = $live.path -and $live.state -eq 'working' -and ((Get-Date) - $live.lastChange).TotalSeconds -lt 20 -and -not $live.pinned
                 if (-not $busyHere) { & $switchRecord $newest }
             }
             # The record was deleted or replaced: let go of it and look again.

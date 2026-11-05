@@ -108,7 +108,7 @@ Check 'settings are written to settings.json' (@($saved.prompts).Count -eq 2 -an
 
 # Nothing went wrong on the way.
 Start-Sleep -Milliseconds 500
-$bad = if (Test-Path $featLog) { @(Get-Content $featLog | Where-Object { $_ -notmatch 'features loaded|plugin loaded' }) } else { @() }
+$bad = if (Test-Path $featLog) { @(Get-Content $featLog | Where-Object { $_ -notmatch 'features loaded|plugin loaded|chats loaded|chat list: scanner started|tiny bar: on|chat list: brought forward' }) } else { @() }
 Check 'features.log has no problems' ($bad.Count -eq 0) ($bad -join ' / ')
 Check 'no new errors in the error log' ((ErrSize) -eq $errBefore) "error log grew: $(if (Test-Path $errLog) { Get-Content $errLog -Tail 5 })"
 Summary 'features'

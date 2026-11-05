@@ -50,7 +50,7 @@ namespace MiniPlayerFeat {
 $featSettingsPath = Join-Path $dir 'settings.json'
 $featDefaults = [ordered]@{
     sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
-    alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'
+    alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false
     prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
 }
 $script:featCfg = @{}
@@ -289,6 +289,7 @@ $permRender = {
     param($req)
     $permStack.Children.Clear()
     $id = "$($req.id)"
+    $script:featPermWords = "$($req.words)"
     $head = & $featText 'Allow this?' 11 '#FFA1A1A1'
     [void]$permStack.Children.Add($head)
     $words = & $featText "$($req.words)" 13 '#FFCCCCCC' $true
@@ -738,6 +739,9 @@ $featSetXaml = @'
     <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/><ColumnDefinition Width="50"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <TextBlock Text="Theme" VerticalAlignment="Center"/><ComboBox x:Name="Theme" Grid.Column="1"/>
       <TextBlock Text="View" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"/><ComboBox x:Name="View" Grid.Column="3"/></Grid>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Chat list" VerticalAlignment="Center"/><ComboBox x:Name="ChatList" Grid.Column="1"/></Grid>
+    <CheckBox x:Name="ButtonLabels" Content="Show names under the buttons of the message box"/>
     <TextBlock Text="Quick prompts (one per line; Ctrl+1 to Ctrl+9 in the player)" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <TextBox x:Name="Prompts" AcceptsReturn="True" Height="96" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
     <DockPanel Margin="0,14,0,0" LastChildFill="False">
@@ -748,7 +752,8 @@ $featSetXaml = @'
   </StackPanel>
 </Window>
 '@
-$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys' }
+$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels' }
+$featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
 $featOpenSettings = {
     $w = [Windows.Markup.XamlReader]::Parse($featSetXaml)
     $script:featSetWin = $w
@@ -758,6 +763,9 @@ $featOpenSettings = {
     foreach ($v in 'normal', 'chat', 'compact') { [void]$w.FindName('View').Items.Add($v) }
     $w.FindName('Theme').SelectedItem = "$($script:featCfg.theme)"
     $w.FindName('View').SelectedItem = "$($script:featCfg.view)"
+    foreach ($v in $featChatListNames.Values) { [void]$w.FindName('ChatList').Items.Add($v) }
+    $w.FindName('ChatList').SelectedItem = $featChatListNames["$($script:featCfg.chatList)"]
+    if (-not $w.FindName('ChatList').SelectedItem) { $w.FindName('ChatList').SelectedIndex = 0 }
     $w.FindName('Prompts').Text = (@($script:featCfg.prompts) -join "`r`n")
     $w.FindName('Cancel').Add_Click({ $script:featSetWin.Close() })
     $w.FindName('Plugins').Add_Click({
@@ -779,10 +787,13 @@ $featOpenSettings = {
             $script:featCfg.ntfy = ($sw.FindName('Ntfy').Text -replace '[^A-Za-z0-9_\-]', '')
             $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"
             $script:featCfg.view = "$($sw.FindName('View').SelectedItem)"
+            $pick = "$($sw.FindName('ChatList').SelectedItem)"
+            foreach ($k in $featChatListNames.Keys) { if ($featChatListNames[$k] -eq $pick) { $script:featCfg.chatList = $k } }
             $script:featCfg.prompts = @($sw.FindName('Prompts').Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             & $featSave
             if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
             & $featApplyView; & $featApplyTheme
+            try { & $featApplyLabels; if ($chatsRender) { & $chatsRender } } catch { & $featNote "labels / chat list: $_" }
             $sw.Close()
             & $say 'Settings saved.'
         })
@@ -856,6 +867,22 @@ try {
 }
 catch { & $featNote "buttons: $_" }
 
+# Names for the message box's buttons, for people new to the player
+# (setting "Show names under the buttons"; off by default, like VS Code).
+$featLabels = New-Object System.Windows.Controls.TextBlock
+$featLabels.FontSize = 10.5; $featLabels.Foreground = & $featBrush '#FF8A8A8A'; $featLabels.TextWrapping = 'Wrap'
+$featLabels.Margin = '4,5,4,0'; $featLabels.Visibility = 'Collapsed'
+$featDot = "  $([char]0x00B7)  "
+$featLabels.Text = "+ add a file or picture$featDot/ commands$featDot$([char]0x26A1) quick prompts$featDot$([char]0x2702) snip the screen$featDot" +
+"clock: minutes of saved context left$featDot$([char]0x26A1) on the right: Claude's mode (click to change)"
+try { $featLabelsAt = $ui.InputBorder.Parent; $featLabelsAt.Children.Insert($featLabelsAt.Children.IndexOf($ui.InputBorder) + 1, $featLabels) } catch { & $featNote "button names: $_" }
+$featApplyLabels = { $featLabels.Visibility = if ($script:featCfg.buttonLabels) { 'Visible' } else { 'Collapsed' } }
+& $featApplyLabels
+
+# ---------------------------------------------------------------- chats, phase tag, tiny bar
+$chatsTick = $null
+try { . (Join-Path $dir 'chats.ps1') } catch { & $featNote "chats.ps1 failed to load: $_" }
+
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null
 $featTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -872,6 +899,7 @@ $featTimer.Add_Tick({
         try { & $featSnipCheck } catch { & $featNote "snip check: $_" }
         try { if ($script:featJobs.Count) { & $featCollect } } catch { }
         try { & $featDashTick } catch { & $featNote "dashboard: $_" }
+        try { if ($chatsTick) { & $chatsTick } } catch { & $featNote "chats: $_" }
         if ($script:featTickN % 2 -eq 0) {
             try { if ($script:featCfg.theme -ne 'dark' -or $script:featThemeApplied -ne 'dark') { & $featApplyTheme } } catch { & $featNote "theme: $_" }
             # A new question from Claude is an alert too.

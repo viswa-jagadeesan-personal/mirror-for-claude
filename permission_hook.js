@@ -1,0 +1,116 @@
+// Runs when Claude Code asks "Allow this?" for a tool (a PermissionRequest
+// hook in ~/.claude/settings.json). If the Claude Mini Player is open, the
+// request is shown there too, with Allow / Always allow / Deny buttons, and
+// this script waits for the choice. VS Code keeps showing its own prompt at
+// the same time; whichever is answered first wins. With the player closed
+// this script says nothing and VS Code asks as usual.
+// (AskUserQuestion is left to question_hook.js.)
+const fs = require('fs');
+const path = require('path');
+
+const bridge = process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge');
+const requestFile = path.join(bridge, 'permission.json');
+const answerFile = path.join(bridge, 'permission_answer.json');
+const aliveFile = path.join(bridge, 'player_alive.txt');
+const logFile = path.join(bridge, 'log.txt');
+const WAIT_MS = Number(process.env.MINI_PLAYER_WAIT_MS) || 55 * 60 * 1000;
+
+function note(text) {
+  try { fs.appendFileSync(logFile, `${new Date().toISOString()} [permission] ${text}\n`); } catch {}
+}
+function playerIsOpen() {
+  try { return Date.now() - fs.statSync(aliveFile).mtimeMs < 15000; } catch { return false; }
+}
+function remove(file) { try { fs.unlinkSync(file); } catch {} }
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
+
+// What the step does, in plain words, for the box's heading line.
+function plainWords(tool, input) {
+  const leaf = (p) => (p ? String(p).split(/[\\/]/).pop() : 'a file');
+  input = input || {};
+  switch (tool) {
+    case 'Bash': case 'PowerShell': return input.description || 'Run a command';
+    case 'Edit': case 'MultiEdit': return `Change ${leaf(input.file_path)}`;
+    case 'Write': return `Create or replace ${leaf(input.file_path)}`;
+    case 'NotebookEdit': return `Change the notebook ${leaf(input.notebook_path)}`;
+    case 'Read': return `Read ${leaf(input.file_path)}`;
+    case 'WebFetch': return `Open the web page ${input.url || ''}`.trim();
+    case 'WebSearch': return `Search the web for "${input.query || ''}"`;
+    default: return tool.startsWith('mcp__') ? `Use ${tool.split('__').slice(1).join(' ')}` : `Use ${tool}`;
+  }
+}
+
+async function main() {
+  let raw = '';
+  for await (const chunk of process.stdin) raw += chunk;
+  let call;
+  try { call = JSON.parse(raw); } catch { return; }
+  const tool = String((call && call.tool_name) || '');
+  if (!tool || tool === 'AskUserQuestion') return;
+  if (!playerIsOpen()) { note(`player is closed: leaving ${tool} to VS Code`); return; }
+
+  const id = `perm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  try { fs.mkdirSync(bridge, { recursive: true }); } catch {}
+  const suggestions = Array.isArray(call.permission_suggestions) ? call.permission_suggestions : [];
+  const mine = JSON.stringify({
+    id, session: call.session_id || '', cwd: call.cwd || '', tool,
+    input: call.tool_input || {}, words: plainWords(tool, call.tool_input),
+    canAlways: suggestions.length > 0, time: new Date().toISOString(),
+  });
+  // One request on screen at a time; another chat's request waits its turn.
+  const heldId = () => { const r = readJson(requestFile); return r ? String(r.id) : (fs.existsSync(requestFile) ? '?' : null); };
+  let shown = false; let touched = 0;
+  const showMine = () => {
+    const held = heldId();
+    if (held === id) {
+      if (Date.now() - touched > 5000) { touched = Date.now(); try { fs.utimesSync(requestFile, new Date(), new Date()); } catch {} }
+      return;
+    }
+    if (held !== null) {
+      let age = 0;
+      try { age = Date.now() - fs.statSync(requestFile).mtimeMs; } catch {}
+      if (age < 20000) return;
+      note(`request ${held} was left behind by a chat that is gone; replacing it`);
+    }
+    fs.writeFileSync(requestFile, mine);
+    touched = Date.now();
+    if (!shown) note(`request ${id} (${tool}) handed to the player`);
+    shown = true;
+  };
+  showMine();
+
+  const reply = (decision) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+  const started = Date.now();
+  try {
+    while (Date.now() - started < WAIT_MS) {
+      await sleep(120);
+      showMine();
+      const answer = readJson(answerFile);
+      if (answer && String(answer.id) === id) {
+        if (answer.action === 'allow') { note(`request ${id}: allowed in the player`); reply({ behavior: 'allow' }); return; }
+        if (answer.action === 'always') {
+          note(`request ${id}: always allowed in the player`);
+          reply(suggestions.length ? { behavior: 'allow', updatedPermissions: suggestions } : { behavior: 'allow' });
+          return;
+        }
+        if (answer.action === 'deny') {
+          const why = String(answer.message || '').trim() || 'The user denied this in the mini player.';
+          note(`request ${id}: denied in the player`);
+          reply({ behavior: 'deny', message: why });
+          return;
+        }
+        note(`request ${id}: answered in VS Code (the player let it go)`);
+        return;
+      }
+      if (!playerIsOpen()) { note(`request ${id}: the player was closed, leaving it to VS Code`); return; }
+    }
+    note(`request ${id}: no answer in time, leaving it to VS Code`);
+  } finally {
+    if (heldId() === id) remove(requestFile);
+    const a = readJson(answerFile);
+    if (a && String(a.id) === id) remove(answerFile);
+  }
+}
+
+main().catch((error) => note(`failed: ${error && error.message}`));

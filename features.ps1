@@ -366,12 +366,16 @@ $featThemes = @{
         '#FFCCCCCC' = '#FF1F1F1F'; '#FFBABABA' = '#FF333333'; '#FF9A9A9A' = '#FF5F5F5F'; '#FF828282' = '#FF616161'; '#FF777777' = '#FF6A6A6A'
         '#FF989898' = '#FF616161'; '#FFA1A1A1' = '#FF5F5F5F'; '#FF161616' = '#FFEAEAEA'; '#FF1A1A1B' = '#FFEDEDED'; '#FF3B3B3C' = '#FFDDDDDD'
         '#FF4A4A4A' = '#FFDADADA'; '#FF383838' = '#FFDADADA'; '#FF181818' = '#FFE0E0E0'; '#FF1E2A22' = '#FFE3F2E7'; '#FF5B5B5B' = '#FF8A8A8A'
+        # chat list (chats.ps1): strip, edge, chosen row, small text, tag words
+        '#FF2A2A2B' = '#FFEBEBEB'; '#FF3A3A3A' = '#FFC4C4C4'; '#FF37373D' = '#FFD4D4DA'; '#FF8A8A8A' = '#FF5F5F5F'; '#FF4FA3E0' = '#FF0E639C'
+        '#FFF2C14E' = '#FF8A5D00'; '#FFE8957D' = '#FFA8401F'; '#FFC9A7E8' = '#FF6E3FA8'; '#FF8FD9A8' = '#FF23753F'; '#FF9CC8F0' = '#FF135F9E'
     }
     contrast = @{
         '#FF252526' = '#FF000000'; '#FF303031' = '#FF000000'; '#FF3C3C3C' = '#FF0A0A0A'; '#FF474747' = '#FF6FC3DF'; '#FF414141' = '#FF6FC3DF'
         '#FFCCCCCC' = '#FFFFFFFF'; '#FFBABABA' = '#FFFFFFFF'; '#FF9A9A9A' = '#FFE0E0E0'; '#FF828282' = '#FFE0E0E0'; '#FF777777' = '#FFD0D0D0'
         '#FF989898' = '#FFE0E0E0'; '#FFA1A1A1' = '#FFE0E0E0'; '#FF161616' = '#FF000000'; '#FF1A1A1B' = '#FF000000'; '#FF3B3B3C' = '#FF1A1A1A'
         '#FF4A4A4A' = '#FF1A1A1A'; '#FF383838' = '#FF1A1A1A'; '#FF181818' = '#FF000000'
+        '#FF2A2A2B' = '#FF000000'; '#FF3A3A3A' = '#FF6FC3DF'; '#FF37373D' = '#FF1A1A1A'; '#FF8A8A8A' = '#FFE0E0E0'
     }
 }
 $script:featSwapped = New-Object System.Collections.ArrayList

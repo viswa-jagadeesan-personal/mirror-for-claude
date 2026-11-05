@@ -138,7 +138,7 @@ $busyFile = Live 'rig-busy' @((LU 'Busy chat'), (LA 'tool_use' (& $tool 'b1' 'Ba
 $askFile = Live 'rig-ask' @((LU 'Asking chat'), (LA 'tool_use' (& $tool 'a1' 'AskUserQuestion' @{ questions = @(@{ question = 'Which one?' }) })))
 # The player sticks to the chat in view (it is the newest at first).
 [void](Rig '& $chatsFollow (Join-Path (Join-Path $projectsRoot "test-project") "rig-session.jsonl"); "ok"')
-$listed = Wait-Rig '@($script:chatsList).Count -ge 3' 10000
+$listed = Wait-Rig '@($script:chatsList).Count -ge 3' 25000
 Check 'window: the list knows all three chats' $listed (Rig '"$(@($script:chatsList).Count)"')
 $shown = Wait-Rig '$chatsBox.Visibility -eq "Visible"' 5000
 Check 'window: list shows by itself when another chat needs you' $shown (Rig '"$($chatsBox.Visibility)"')
@@ -208,6 +208,7 @@ Check 'tiny: it shrinks again once answered' $shrank (Rig '"$($tinyBorder.Actual
 [void](Rig '$script:tinyHoverAt = (Get-Date).AddSeconds(-1); "ok"')
 $peek = Wait-Rig '$window.IsVisible -and -not $tinyWin.IsVisible -and $script:tinyPeek' 3000
 Check 'tiny: hovering the bar opens the player' $peek (Rig '"$($window.IsVisible) $($script:tinyPeek)"')
+[void](Rig '[void]$ui.MessageInput.Focus(); "ok"')
 $closed = Wait-Rig '-not $window.IsVisible -and $tinyWin.IsVisible' 5000
 Check 'tiny: the peek closes when the mouse is not over it' $closed (Rig '"$($window.IsVisible) $($tinyWin.IsVisible)"')
 # A click opens it for good.

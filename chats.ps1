@@ -157,20 +157,43 @@ $chatsFollow = {
 }
 
 # ---------------------------------------------------------------- drawing pieces
-# A small spinning arc (WPF animates it; no timer work for the player).
+# Claude's own spinner, as in its VS Code panel and the player's working
+# line: the same twelve shapes (dot, small cross, asterisk, two stars,
+# flower and back), a new one every 120 ms, in Claude's orange. One timer
+# turns every spinner on screen and stops when none is left.
+$chatsFrames = 0x00B7, 0x2722, 0x002A, 0x2736, 0x273B, 0x273D, 0x273D, 0x273B, 0x2736, 0x002A, 0x2722, 0x00B7 | ForEach-Object { [string][char]$_ }
+$script:chatsSpinners = New-Object System.Collections.ArrayList
+$script:chatsFrame = 0
+$chatsSpinTimer = New-Object System.Windows.Threading.DispatcherTimer
+$chatsSpinTimer.Interval = [TimeSpan]::FromMilliseconds(120)
+$chatsSpinTimer.Add_Tick({
+        $script:chatsFrame++
+        $shape = $chatsFrames[$script:chatsFrame % $chatsFrames.Count]
+        $shown = 0
+        for ($i = $script:chatsSpinners.Count - 1; $i -ge 0; $i--) {
+            $s = $script:chatsSpinners[$i]
+            # Gone for good (the list was drawn anew): let it go.
+            if (-not $s.IsLoaded -and ((Get-Date) - [datetime]$s.Tag).TotalSeconds -gt 2) { $script:chatsSpinners.RemoveAt($i); continue }
+            # Only spinners on screen turn (not on a hidden bar or window).
+            if ($s.IsVisible) { $s.Text = $shape; $shown++ }
+        }
+        # Nothing spinning on screen: the timer rests until one shows again.
+        if (-not $shown -and ((Get-Date) - $script:chatsSpinStart).TotalSeconds -gt 2) { $chatsSpinTimer.Stop() }
+    })
+$script:chatsSpinStart = Get-Date
+$chatsSpinWake = {
+    if ($chatsSpinTimer.IsEnabled) { return }
+    foreach ($s in $script:chatsSpinners) { if ($s.IsVisible) { $script:chatsSpinStart = Get-Date; $chatsSpinTimer.Start(); return } }
+}
 $chatsSpinner = {
     param($color, $size = 10)
-    $p = New-Object System.Windows.Shapes.Path
-    $p.Data = [System.Windows.Media.Geometry]::Parse('M5,1 A4,4 0 1 1 1,5')
-    $p.Stroke = & $featBrush $color; $p.StrokeThickness = 1.6; $p.Width = $size; $p.Height = $size; $p.Stretch = 'Uniform'
-    $p.StrokeStartLineCap = 'Round'; $p.StrokeEndLineCap = 'Round'
-    $p.RenderTransformOrigin = '0.5,0.5'
-    $rot = New-Object System.Windows.Media.RotateTransform
-    $p.RenderTransform = $rot
-    $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 360, [TimeSpan]::FromMilliseconds(900))
-    $anim.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
-    $rot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $anim)
-    $p
+    $t = New-Object System.Windows.Controls.TextBlock
+    $t.Text = $chatsFrames[$script:chatsFrame % $chatsFrames.Count]
+    $t.FontFamily = 'Segoe UI Symbol'; $t.FontSize = $size + 4; $t.Foreground = & $featBrush '#FFDA7B67'
+    $t.Width = $size + 6; $t.TextAlignment = 'Center'; $t.Margin = '0,-3,0,0'; $t.Tag = Get-Date
+    [void]$script:chatsSpinners.Add($t)
+    if (-not $chatsSpinTimer.IsEnabled) { $script:chatsSpinStart = Get-Date; $chatsSpinTimer.Start() }
+    $t
 }
 $chatsSignal = {
     param($state, $size = 9)
@@ -239,7 +262,7 @@ $chatsRow = {
     [System.Windows.Controls.Grid]::SetColumn($sig, 0); [void]$g.Children.Add($sig)
     $words = New-Object System.Windows.Controls.StackPanel
     $words.Margin = '2,2,6,2'
-    $title = & $featText "$($chat.title)" 12 $(if ($mine) { '#FFFFFFFF' } else { '#FFCCCCCC' }) $mine
+    $title = & $featText "$($chat.title)" 12 '#FFCCCCCC' $mine
     $title.TextWrapping = 'NoWrap'; $title.TextTrimming = 'CharacterEllipsis'
     [void]$words.Children.Add($title)
     $sub = "$($chat.project)"
@@ -325,6 +348,13 @@ $chatsRender = {
     # Room for about five chats in a tall window, fewer in a short one.
     $chatsScroll.MaxHeight = [Math]::Max(110, [Math]::Min(250, $window.ActualHeight * 0.36))
     $chatsBox.Visibility = 'Visible'
+    # Rows are drawn anew each time: give them the theme's colours too.
+    & $chatsPaintTheme $chatsBox
+}
+$chatsPaintTheme = {
+    param($part)
+    $map = $featThemes["$($script:featCfg.theme)"]
+    if ($map -and $part) { try { & $featPaint $part $map } catch { & $featNote "chat list theme: $_" } }
 }
 
 # ---------------------------------------------------------------- phase tag of the chat in view
@@ -351,6 +381,7 @@ $phaseRender = {
     if (-not $state) { $phaseHolder.Content = $null; return }
     $names = @{ approval = 'Approval'; working = 'Processing'; compacting = 'Compacting'; done = 'Done'; waiting = 'Waiting'; idle = 'Idle' }
     $phaseHolder.Content = & $chatsTag $state $names[$state]
+    & $chatsPaintTheme $phaseHolder.Content
     $phaseHolder.ToolTip = switch ($state) {
         'approval' { 'Claude needs your OK or your answer' }
         'working' { 'Claude is working' }
@@ -442,7 +473,14 @@ $tinyOpen = {
     param([bool]$peek)
     $script:tinyPeek = $peek; $script:tinyLeftAt = $null
     $tinyWin.Hide()
-    & $featShowPlayer
+    if ($peek) {
+        # A peek does not take the keyboard from the window you work in.
+        $was = $window.ShowActivated
+        $window.ShowActivated = $false
+        $window.Show()
+        $window.ShowActivated = $was
+    }
+    else { & $featShowPlayer }
 }
 $tinyShrink = {
     $script:tinyOn = $true; $script:tinyPeek = $false; $script:tinyKey = ''
@@ -469,7 +507,8 @@ $tinyTick = {
         if ($script:tinyPeek) {
             # A peek closes again a moment after the mouse leaves, unless
             # something there needs you or you started typing.
-            $keep = $window.IsMouseOver -or $ui.MessageInput.Text.Length -gt 0 -or $ui.MessageInput.IsKeyboardFocusWithin -or
+            # (A click or a key inside ends the peek: see PreviewMouseDown.)
+            $keep = $window.IsMouseOver -or $ui.MessageInput.Text.Length -gt 0 -or
             $permBox.Visibility -eq 'Visible' -or ($script:question -and -not $script:answered)
             if ($keep) { $script:tinyLeftAt = $null }
             elseif (-not $script:tinyLeftAt) { $script:tinyLeftAt = Get-Date }
@@ -503,6 +542,7 @@ $chatsTick = {
     if ($changed -or $pathNow -ne $script:chatsPathShown) { $script:chatsPathShown = $pathNow; & $chatsRender }
     & $phaseRender
     & $tinyTick
+    & $chatsSpinWake
 }
 $window.Add_Closed({ try { $tinyWin.Close() } catch { } })
 & $featNote 'chats loaded'

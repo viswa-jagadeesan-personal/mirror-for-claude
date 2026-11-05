@@ -65,7 +65,7 @@ $s = Snap
 Check 'a step appears with its plain description' ($s.kinds[3] -eq 'tool' -and $s.texts[3] -eq 'Check the code') "text=$($s.texts[3])"
 Check 'while a step runs "Thinking..." is hidden and the state is working' ($s.think -eq 'Collapsed' -and $s.state -eq 'working' -and $s.pendingTool) "think=$($s.think) state=$($s.state)"
 $t = RigJson '$i = $script:chat[3]; $dot = $ui.ChatPanel.Children[3].Children[1]; @{ done = [bool]$i.done; dot = "$($dot.Fill.Color)"; input = "$($i.input)" } | ConvertTo-Json -Compress'
-Check 'a running step has a grey dot and shows its command' ($t.dot -eq '#FF989898' -and $t.input -eq 'flutter analyze' -and -not $t.done) "dot=$($t.dot) in=$($t.input)"
+Check 'a running step has a grey dot and shows its command' ($t.dot -eq '#FF9A9A9A' -and $t.input -eq 'flutter analyze' -and -not $t.done) "dot=$($t.dot) in=$($t.input)"
 Feed @((ResultLine 'a1' "Analyzing...`n`nNo issues found!`nline 3`nline 4`nline 5`nline 6`nline 7"))
 $t = RigJson '$i = $script:chat[3]; $dot = $ui.ChatPanel.Children[3].Children[1]; @{ done = [bool]$i.done; dot = "$($dot.Fill.Color)"; out = "$($i.output)" } | ConvertTo-Json -Compress'
 Check 'a finished step turns green' ($t.done -and $t.dot -eq '#FF74C991') "dot=$($t.dot)"
@@ -74,7 +74,7 @@ $s = Snap
 Check 'after a result "Thinking..." is back' ($s.think -eq 'Visible' -and $s.state -eq 'working') "think=$($s.think)"
 Feed @((ToolLine 'a2' 'Write' @{ file_path = 'C:\p\x.dart'; content = "a`nb`nc" }), (ResultLine 'a2' '<tool_use_error>File has not been read yet.</tool_use_error>' -Failed))
 $t = RigJson '$i = $script:chat[4]; $dot = $ui.ChatPanel.Children[4].Children[1]; @{ failed = [bool]$i.failed; dot = "$($dot.Fill.Color)"; out = "$($i.output)"; note = "$($i.note)" } | ConvertTo-Json -Compress'
-Check 'a failed step gets a red dot' ($t.failed -and $t.dot -eq '#FFF14C4C') "dot=$($t.dot) failed=$($t.failed)"
+Check 'a failed step gets a red dot' ($t.failed -and $t.dot -eq '#FFC74E39') "dot=$($t.dot) failed=$($t.failed)"
 Check 'its error is shown without the wrapping tags' ($t.out -eq 'File has not been read yet.') "out=$($t.out)"
 Check 'a written file shows how many lines it has' ($t.note -eq '3 lines') "note=$($t.note)"
 $sounds = (Snap).sounds
@@ -352,7 +352,7 @@ for ($i = 0; $i -lt $n; $i++) {
     elseif ($it.kind -eq 'interrupted') { if (-not ($row -is [System.Windows.Controls.TextBlock])) { $bad++ } }
     else {
         if (-not ($row -is [System.Windows.Controls.Grid])) { $bad++; continue }
-        $want = if ($it.kind -eq 'tool' -and $it.failed) { '#FFF14C4C' } elseif ($it.kind -eq 'tool' -and $it.done) { '#FF74C991' } else { '#FF989898' }
+        $want = if ($it.kind -eq 'tool' -and $it.failed) { '#FFC74E39' } elseif ($it.kind -eq 'tool' -and $it.done) { '#FF74C991' } else { '#FF9A9A9A' }
         if ("$($row.Children[1].Fill.Color)" -ne $want) { $bad++ }
     }
 }

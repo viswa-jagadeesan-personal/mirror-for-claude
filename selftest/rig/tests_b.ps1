@@ -451,7 +451,7 @@ $newest = $now[$now.Count - 1].Children[2]; $box = $newest.Children[$newest.Chil
 Check 'while a selection waits to be copied, new steps still appear under it' ($h.rows -eq 6 -and $h.items -eq 6) "rows=$($h.rows) items=$($h.items)"
 Check 'a reply that arrives meanwhile is written out, not left blank' ($h.reply -eq 'Added while you held a selection.') "reply='$($h.reply)'"
 Check 'the selection itself is left alone' ($h.sel -eq 'select') "selected='$($h.sel)'"
-Check 'a row that would have to be drawn again waits' ($h.same -and $h.done -and $h.dot -eq '#FF989898') "same=$($h.same) done=$($h.done) dot=$($h.dot)"
+Check 'a row that would have to be drawn again waits' ($h.same -and $h.done -and $h.dot -eq '#FF9A9A9A') "same=$($h.same) done=$($h.done) dot=$($h.dot)"
 $copy = (Rig '((& $selectedText) -join "|")').Trim()
 Check 'the selected words are what gets copied' ($copy -eq 'select') "copy='$copy'"
 Start-Sleep -Milliseconds 3600

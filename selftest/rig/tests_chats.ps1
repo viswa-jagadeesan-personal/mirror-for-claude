@@ -205,22 +205,22 @@ Check 'tiny: it grows to the left (right edge stays put)' ([Math]::Abs($r.right 
 Remove-Item (Join-Path $rb 'permission.json') -ErrorAction SilentlyContinue -Confirm:$false
 $shrank = Wait-Rig '$tinyBorder.ActualWidth -lt 120' 5000
 Check 'tiny: it shrinks again once answered' $shrank (Rig '"$($tinyBorder.ActualWidth)"')
-# Hover opens a peek; it closes again when the mouse is elsewhere.
+# Hover opens a glance; it closes again when the mouse is elsewhere.
 [void](Rig '$script:tinyHoverAt = (Get-Date).AddSeconds(-1); "ok"')
-$peek = Wait-Rig '$window.IsVisible -and -not $tinyWin.IsVisible -and $script:tinyPeek' 3000
-Check 'tiny: hovering the bar opens the player' $peek (Rig '"$($window.IsVisible) $($script:tinyPeek)"')
+$glance = Wait-Rig '$window.IsVisible -and -not $tinyWin.IsVisible -and $script:tinyGlance' 3000
+Check 'tiny: hovering the bar opens the player' $glance (Rig '"$($window.IsVisible) $($script:tinyGlance)"')
 [void](Rig '[void]$ui.MessageInput.Focus(); "ok"')
-# (The real pointer may happen to rest over the test window: then the peek
+# (The real pointer may happen to rest over the test window: then the glance
 # must stay, which is right; the mouse is not moved by these tests.)
 if ((Rig '"$($window.IsMouseOver)"').Trim() -eq 'True') {
     Start-Sleep -Milliseconds 1500
     $stays = (Rig '"$($window.IsVisible)"').Trim() -eq 'True'
-    Check 'tiny: the peek stays open while the mouse is over it' $stays 'it closed under the mouse'
-    [void](Rig '$script:tinyPeek = $false; $window.Hide(); "ok"')
+    Check 'tiny: the glance stays open while the mouse is over it' $stays 'it closed under the mouse'
+    [void](Rig '$script:tinyGlance = $false; $window.Hide(); "ok"')
 }
 else {
     $closed = Wait-Rig '-not $window.IsVisible -and $tinyWin.IsVisible' 5000
-    Check 'tiny: the peek closes when the mouse is not over it' $closed (Rig '"$($window.IsVisible) $($tinyWin.IsVisible)"')
+    Check 'tiny: the glance closes when the mouse is not over it' $closed (Rig '"$($window.IsVisible) $($tinyWin.IsVisible)"')
 }
 # A click opens it for good.
 [void](Rig '$a = New-Object System.Windows.Input.MouseButtonEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left); $a.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonUpEvent; $tinyBorder.RaiseEvent($a); "ok"')

@@ -1,7 +1,7 @@
 // Reads the newest steps of one Claude chat record (a .jsonl file in
 // ~/.claude/projects) as a short list for the players: the user's messages,
 // Claude's replies, steps (tools) with their done / failed state, thinking.
-// Plain Node, used by peek.js (terminal) and peek_web.js (window, any system).
+// Plain Node, used by mirror.js (terminal) and mirror_web.js (window, any system).
 const fs = require('fs');
 
 const leaf = (p) => String(p || '').split(/[\\/]/).pop();

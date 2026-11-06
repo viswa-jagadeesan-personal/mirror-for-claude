@@ -5,9 +5,9 @@
 // which opens as an app window in Chrome, Edge, Brave or Chromium (or in the
 // default browser when none of those is installed).
 //
-//   node peek_web.js              open the window (reuses one already open)
-//   node peek_web.js --no-open    only start the server and print its address
-//   node peek_web.js --stay       keep running when the window is closed
+//   node mirror_web.js              open the window (reuses one already open)
+//   node mirror_web.js --no-open    only start the server and print its address
+//   node mirror_web.js --stay       keep running when the window is closed
 //
 // Like the other players it reads Claude Code's own records
 // (~/.claude/projects) and answers permission requests and questions through
@@ -40,7 +40,7 @@ const writeJson = (f, value) => { fs.writeFileSync(`${f}.tmp`, JSON.stringify(va
 function note(text) { try { fs.appendFileSync(file('log.txt'), `${new Date().toISOString()} [web] ${text}\n`); } catch {} }
 
 // ---------------------------------------------------------------- one copy at a time
-const instanceFile = file('peek_web.json');
+const instanceFile = file('mirror_web.json');
 function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 
 // ---------------------------------------------------------------- the picture sent to the window
@@ -130,10 +130,10 @@ async function send(text) {
 
 // ---------------------------------------------------------------- opening the window
 // Chrome first: a fresh Edge profile shows its own sign-in / sync popup over
-// the window (seen 2026-11-06). --browser <path> or PEEK_BROWSER picks one.
+// the window (seen 2026-11-06). --browser <path> or MIRROR_BROWSER picks one.
 function findAppBrowser() {
   const env = process.env;
-  const chosen = opt('--browser', env.PEEK_BROWSER || '');
+  const chosen = opt('--browser', env.MIRROR_BROWSER || '');
   if (chosen) return chosen;
   const list = process.platform === 'win32' ? [
     path.join(env.ProgramFiles || '', 'Google/Chrome/Application/chrome.exe'),
@@ -186,14 +186,14 @@ async function main() {
       req.on('error', () => done(false)); req.on('timeout', () => { req.destroy(); done(false); });
     });
     if (ok) {
-      console.log(`PEEK_WEB_URL ${old.url}`);
+      console.log(`MIRROR_WEB_URL ${old.url}`);
       if (!noOpen) openWindow(old.url);
       return;
     }
   }
 
   const token = crypto.randomBytes(18).toString('hex');
-  const page = fs.readFileSync(path.join(__dirname, 'peek_web.html'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, 'mirror_web.html'), 'utf8');
   const clients = new Set();
   let lastClientLeft = Date.now();
   let port = 0;
@@ -205,7 +205,7 @@ async function main() {
     // pages from reaching it through a renamed address.
     const host = String(req.headers.host || '');
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return sendJson(403, { error: 'wrong host' });
-    const key = u.searchParams.get('t') || req.headers['x-peek-key'];
+    const key = u.searchParams.get('t') || req.headers['x-mirror-key'];
     if (key !== token) return sendJson(403, { error: 'wrong key' });
 
     if (req.method === 'GET' && u.pathname === '/') {
@@ -223,7 +223,7 @@ async function main() {
     }
     if (req.method === 'POST') {
       // A header of our own: other web pages cannot send it without asking first.
-      if (!req.headers['x-peek-key']) return sendJson(403, { error: 'missing header' });
+      if (!req.headers['x-mirror-key']) return sendJson(403, { error: 'missing header' });
       let body = '';
       for await (const chunk of req) { body += chunk; if (body.length > 200000) return sendJson(413, { error: 'too big' }); }
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
@@ -242,14 +242,14 @@ async function main() {
     client.res.write(`data: ${text}\n\n`);
   }
   // Counts as an open player only while a window is connected.
-  function alive() { if (clients.size) { try { fs.writeFileSync(file('player_alive.txt'), `peek-web ${process.pid}`); } catch {} } }
+  function alive() { if (clients.size) { try { fs.writeFileSync(file('player_alive.txt'), `mirror-web ${process.pid}`); } catch {} } }
 
   await new Promise((done, fail) => { server.once('error', fail); server.listen(Number(opt('--port', 0)), '127.0.0.1', done); });
   port = server.address().port;
   const url = `http://127.0.0.1:${port}/?t=${token}`;
   writeJson(instanceFile, { pid: process.pid, url, token, started: new Date().toISOString() });
   note(`started on port ${port}`);
-  console.log(`PEEK_WEB_URL ${url}`);
+  console.log(`MIRROR_WEB_URL ${url}`);
 
   setInterval(() => { for (const c of clients) push(c); }, 250);
   setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);

@@ -4,9 +4,9 @@
 // It follows Claude Code's own records (~/.claude/projects), so it works with
 // Claude in a terminal, VS Code, JetBrains, Cursor or any other editor.
 //
-//   node peek.js            full view: every chat, the chosen chat's steps
-//   node peek.js --tiny     one line: the most urgent signal only
-//   node peek.js --once     print one picture and stop (for tests)
+//   node mirror.js            full view: every chat, the chosen chat's steps
+//   node mirror.js --tiny     one line: the most urgent signal only
+//   node mirror.js --once     print one picture and stop (for tests)
 //
 // Keys: Up/Down pick a chat, Enter follow it, n follow the newest,
 //       a allow / A always allow / d deny a step Claude asks about,
@@ -90,7 +90,7 @@ function refresh() {
   }
 }
 // It counts as an open player for the hooks.
-function alive() { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFileSync(path.join(bridge, 'player_alive.txt'), `peek ${process.pid}`); } catch {} }
+function alive() { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFileSync(path.join(bridge, 'player_alive.txt'), `mirror ${process.pid}`); } catch {} }
 
 // ---------------------------------------------------------------- drawing
 const signal = (state) => {

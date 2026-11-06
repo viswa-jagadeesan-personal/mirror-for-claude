@@ -10,10 +10,10 @@ let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(`FAIL  ${name}   -> ${String(detail).slice(0, 300)}`); } else if (process.argv.includes('--show-pass')) console.log(`PASS  ${name}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-ext-'));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-ext-'));
 const config = path.join(work, 'claude'); const player = path.join(work, 'somewhere', 'player');
 fs.mkdirSync(path.join(player, 'bridge'), { recursive: true }); fs.mkdirSync(config, { recursive: true });
-fs.writeFileSync(path.join(config, 'peek-for-claude.json'), JSON.stringify({ folder: player, node: process.execPath }));
+fs.writeFileSync(path.join(config, 'mirror-for-claude.json'), JSON.stringify({ folder: player, node: process.execPath }));
 process.env.CLAUDE_CONFIG_DIR = config;
 
 // ---- the pretend VS Code

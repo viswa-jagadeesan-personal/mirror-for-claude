@@ -3,7 +3,7 @@
 // 1. Adds a "Mini Player" button to the right corner of the status bar.
 //    It opens the player that suits this computer (setting
 //    claudeMiniPlayer.player): the Windows window player, the window player
-//    for any system (peek_web.js), or the terminal player in VS Code's own
+//    for any system (mirror_web.js), or the terminal player in VS Code's own
 //    terminal.
 // 2. Delivers messages typed in a player to Claude's message box: the player
 //    leaves a request file, this add-on puts the cursor in Claude's box and
@@ -20,7 +20,7 @@ const path = require('path');
 // folder; a setting can override it; the old fixed place is the last guess.
 const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 function readNote() {
-  try { return JSON.parse(fs.readFileSync(path.join(configDir, 'peek-for-claude.json'), 'utf8').replace(/^﻿/, '')); } catch { return {}; }
+  try { return JSON.parse(fs.readFileSync(path.join(configDir, 'mirror-for-claude.json'), 'utf8').replace(/^﻿/, '')); } catch { return {}; }
 }
 function settings() { return vscode.workspace.getConfiguration('claudeMiniPlayer'); }
 function findPlayerDir() {
@@ -161,10 +161,10 @@ let busy = false;
 async function checkForRequest() {
   if (busy || !fs.existsSync(requestFile())) return;
   let age = 0;
-  let peek = {};
+  let mirror = {};
   try {
     age = Date.now() - fs.statSync(requestFile()).mtimeMs;
-    peek = JSON.parse(fs.readFileSync(requestFile(), 'utf8').replace(/^﻿/, ''));
+    mirror = JSON.parse(fs.readFileSync(requestFile(), 'utf8').replace(/^﻿/, ''));
   } catch {
     // half written: next round
     if (age < 1000) return;
@@ -172,7 +172,7 @@ async function checkForRequest() {
   // The window with the chat's folder answers; else the focused window; if
   // none of those takes it after a moment, any window may answer, so the
   // message is not lost.
-  const mine = ownsFolder(peek.cwd);
+  const mine = ownsFolder(mirror.cwd);
   if (!mine && !vscode.window.state.focused && age < 2500) return;
 
   // Take the request by renaming it; only one window can win this.
@@ -233,17 +233,17 @@ function openPlayer() {
   }
   if (kind === 'terminal') {
     const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
-    term.sendText(`"${nodePath()}" peek.js`);
+    term.sendText(`"${nodePath()}" mirror.js`);
     term.show();
     log('open: terminal player started in a VS Code terminal');
     return;
   }
   if (kind === 'web') {
-    // peek_web.js reuses a copy that is already running and only shows it.
-    const child = spawn(nodePath(), [path.join(playerDir, 'peek_web.js')], { cwd: playerDir, detached: true, stdio: 'ignore', windowsHide: true });
+    // mirror_web.js reuses a copy that is already running and only shows it.
+    const child = spawn(nodePath(), [path.join(playerDir, 'mirror_web.js')], { cwd: playerDir, detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', (error) => vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}. Is Node.js installed?`));
     child.unref();
-    log('open: window player for any system (peek_web.js) asked to show');
+    log('open: window player for any system (mirror_web.js) asked to show');
     return;
   }
   // The Windows window player. An open player watches for this file several
@@ -287,7 +287,7 @@ function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.openTerminal', () => {
     const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
-    term.sendText(`"${nodePath()}" peek.js`);
+    term.sendText(`"${nodePath()}" mirror.js`);
     term.show();
   }));
 

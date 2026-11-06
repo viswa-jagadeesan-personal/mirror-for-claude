@@ -458,7 +458,7 @@ $phaseRender = {
 }
 
 # ---------------------------------------------------------------- the tiny closed bar
-$script:tinyOn = $false; $script:tinyPeek = $false; $script:tinyLeftAt = $null
+$script:tinyOn = $false; $script:tinyGlance = $false; $script:tinyLeftAt = $null
 $tinyWin = New-Object System.Windows.Window
 $tinyWin.WindowStyle = 'None'; $tinyWin.AllowsTransparency = $true; $tinyWin.Background = [System.Windows.Media.Brushes]::Transparent
 $tinyWin.Topmost = $true; $tinyWin.ShowInTaskbar = $false; $tinyWin.ResizeMode = 'NoResize'; $tinyWin.SizeToContent = 'WidthAndHeight'
@@ -529,18 +529,18 @@ $tinyRender = {
     }
     $tinyWin.ToolTip = switch ($s.state) {
         'approval' { 'Claude needs you. Click or hover to open.' }
-        'working' { 'Claude is working. Hover to peek, click to open.' }
+        'working' { 'Claude is working. Hover to glance, click to open.' }
         'compacting' { 'Claude is compacting the chat.' }
-        'done' { 'Claude finished. Hover to peek, click to open.' }
-        default { 'Your turn. Hover to peek, click to open.' }
+        'done' { 'Claude finished. Hover to glance, click to open.' }
+        default { 'Your turn. Hover to glance, click to open.' }
     }
 }
 $tinyOpen = {
-    param([bool]$peek)
-    $script:tinyPeek = $peek; $script:tinyLeftAt = $null
+    param([bool]$glance)
+    $script:tinyGlance = $glance; $script:tinyLeftAt = $null
     $tinyWin.Hide()
-    if ($peek) {
-        # A peek does not take the keyboard from the window you work in.
+    if ($glance) {
+        # A glance does not take the keyboard from the window you work in.
         $was = $window.ShowActivated
         $window.ShowActivated = $false
         $window.Show()
@@ -549,7 +549,7 @@ $tinyOpen = {
     else { & $featShowPlayer }
 }
 $tinyShrink = {
-    $script:tinyOn = $true; $script:tinyPeek = $false; $script:tinyKey = ''
+    $script:tinyOn = $true; $script:tinyGlance = $false; $script:tinyKey = ''
     & $tinyRender
     $window.Hide()
     $tinyWin.Show()
@@ -560,25 +560,25 @@ $script:tinyHoverAt = $null
 $tinyBorder.Add_MouseEnter({ $script:tinyHoverAt = Get-Date })
 $tinyBorder.Add_MouseLeave({ $script:tinyHoverAt = $null })
 $tinyBorder.Add_MouseLeftButtonUp({ & $tinyOpen $false })
-# Any click or key inside the player makes a peek stay open.
-$window.Add_PreviewMouseDown({ if ($script:tinyPeek) { $script:tinyPeek = $false } })
-$window.Add_PreviewKeyDown({ if ($script:tinyPeek) { $script:tinyPeek = $false } })
+# Any click or key inside the player makes a glance stay open.
+$window.Add_PreviewMouseDown({ if ($script:tinyGlance) { $script:tinyGlance = $false } })
+$window.Add_PreviewKeyDown({ if ($script:tinyGlance) { $script:tinyGlance = $false } })
 # The cross ends the tiny mode too: it means "away", not "small".
-try { $ui.CloseButton.Add_Click({ $script:tinyOn = $false; $script:tinyPeek = $false; $tinyWin.Hide() }) } catch { }
+try { $ui.CloseButton.Add_Click({ $script:tinyOn = $false; $script:tinyGlance = $false; $tinyWin.Hide() }) } catch { }
 
 $tinyTick = {
     if (-not $script:tinyOn) { if ($tinyWin.IsVisible) { $tinyWin.Hide() }; return }
     if ($window.IsVisible) {
         if ($tinyWin.IsVisible) { $tinyWin.Hide() }
-        if ($script:tinyPeek) {
-            # A peek closes again a moment after the mouse leaves, unless
+        if ($script:tinyGlance) {
+            # A glance closes again a moment after the mouse leaves, unless
             # something there needs you or you started typing.
-            # (A click or a key inside ends the peek: see PreviewMouseDown.)
+            # (A click or a key inside ends the glance: see PreviewMouseDown.)
             $keep = $window.IsMouseOver -or $ui.MessageInput.Text.Length -gt 0 -or
             $permBox.Visibility -eq 'Visible' -or ($script:question -and -not $script:answered)
             if ($keep) { $script:tinyLeftAt = $null }
             elseif (-not $script:tinyLeftAt) { $script:tinyLeftAt = Get-Date }
-            elseif (((Get-Date) - $script:tinyLeftAt).TotalMilliseconds -gt 900) { $script:tinyPeek = $false; $script:tinyLeftAt = $null; $script:tinyKey = ''; & $tinyRender; $window.Hide(); $tinyWin.Show(); & $tinyPlace }
+            elseif (((Get-Date) - $script:tinyLeftAt).TotalMilliseconds -gt 900) { $script:tinyGlance = $false; $script:tinyLeftAt = $null; $script:tinyKey = ''; & $tinyRender; $window.Hide(); $tinyWin.Show(); & $tinyPlace }
         }
         return
     }
@@ -591,7 +591,7 @@ $tinyTick = {
 try {
     $chatsBar = $ui.CloseButton.Parent
     $chatsAt = $chatsBar.Children.IndexOf($ui.CloseButton)
-    $chatsBar.Children.Insert($chatsAt, (& $featIconButton ([char]0x2013) 'Shrink to a small bar (hover it to peek, click it to open)' { & $tinyShrink }))
+    $chatsBar.Children.Insert($chatsAt, (& $featIconButton ([char]0x2013) 'Shrink to a small bar (hover it to glance, click it to open)' { & $tinyShrink }))
     $chatsListBtn = & $featIconButton ([char]0x25A4) 'All chats: what each Claude chat is doing' { $script:chatsOpen = -not $script:chatsOpen; & $chatsRender }
     $chatsBar.Children.Insert(0, $chatsListBtn)
     $chatsBar.Children.Insert(0, $phaseHolder)

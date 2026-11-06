@@ -158,8 +158,8 @@ const key = new URLSearchParams(location.search).get('t');
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
 const TAG = { approval: 'Approval', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
-const store = { get(k, d) { try { const v = localStorage.getItem('peek.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('peek.' + k, JSON.stringify(v)); } catch {} } };
+const store = { get(k, d) { try { const v = localStorage.getItem('mirror.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mirror.' + k, JSON.stringify(v)); } catch {} } };
 let S = null; let frame = 0; let follow = true;
 const prefs = { list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -167,7 +167,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
 async function post(path, body) {
   try {
-    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Peek-Key': key }, body: JSON.stringify(body || {}) });
+    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}) });
     return await r.json();
   } catch (e) { return { ok: false, error: 'The player has stopped. Start it again.' }; }
 }
@@ -330,7 +330,7 @@ function chime(kind) {
 }
 function alertUser(kind, text) {
   chime(kind);
-  if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Claude Mini Player', { body: text, tag: 'peek-' + kind, silent: true }); } catch {} }
+  if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Claude Mini Player', { body: text, tag: 'mirror-' + kind, silent: true }); } catch {} }
 }
 const before = new Map();
 function watchFinished() {

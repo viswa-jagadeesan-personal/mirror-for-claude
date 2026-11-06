@@ -13,7 +13,7 @@
 // What "set up" does:
 //  1. adds three hooks to Claude Code's settings.json, pointing at THIS folder
 //     (other hooks and settings are kept; a backup is saved first);
-//  2. notes this folder in <Claude's folder>/peek-for-claude.json, so the
+//  2. notes this folder in <Claude's folder>/mirror-for-claude.json, so the
 //     editor add-on finds the player wherever it lives;
 //  3. builds the editor add-on (dist/*.vsix) and installs it into every
 //     editor found (VS Code, VS Code Insiders, Cursor, Windsurf, VSCodium).
@@ -29,7 +29,7 @@ const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 &&
 const folder = __dirname;
 const configDir = path.resolve(opt('--config', process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')));
 const settingsFile = path.join(configDir, 'settings.json');
-const noteFile = path.join(configDir, 'peek-for-claude.json');
+const noteFile = path.join(configDir, 'mirror-for-claude.json');
 const dryRun = has('--dry-run');
 const product = readJson(path.join(folder, 'package.json')) || {};
 const addonDir = path.join(folder, 'vscode_button');
@@ -105,7 +105,7 @@ function saveSettings(settings, raw) {
   const text = `${JSON.stringify(settings, null, 2)}\n`;
   if (raw !== null && text === raw) return false;
   if (raw !== null && !dryRun) {
-    const backup = `${settingsFile}.peek-backup-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    const backup = `${settingsFile}.mirror-backup-${new Date().toISOString().replace(/[:.]/g, '-')}`;
     fs.copyFileSync(settingsFile, backup);
     say(`  ${OK} backup of your settings: ${backup}`);
   }
@@ -184,9 +184,9 @@ function editors() {
     { name: 'Windsurf', cli: 'windsurf', dir: path.join(home, '.windsurf', 'extensions') },
     { name: 'VSCodium', cli: 'codium', dir: path.join(home, '.vscode-oss', 'extensions') },
   ];
-  // Tests: PEEK_EDITORS="Name=cli=dir;..." replaces the list.
-  if (process.env.PEEK_EDITORS !== undefined) {
-    return process.env.PEEK_EDITORS.split(';').filter(Boolean).map((s) => { const [name, cli, dir] = s.split('='); return { name, cli, dir }; });
+  // Tests: MIRROR_EDITORS="Name=cli=dir;..." replaces the list.
+  if (process.env.MIRROR_EDITORS !== undefined) {
+    return process.env.MIRROR_EDITORS.split(';').filter(Boolean).map((s) => { const [name, cli, dir] = s.split('='); return { name, cli, dir }; });
   }
   return list;
 }
@@ -266,8 +266,8 @@ function install() {
   say('');
   say('Done. Open a player:');
   if (process.platform === 'win32') say('  - Windows window player: the "Mini Player" button in VS Code\'s status bar');
-  say('  - window player (any system): node peek_web.js');
-  say('  - terminal player:            node peek.js');
+  say('  - window player (any system): node mirror_web.js');
+  say('  - terminal player:            node mirror.js');
   say('Check the setup any time with: node install.js --check');
 }
 
@@ -307,7 +307,7 @@ function check() {
     }
   }
   // The hooks really run, and say nothing while no player is open.
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-check-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-check-'));
   try {
     const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' } };
     for (const h of HOOKS) {
@@ -332,8 +332,8 @@ function check() {
   if (!anyEditor) line('warn', 'editor add-on not installed (optional: Mini Player button and sending from the player)', 'node install.js');
   // Players this computer can run.
   if (process.platform === 'win32') line(fs.existsSync(path.join(folder, 'start.ps1')) ? true : 'warn', 'Windows window player available (start.ps1)');
-  line(fs.existsSync(path.join(folder, 'peek_web.js')) && fs.existsSync(path.join(folder, 'peek_web.html')) ? true : false, 'window player for any system available (node peek_web.js)');
-  line(fs.existsSync(path.join(folder, 'peek.js')) ? true : false, 'terminal player available (node peek.js)');
+  line(fs.existsSync(path.join(folder, 'mirror_web.js')) && fs.existsSync(path.join(folder, 'mirror_web.html')) ? true : false, 'window player for any system available (node mirror_web.js)');
+  line(fs.existsSync(path.join(folder, 'mirror.js')) ? true : false, 'terminal player available (node mirror.js)');
   say(bad ? `\n${bad} problem(s) found.` : '\nAll good.');
   return bad ? 1 : 0;
 }

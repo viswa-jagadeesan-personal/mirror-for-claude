@@ -61,10 +61,10 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $count "$work\data\tests_copy.log"
 
 '=== plain Node parts, the same on Windows, Mac and Linux (terminal player, hooks, usage) ==='
-foreach ($nodeTest in 'peek_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
+foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
     $log = "$work\data\$($nodeTest -replace '\.js$', '.log')"
     & node (Join-Path (Split-Path $here) $nodeTest) *> $log
-    & $show $log '^(FAIL|peek :|permission hook:|usage scan:)'
+    & $show $log '^(FAIL|mirror :|permission hook:|usage scan:)'
     $line = Get-Content $log | Where-Object { $_ -match ': (\d+) checks, (\d+) failed' } | Select-Object -Last 1
     if ($line -match ': (\d+) checks, (\d+) failed') { [void]$totals.Add(@([int]$Matches[1], [int]$Matches[2])) } else { [void]$totals.Add(@(0, 1)); "   ($nodeTest did not finish: see $log)" }
 }

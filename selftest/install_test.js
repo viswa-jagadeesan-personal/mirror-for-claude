@@ -13,16 +13,16 @@ const addon = JSON.parse(fs.readFileSync(path.join(root, 'vscode_button', 'packa
 let failed = 0; let count = 0;
 function check(name, ok, detail) { count++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : `  -> ${String(detail).slice(0, 300)}`}`); }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-install-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-install-'));
 const config = path.join(tmp, 'claude');
 const extDir = path.join(tmp, 'editor', 'extensions');
 fs.mkdirSync(path.dirname(extDir), { recursive: true });
 fs.mkdirSync(path.join(config, 'projects'), { recursive: true });
 const settingsFile = path.join(config, 'settings.json');
-const env = { ...process.env, NO_COLOR: '1', PEEK_EDITORS: `Test Editor==${extDir}` };
+const env = { ...process.env, NO_COLOR: '1', MIRROR_EDITORS: `Test Editor==${extDir}` };
 const run = (...a) => spawnSync(process.execPath, [installer, '--config', config, ...a], { encoding: 'utf8', env, timeout: 60000 });
 const read = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-const backups = () => fs.readdirSync(config).filter((n) => n.startsWith('settings.json.peek-backup-'));
+const backups = () => fs.readdirSync(config).filter((n) => n.startsWith('settings.json.mirror-backup-'));
 const commands = (s) => Object.values(s.hooks || {}).flat().flatMap((g) => g.hooks.map((h) => h.command));
 const slash = (p) => p.replace(/\\/g, '/');
 
@@ -44,7 +44,7 @@ try {
   let r = run('--dry-run');
   check('dry run exits 0', r.status === 0, r.stderr);
   check('dry run leaves settings as they were', JSON.stringify(read()) === JSON.stringify(before));
-  check('dry run makes no note and no backup', !fs.existsSync(path.join(config, 'peek-for-claude.json')) && backups().length === 0);
+  check('dry run makes no note and no backup', !fs.existsSync(path.join(config, 'mirror-for-claude.json')) && backups().length === 0);
 
   // ---- install
   r = run();
@@ -66,7 +66,7 @@ try {
   check('permission hook matcher is *', p && p.matcher === '*');
   check('compact hook under PreCompact', (s.hooks.PreCompact || []).some((g) => g.hooks.some((h) => h.command.includes('compact_hook.js'))));
   check('one backup of the old settings', backups().length === 1 && JSON.stringify(JSON.parse(fs.readFileSync(path.join(config, backups()[0]), 'utf8'))) === JSON.stringify(before));
-  const note = JSON.parse(fs.readFileSync(path.join(config, 'peek-for-claude.json'), 'utf8'));
+  const note = JSON.parse(fs.readFileSync(path.join(config, 'mirror-for-claude.json'), 'utf8'));
   check('folder note points here', path.resolve(note.folder) === path.resolve(root) && fs.existsSync(note.node), note);
   const copied = path.join(extDir, `local.claude-mini-player-${addon.version}`);
   check('add-on copied into the editor', fs.existsSync(path.join(copied, 'extension.js')) && fs.existsSync(path.join(copied, 'package.json')) && fs.existsSync(path.join(copied, 'keys_windows.ps1')));
@@ -133,7 +133,7 @@ try {
   check('uninstall removes all player hooks', !commands(after).some((c) => /question_hook|permission_hook|compact_hook/.test(c)), commands(after));
   check('uninstall keeps the user\'s hooks', commands(after).includes('node "/mine/bash_guard.js"') && commands(after).includes('node "/somewhere/else/reminder.js"'));
   check('uninstall drops empty hook lists', !after.hooks.PreCompact);
-  check('uninstall removes the note and the add-on', !fs.existsSync(path.join(config, 'peek-for-claude.json')) && !fs.existsSync(copied));
+  check('uninstall removes the note and the add-on', !fs.existsSync(path.join(config, 'mirror-for-claude.json')) && !fs.existsSync(copied));
   r = run('--uninstall');
   check('second uninstall is harmless', r.status === 0 && /no player hooks/.test(r.stdout), r.stdout);
 } finally {

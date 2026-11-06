@@ -1,20 +1,20 @@
 {
-  "name": "peek-for-claude",
+  "name": "mirror-for-claude",
   "version": "1.0.0",
   "description": "A mini player for Claude Code: see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
   "private": true,
   "license": "UNLICENSED",
   "engines": { "node": ">=18" },
   "bin": {
-    "peek-for-claude": "peek_web.js",
-    "peek-for-claude-terminal": "peek.js"
+    "mirror-for-claude": "mirror_web.js",
+    "mirror-for-claude-terminal": "mirror.js"
   },
   "scripts": {
     "setup": "node install.js",
     "check": "node install.js --check",
     "uninstall-hooks": "node install.js --uninstall",
-    "start": "node peek_web.js",
-    "terminal": "node peek.js",
+    "start": "node mirror_web.js",
+    "terminal": "node mirror.js",
     "vsix": "node install.js --vsix",
     "test": "node selftest/run_node_tests.js"
   }

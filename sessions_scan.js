@@ -220,7 +220,7 @@ function scan() {
   return chats;
 }
 
-// Used as a building block (the terminal player, peek.js): scan() on demand.
+// Used as a building block (the terminal player, mirror.js): scan() on demand.
 module.exports = { scan, configure: (o) => { if (o.projects) projects = o.projects; if (o.bridge) bridge = o.bridge; if (o.now) fixedNow = o.now; once = true; } };
 if (!isMain) return;
 if (once) { process.stdout.write(JSON.stringify({ time: new Date(now()).toISOString(), chats: scan() }, null, 1)); process.exit(0); }

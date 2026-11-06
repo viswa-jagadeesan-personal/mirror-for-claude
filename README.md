@@ -1,4 +1,4 @@
-# Peek for Claude: a mini player for Claude Code
+# Mirror for Claude: a mini player for Claude Code
 
 A small window that shows what Claude Code is doing, in every chat at once,
 and lets you answer it without switching windows. It reads Claude Code's own
@@ -10,8 +10,8 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 ## Set up (one command)
 
 ```sh
-git clone <this repo> peek-for-claude
-cd peek-for-claude
+git clone <this repo> mirror-for-claude
+cd mirror-for-claude
 node install.js
 ```
 
@@ -20,7 +20,7 @@ That is all. The installer:
 1. adds three small hooks to Claude Code's `settings.json`, pointing at this
    folder (your other settings and hooks are kept, and a backup is saved
    first; a settings file with broken JSON is never touched);
-2. notes the folder in `~/.claude/peek-for-claude.json`, so the folder can live
+2. notes the folder in `~/.claude/mirror-for-claude.json`, so the folder can live
    anywhere (run `node install.js` again after moving it);
 3. installs the editor add-on into every VS Code-style editor it finds (VS Code,
    Insiders, Cursor, Windsurf, VSCodium). Reload the editor window once.
@@ -43,7 +43,7 @@ as before when you are not using the player.
 | | Window player (any system) | Windows window player | Terminal player |
 |---|---|---|---|
 | Runs on | Windows, macOS, Linux | Windows 10 and 11 | Windows, macOS, Linux |
-| Start it | `node peek_web.js` | the **Mini Player** button in VS Code | `node peek.js` |
+| Start it | `node mirror_web.js` | the **Mini Player** button in VS Code | `node mirror.js` |
 | Looks like | a small app window (Chrome, Edge, Brave or Chromium; else your browser) | an always-on-top window | your terminal |
 
 The **Mini Player** button in the editor's status bar opens the best one for
@@ -81,7 +81,7 @@ list, `s` sound, `t` theme, `m` tiny view.
 
 Terminal player: `Up`/`Down` pick a chat, `Enter` follow it, `n` follow the
 newest, `a` / `A` / `d` answer a request, `1`-`9` answer a question, `t` tiny
-view, `s` sound, `q` quit. `node peek.js --tiny` starts in the one-line view.
+view, `s` sound, `q` quit. `node mirror.js --tiny` starts in the one-line view.
 `NO_COLOR=1` turns colours off.
 
 ## Privacy and safety
@@ -107,4 +107,4 @@ phone alerts in the Windows player.
 - Messages from the player do not arrive: reload the editor window, then look
   at `bridge/log.txt`.
 - The window player opens in a normal browser tab: install Chrome, Edge, Brave
-  or Chromium for a small app window, or set `PEEK_BROWSER` to a browser's path.
+  or Chromium for a small app window, or set `MIRROR_BROWSER` to a browser's path.

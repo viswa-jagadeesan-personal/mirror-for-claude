@@ -1,9 +1,9 @@
-// Tests of the window player for any system (peek_web.js + peek_web.html):
+// Tests of the window player for any system (mirror_web.js + mirror_web.html):
 // the server, its guards, the real permission and question hooks answered
 // through it, sending through a pretend add-on, one copy at a time, stopping
 // when the window closes, and the page itself drawn by a headless browser.
 // (--timeout, not --virtual-time-budget: the live stream never goes quiet,
-// so virtual time would wait for ever.) Plain Node 18+.   node selftest/peek_web_test.js [--show-pass] [--shot <png>]
+// so virtual time would wait for ever.) Plain Node 18+.   node selftest/mirror_web_test.js [--show-pass] [--shot <png>]
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,7 +12,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2);
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-web-test-'));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-web-test-'));
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, '-Users-anna-site'), { recursive: true });
 fs.mkdirSync(bridge, { recursive: true });
@@ -37,10 +37,10 @@ const lines = [
 fs.writeFileSync(record, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 
 function start(extra) {
-  const child = spawn(process.execPath, [path.join(root, 'peek_web.js'), '--no-open', '--bridge', bridge, '--projects', projects, ...(extra || [])], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--bridge', bridge, '--projects', projects, ...(extra || [])], { stdio: ['ignore', 'pipe', 'pipe'] });
   return new Promise((resolve, reject) => {
     let out = '';
-    child.stdout.on('data', (d) => { out += d; const m = /PEEK_WEB_URL (\S+)/.exec(out); if (m) resolve({ child, url: m[1] }); });
+    child.stdout.on('data', (d) => { out += d; const m = /MIRROR_WEB_URL (\S+)/.exec(out); if (m) resolve({ child, url: m[1] }); });
     child.stderr.on('data', (d) => { out += d; });
     child.on('exit', (code) => reject(new Error(`exited ${code}: ${out}`)));
     setTimeout(() => reject(new Error(`no address in 8 s: ${out}`)), 8000);
@@ -62,7 +62,7 @@ async function main() {
   const { child, url } = await start(['--linger-ms', '1500']);
   const base = url.split('?')[0].replace(/\/$/, '');
   const key = new URL(url).searchParams.get('t');
-  const post = (p, body, noHeader) => request(`${base}${p}?t=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(noHeader ? {} : { 'X-Peek-Key': key }) }, body: JSON.stringify(body) });
+  const post = (p, body, noHeader) => request(`${base}${p}?t=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(noHeader ? {} : { 'X-Mirror-Key': key }) }, body: JSON.stringify(body) });
 
   // ---- guards
   check('web: listens on 127.0.0.1 only', new URL(url).hostname === '127.0.0.1', url);
@@ -182,7 +182,7 @@ async function main() {
   clearInterval(beat); fs.unlinkSync(alive);
 
   // ---- one copy at a time
-  const second = spawnSync(process.execPath, [path.join(root, 'peek_web.js'), '--no-open', '--bridge', bridge, '--projects', projects], { encoding: 'utf8', timeout: 10000 });
+  const second = spawnSync(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--bridge', bridge, '--projects', projects], { encoding: 'utf8', timeout: 10000 });
   check('web: a second start reuses the running copy', second.status === 0 && second.stdout.includes(url), second.stdout + second.stderr);
 
   // ---- the page, drawn by a real headless browser
@@ -192,7 +192,7 @@ async function main() {
   stream.destroy();
   const ended = await new Promise((resolve) => { const t = setTimeout(() => resolve(false), 8000); child.on('exit', () => { clearTimeout(t); resolve(true); }); });
   check('web: stops by itself after the window closes', ended);
-  check('web: removes its note when it stops', !fs.existsSync(path.join(bridge, 'peek_web.json')));
+  check('web: removes its note when it stops', !fs.existsSync(path.join(bridge, 'mirror_web.json')));
   if (!ended) child.kill();
 }
 

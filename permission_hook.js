@@ -100,16 +100,20 @@ ${path.basename(call.cwd || '')}`, choices);
       note(`request ${id} sent to the phone`);
     } catch (e) { note(`request ${id}: phone failed (${e.message})`); }
   }
+  // The tap comes in on a live connection at once; a slow check every 10 s
+  // covers a connection that dropped.
+  let liveTap = null;
+  const stopListen = onPhone ? phone.listen(ph.topic, onPhone, (t) => { liveTap = t; }) : () => {};
   const started = Date.now();
   try {
     while (Date.now() - started < WAIT_MS) {
-      await sleep(120);
+      await sleep(liveTap ? 0 : 60);
       showMine();
       let answer = readJson(answerFile);
-      if (onPhone && Date.now() - phoneAt > 2500) {
+      if (onPhone && (liveTap || Date.now() - phoneAt > 10000)) {
         phoneAt = Date.now();
         try {
-          const tapped = await phone.check(ph.topic, onPhone);
+          const tapped = liveTap || await phone.check(ph.topic, onPhone);
           if (tapped) { note(`request ${id}: answered on the phone (${tapped})`); answer = { id, action: tapped, message: 'The user denied this on the phone.' }; }
         } catch {}
       }
@@ -133,6 +137,7 @@ ${path.basename(call.cwd || '')}`, choices);
     }
     note(`request ${id}: no answer in time, leaving it to VS Code`);
   } finally {
+    stopListen();
     if (heldId() === id) remove(requestFile);
     const a = readJson(answerFile);
     if (a && String(a.id) === id) remove(answerFile);

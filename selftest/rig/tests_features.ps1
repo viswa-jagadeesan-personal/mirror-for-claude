@@ -40,7 +40,7 @@ Remove-Item $hookOut -ErrorAction SilentlyContinue -Confirm:$false
 $call = J @{ session_id = 'rig'; cwd = 'C:\x'; tool_name = 'Bash'; tool_input = @{ command = 'echo hi'; description = 'Say hi in the test' }; permission_suggestions = @(@{ type = 'addRules' }) }
 $callFile = Join-Path $script:rigWork 'data\perm_call.json'
 [System.IO.File]::WriteAllText($callFile, $call)
-$hook = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$bridge&& node `"$(Join-Path $PSScriptRoot '..\..\permission_hook.js')`" < `"$callFile`" > `"$hookOut`"" -WindowStyle Hidden -PassThru
+$hook = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$bridge&& set MINI_PLAYER_SETTINGS=$bridge\no-settings.json&& node `"$(Join-Path $PSScriptRoot '..\..\permission_hook.js')`" < `"$callFile`" > `"$hookOut`"" -WindowStyle Hidden -PassThru
 $shown = Wait-Rig '$permBox.Visibility -eq "Visible"' 8000
 $r = RigJson '@{ words = "$($permStack.Children[1].Text)"; buttons = $permStack.Children[$permStack.Children.Count - 1].Children.Count } | ConvertTo-Json -Compress'
 Check 'permission box shows the request' ($shown -and $r.words -eq 'Say hi in the test') "$r"

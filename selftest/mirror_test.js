@@ -70,7 +70,7 @@ check('mirror: tiny view is one line', r.stdout.trim().split('\n').length === 1,
 // 6. Permission request, answered from the terminal through the REAL hook.
 const hookRun = (hook, call, keys) => new Promise((resolve) => {
   fs.writeFileSync(path.join(bridge, 'player_alive.txt'), 'test');
-  const child = spawn(process.execPath, [path.join(root, hook)], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: '15000' } });
+  const child = spawn(process.execPath, [path.join(root, hook)], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_SETTINGS: path.join(bridge, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '15000' } });
   let said = ''; child.stdout.on('data', (d) => { said += d; });
   child.stdin.end(JSON.stringify(call));
   const file = path.join(bridge, hook === 'permission_hook.js' ? 'permission.json' : 'question.json');

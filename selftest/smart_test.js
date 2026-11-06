@@ -295,10 +295,11 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   fs.writeFileSync(settingsFile, JSON.stringify({}));
 
   // ============================================================ phone answers (pretend ntfy)
-  const posts = []; const replies = [];
+  const posts = []; const replies = []; let busy = 0;
   const server = http.createServer((req, res) => {
     let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => {
       const u = new URL(req.url, 'http://x');
+      if (req.method === 'POST' && !u.pathname.endsWith('-reply') && busy > 0) { busy--; res.statusCode = 429; res.end('{}'); return; }
       if (req.method === 'POST' && !u.pathname.endsWith('-reply')) { posts.push({ topic: u.pathname.slice(1), headers: req.headers, body }); res.end('{}'); return; }
       if (req.method === 'POST') { replies.push({ event: 'message', message: body, time: Math.floor(Date.now() / 1000) }); res.end('{}'); return; }
       res.end(replies.map((m) => JSON.stringify(m)).join('\n'));
@@ -334,6 +335,12 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   waiting = runAsync('permission_hook.js', { tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: 's', hook_event_name: 'PermissionRequest', permission_suggestions: [{ type: 'addRules' }] });
   p = await tapButton('Always allow'); out = await waiting;
   check('phone: Always allow on the phone allows and keeps the rule', /"behavior":"allow"/.test(out) && /updatedPermissions/.test(out) && /Always allow/.test(p.headers.actions), out);
+  replies.length = 0;
+  // ntfy says "too many messages" (429) twice: the request still gets through.
+  busy = 2; env.MIRROR_NTFY_RETRY_MS = '200';
+  waiting = runAsync('permission_hook.js', { tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: 's', hook_event_name: 'PermissionRequest' });
+  p = await tapButton('Allow'); out = await waiting;
+  check('phone: after two "too many messages" answers the request still arrives and Allow works', busy === 0 && p && /"behavior":"allow"/.test(out), [busy, out]);
   replies.length = 0;
   waiting = runAsync('question_hook.js', { tool_name: 'AskUserQuestion', tool_use_id: 'q1', hook_event_name: 'PermissionRequest', tool_input: { questions: [{ question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Blue', description: 'calm' }, { label: 'Red' }] }] } });
   p = await tapButton('Red'); out = await waiting;

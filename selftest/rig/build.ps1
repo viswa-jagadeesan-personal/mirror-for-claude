@@ -75,6 +75,8 @@ $script:code = $script:code.Insert($start.Index, $inject)
 # Top-left of the screen, away from the real player.
 Set-Content -Path (Join-Path $home2 'window_position.txt') -Value '30,60,330,560' -Encoding ascii
 Copy-Item (Join-Path $PSScriptRoot '..\..\question_hook.js') (Join-Path $home2 'question_hook.js') -ErrorAction SilentlyContinue
+# The question hook needs phone.js (answers from the phone; off in the test copy's settings).
+Copy-Item (Join-Path $PSScriptRoot '..\..\phone.js') (Join-Path $home2 'phone.js') -ErrorAction SilentlyContinue
 # The extras, from next to the player's file; quiet settings (no flashing,
 # no shortcuts taken from the real player, no phone alerts).
 Copy-Item (Join-Path (Split-Path $Source) 'features.ps1') (Join-Path $home2 'features.ps1') -ErrorAction SilentlyContinue

@@ -81,17 +81,21 @@ async function main() {
       note(`question ${id} sent to the phone`);
     } catch (e) { note(`question ${id}: phone failed (${e.message})`); }
   }
+  // The tap comes in on a live connection at once; a slow check every 10 s
+  // covers a connection that dropped.
+  let liveTap = null;
+  const stopListen = onPhone ? phone.listen(ph.topic, onPhone, (t) => { liveTap = t; }) : () => {};
   const started = Date.now();
   try {
     while (Date.now() - started < WAIT_MS) {
-      await sleep(120);
+      await sleep(liveTap ? 0 : 60);
       showMine();
       let answer = null;
       try { answer = JSON.parse(fs.readFileSync(answerFile, 'utf8').replace(/^﻿/, '')); } catch {}
-      if (onPhone && Date.now() - phoneAt > 2500) {
+      if (onPhone && (liveTap || Date.now() - phoneAt > 10000)) {
         phoneAt = Date.now();
         try {
-          const tapped = await phone.check(ph.topic, onPhone);
+          const tapped = liveTap || await phone.check(ph.topic, onPhone);
           const opt = tapped && q0.options.find((o) => String(o.label).replace(/[\r\n,;]+/g, ' ').trim().slice(0, 60) === tapped);
           if (opt) { note(`question ${id}: answered on the phone (${opt.label})`); answer = { id, action: 'answer', answers: { [q0.question]: opt.label } }; }
         } catch {}
@@ -134,6 +138,7 @@ async function main() {
     }
     note(`question ${id}: no answer in time, leaving it to VS Code`);
   } finally {
+    stopListen();
     // Tidy up only what belongs to this question.
     if (heldId() === id) remove(questionFile);
     try {

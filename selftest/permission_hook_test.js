@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function run(bridge, payload, { waitMs = 4000, onRequest } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [hook], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: String(waitMs) } });
+    const child = spawn(process.execPath, [hook], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_SETTINGS: path.join(bridge, 'no-settings.json'), MINI_PLAYER_WAIT_MS: String(waitMs) } });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.on('close', (code) => resolve({ out, code }));

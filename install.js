@@ -316,7 +316,7 @@ function check() {
     const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' }, PreToolUse: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PreToolUse' }, UserPromptSubmit: { session_id: 'check', hook_event_name: 'UserPromptSubmit', prompt: 'check', cwd: '' } };
     for (const h of HOOKS) {
       const input = h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event];
-      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_WAIT_MS: '500' } });
+      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
       line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

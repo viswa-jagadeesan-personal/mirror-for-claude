@@ -110,7 +110,7 @@ async function main() {
   check('web: an open window counts as an open player for the hooks', fs.existsSync(path.join(bridge, 'player_alive.txt')));
 
   // ---- permission request, answered in the window, through the REAL hook
-  const hookEnv = { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: '20000' };
+  const hookEnv = { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MINI_PLAYER_WAIT_MS: '20000' };
   const runHook = (file, input) => new Promise((resolve) => {
     const h = spawn(process.execPath, [path.join(root, file)], { env: hookEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = ''; h.stdout.on('data', (d) => { out += d; }); h.on('exit', () => resolve(out));

@@ -23,11 +23,18 @@ async function ask(topic, title, text, choices) {
   const id = `m${Date.now().toString(36)}`;
   const reply = `${base()}/${encodeURIComponent(topic)}-reply`;
   const actions = choices.slice(0, 3).map((c) => `http, ${clean(c.label, 30)}, ${reply}, method=POST, body=${id} ${secret} ${clean(c.answer, 60)}, clear=true`).join('; ');
-  const res = await fetch(`${base()}/${encodeURIComponent(topic)}`, {
-    method: 'POST', body: clean(text, 900) || title,
-    headers: { Title: clean(title, 120), Actions: actions, Priority: 'high', Tags: 'robot' },
-    signal: AbortSignal.timeout(8000),
-  });
+  // ntfy answers 429 when a topic sent many messages in a short time (seen
+  // 2026-11-06 after a burst of tests): wait and try again a few times.
+  let res = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, Number(process.env.MIRROR_NTFY_RETRY_MS) || 6000));
+    res = await fetch(`${base()}/${encodeURIComponent(topic)}`, {
+      method: 'POST', body: clean(text, 900) || title,
+      headers: { Title: clean(title, 120), Actions: actions, Priority: 'high', Tags: 'robot' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status !== 429) break;
+  }
   if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
   return { id, secret, since: Math.floor(Date.now() / 1000) - 5 };
 }
@@ -45,4 +52,37 @@ async function check(topic, req) {
   return null;
 }
 
-module.exports = { config, ask, check };
+// Waits for the tap on a live connection to "<topic>-reply" (ntfy streams each
+// new message at once), so an answer arrives in well under a second instead
+// of at the next 2.5 s check. Calls onAnswer(text) once; returns a stop().
+// If the connection drops, it opens again after a short pause.
+function listen(topic, req, onAnswer) {
+  let stopped = false; let ctrl = null;
+  const run = async () => {
+    while (!stopped) {
+      ctrl = new AbortController();
+      try {
+        const res = await fetch(`${base()}/${encodeURIComponent(topic)}-reply/json?since=${req.since}`, { signal: ctrl.signal });
+        const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+        while (!stopped) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, i); buf = buf.slice(i + 1);
+            let m; try { m = JSON.parse(line); } catch { continue; }
+            if (!m || m.event !== 'message') continue;
+            const [id, secret, ...rest] = String(m.message || '').trim().split(' ');
+            if (id === req.id && secret === req.secret && !stopped) { stopped = true; try { ctrl.abort(); } catch {} onAnswer(rest.join(' ')); return; }
+          }
+        }
+      } catch {}
+      if (!stopped) await new Promise((r) => setTimeout(r, 1000));
+    }
+  };
+  run();
+  return () => { stopped = true; try { if (ctrl) ctrl.abort(); } catch {} };
+}
+
+module.exports = { config, ask, check, listen };

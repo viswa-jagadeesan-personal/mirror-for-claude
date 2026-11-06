@@ -16,6 +16,9 @@ $questionFile = Join-Path $bridge 'question.json'
 $answerFile = Join-Path $bridge 'answer.json'
 $hook = Join-Path $dir 'question_hook.js'
 $work = Join-Path $env:TEMP 'mini_player_selftest'
+# The hooks started below must not use the real settings: with phone answers
+# on, every test question would go to the user's phone.
+$env:MINI_PLAYER_SETTINGS = Join-Path $work 'no-settings.json'
 New-Item -ItemType Directory -Force $work | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $script:fails = 0; $script:checks = 0; $script:slowest = 0

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Mini Player</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='1' y='14' font-size='15' fill='%23D97757'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E">
+<style>
+/* Colours of Claude's panel in VS Code (Visual Studio Dark), as in the Windows player. */
+:root {
+  --bg: #252526; --panel: #2D2D2D; --box: #3C3C3C; --edge: #474747; --code: #1A1A1B; --out: #161616;
+  --text: #CCCCCC; --dim: #9A9A9A; --dimmer: #777777; --faint: #5B5B5B;
+  --orange: #D97757; --spin: #DA7B67; --green: #74C991; --red: #C74E39; --blue: #0E639C; --link: #4FA3E0;
+  --approval: #F2C14E; --working: #E8957D; --compacting: #C9A7E8; --done: #8FD9A8; --waiting: #9CC8F0; --idle: #9A9A9A;
+  --pick: #37373D; --focus: #007FD4;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --bg: #F3F3F3; --panel: #FFFFFF; --box: #E8E8E8; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
+  --text: #1F1F1F; --dim: #616161; --dimmer: #767676; --faint: #9A9A9A;
+  --approval: #9A6700; --working: #B5502F; --compacting: #7A4FB0; --done: #1A7F37; --waiting: #0B6BB5; --idle: #6E6E6E;
+  --green: #1A7F37; --link: #0B6BB5; --pick: #E4E6F1;
+} }
+:root[data-theme="light"] {
+  --bg: #F3F3F3; --panel: #FFFFFF; --box: #E8E8E8; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
+  --text: #1F1F1F; --dim: #616161; --dimmer: #767676; --faint: #9A9A9A;
+  --approval: #9A6700; --working: #B5502F; --compacting: #7A4FB0; --done: #1A7F37; --waiting: #0B6BB5; --idle: #6E6E6E;
+  --green: #1A7F37; --link: #0B6BB5; --pick: #E4E6F1;
+}
+:root[data-theme="contrast"] {
+  --bg: #000000; --panel: #000000; --box: #000000; --edge: #6FC3DF; --code: #000000; --out: #000000;
+  --text: #FFFFFF; --dim: #FFFFFF; --dimmer: #D0D0D0; --faint: #B0B0B0; --pick: #0F4A85; --link: #3794FF;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+code, pre, .mono { font-family: Consolas, "SF Mono", Menlo, "Ubuntu Mono", monospace; font-size: 12px; }
+
+/* top bar */
+header { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--edge); flex: none; }
+header .logo { color: var(--orange); font-size: 15px; }
+header .name { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { background: none; border: 0; border-radius: 4px; padding: 3px 6px; color: var(--dim); cursor: pointer; line-height: 1; min-width: 26px; height: 24px; }
+.icon:hover { background: var(--box); color: var(--text); }
+.icon[aria-pressed="true"] { color: var(--text); background: var(--box); }
+#conn { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+#conn.off { background: var(--red); }
+
+/* chat list */
+#chats { flex: none; max-height: 38vh; overflow-y: auto; border-bottom: 1px solid var(--edge); }
+#chats.hidden { display: none; }
+.chat { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding: 5px 10px; cursor: pointer; border-left: 2px solid transparent; }
+.chat:hover { background: var(--pick); }
+.chat.mine { border-left-color: var(--orange); background: color-mix(in srgb, var(--pick) 60%, transparent); }
+.chat .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat .s { grid-column: 2 / 4; color: var(--dimmer); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig { text-align: center; width: 16px; }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; }
+.st-approval { color: var(--approval); } .st-working { color: var(--working); } .st-compacting { color: var(--compacting); }
+.st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-idle { color: var(--idle); }
+.listbar { display: flex; justify-content: space-between; padding: 4px 10px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.listbar button { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 11px; text-transform: none; letter-spacing: 0; padding: 0; }
+.empty { padding: 18px 14px; color: var(--dim); text-align: center; }
+
+/* conversation */
+#conv { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 12px 4px; }
+#title { color: var(--dim); font-size: 11.5px; padding: 2px 0 6px; display: flex; gap: 8px; align-items: center; }
+#title b { min-width: 0; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item { min-width: 0; position: relative; padding: 3px 0 3px 18px; }
+.item::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--edge); }
+.item:first-child::before { top: 10px; }
+.dot { position: absolute; left: 1px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--dimmer); }
+.dot.ok { background: var(--green); } .dot.bad { background: var(--red); } .dot.run { background: var(--dim); animation: blink 1s steps(2) infinite; }
+.dot.text { background: var(--text); } .dot.think { background: var(--faint); }
+@keyframes blink { 50% { opacity: .25; } }
+.user { margin: 8px 0 6px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 9px; white-space: pre-wrap; word-wrap: break-word; max-height: 9.5em; overflow: hidden; }
+.tool .n { font-weight: 600; } .tool .d { color: var(--dim); }
+.tool summary { cursor: pointer; list-style: none; }
+.tool summary::-webkit-details-marker { display: none; }
+.io { margin: 4px 0 2px; border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; }
+.io div { display: grid; grid-template-columns: 34px 1fr; }
+.io div + div { border-top: 1px solid var(--edge); }
+.io span { color: var(--faint); font-size: 10.5px; padding: 4px 6px; }
+.io pre { margin: 0; padding: 4px 6px; white-space: pre-wrap; word-break: break-word; max-height: 10em; overflow: auto; background: var(--out); }
+.reply { word-wrap: break-word; }
+.reply p { margin: 0 0 6px; } .reply ul, .reply ol { margin: 0 0 6px; padding-left: 20px; }
+.reply h1, .reply h2, .reply h3, .reply h4 { margin: 8px 0 4px; font-size: 14px; }
+.reply h1 { font-size: 17px; } .reply h2 { font-size: 15px; }
+.reply pre { background: var(--code); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 8px; overflow-x: auto; margin: 4px 0 8px; position: relative; }
+.reply code { background: var(--box); border-radius: 3px; padding: 0 3px; }
+.reply pre code { background: none; padding: 0; }
+.reply a { color: var(--link); }
+.reply table { border-collapse: collapse; margin: 4px 0 8px; } .reply td, .reply th { border: 1px solid var(--edge); padding: 2px 6px; }
+.copy { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 1px solid var(--edge); background: var(--code); border-radius: 4px; color: var(--dim); cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 12px; }
+pre:hover .copy, .copy:focus { opacity: 1; }
+.thought { color: var(--dim); font-style: italic; }
+.note { color: var(--dim); }
+#busy { flex: none; padding: 4px 12px 6px; color: #BABABA; font-weight: 600; display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#busy .spin { color: var(--spin); display: inline-block; width: 14px; }
+:root[data-theme="light"] #busy { color: var(--dim); }
+
+/* boxes: permission, question, send */
+.box { flex: none; margin: 6px 8px 8px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; }
+.box h3 { margin: 0 0 6px; font-size: 13px; }
+.box .what { background: var(--out); border-radius: 4px; padding: 5px 7px; margin: 0 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.box .why { color: var(--dim); font-size: 11.5px; margin-bottom: 8px; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.btn { border: 1px solid var(--edge); background: var(--panel); border-radius: 4px; padding: 4px 12px; cursor: pointer; }
+.btn:hover { filter: brightness(1.15); }
+.btn.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.danger:hover { border-color: var(--red); }
+.btn:disabled { opacity: .5; cursor: default; }
+.key { color: var(--dimmer); font-size: 11px; margin-left: 4px; }
+.tabs { display: flex; gap: 2px; margin-bottom: 8px; border-bottom: 1px solid var(--edge); overflow-x: auto; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 8px; cursor: pointer; color: var(--dim); white-space: nowrap; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--blue); }
+.tabs button.answered::after { content: " ✓"; color: var(--green); }
+.opt { display: flex; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; align-items: flex-start; }
+.opt:hover { background: var(--pick); }
+.opt input { margin-top: 3px; accent-color: var(--blue); }
+.opt .desc { color: #A1A1A1; font-size: 12px; }
+:root[data-theme="light"] .opt .desc { color: var(--dim); }
+.other { width: 100%; margin-top: 4px; }
+textarea, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 4px; padding: 5px 7px; font: inherit; resize: none; }
+textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focus); }
+#send { display: none; gap: 6px; padding: 6px 8px 8px; flex: none; border-top: 1px solid var(--edge); }
+#send textarea { flex: 1; min-height: 32px; max-height: 120px; }
+#toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; }
+#toast.on { opacity: 1; }
+/* tiny view: one line */
+body.tiny #chats, body.tiny #conv, body.tiny #send, body.tiny #title, body.tiny .listbar { display: none !important; }
+body.tiny header { border-bottom: 0; }
+#tinyline { display: none; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.tiny #tinyline { display: block; } body.tiny header .name { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo" aria-hidden="true">✳</span>
+  <span class="name">Claude Mini Player</span>
+  <span id="tinyline"></span>
+  <span id="conn" title="Connected"></span>
+  <button class="icon" id="bList" title="Chat list (L)" aria-pressed="true">☰</button>
+  <button class="icon" id="bSound" title="Sound and alerts (S)" aria-pressed="true">🔔</button>
+  <button class="icon" id="bTheme" title="Theme: system / dark / light / contrast (T)">◐</button>
+  <button class="icon" id="bTiny" title="Tiny view (M)">–</button>
+</header>
+<div id="chats"></div>
+<div id="conv" tabindex="0"><div class="empty">Loading…</div></div>
+<div id="busy"><span class="spin"></span> <span id="busyText"></span></div>
+<div id="boxes"></div>
+<div id="send"><textarea id="msg" rows="1" placeholder="Message Claude in VS Code (Enter to send)"></textarea><button class="btn main" id="bSend">Send</button></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const key = new URLSearchParams(location.search).get('t');
+const $ = (id) => document.getElementById(id);
+const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
+const TAG = { approval: 'Approval', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
+const store = { get(k, d) { try { const v = localStorage.getItem('peek.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('peek.' + k, JSON.stringify(v)); } catch {} } };
+let S = null; let frame = 0; let follow = true;
+const prefs = { list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+async function post(path, body) {
+  try {
+    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Peek-Key': key }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: 'The player has stopped. Start it again.' }; }
+}
+
+// ------------------------------------------------ small, safe Markdown (text is escaped first)
+function inline(s) {
+  // Odd pieces between backticks are code and stay as they are.
+  return s.split('`').map((part, i, all) => (i % 2 && i < all.length - 1) ? '<code>' + part + '</code>' : (i % 2 ? '`' : '') + part
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')).join('');
+}
+function markdown(src) {
+  const lines = esc(src).split('\n'); const out = []; let list = null; let para = [];
+  const flush = () => { if (para.length) { out.push('<p>' + inline(para.join('<br>')) + '</p>'); para = []; } if (list) { out.push('</' + list + '>'); list = null; } };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^```/.test(l)) { flush(); const code = []; i++; while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]); out.push('<pre><button class="copy" title="Copy code">⧉</button><code>' + code.join('\n') + '</code></pre>'); continue; }
+    let m;
+    if ((m = /^(#{1,4})\s+(.*)/.exec(l))) { flush(); out.push('<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>'); continue; }
+    if ((m = /^\s*([-*]|\d+\.)\s+(.*)/.exec(l))) { if (para.length) { out.push('<p>' + inline(para.join('<br>')) + '</p>'); para = []; } const kind = /\d/.test(m[1]) ? 'ol' : 'ul'; if (list !== kind) { if (list) out.push('</' + list + '>'); out.push('<' + kind + '>'); list = kind; } out.push('<li>' + inline(m[2]) + '</li>'); continue; }
+    if (/^\|.*\|\s*$/.test(l)) { flush(); const rows = []; while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]); i--; out.push('<table>' + rows.filter((r) => !/^\|[\s:|-]+\|\s*$/.test(r)).map((r, k) => '<tr>' + r.slice(1, -1).split('|').map((c) => (k ? '<td>' : '<th>') + inline(c.trim()) + (k ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>'); continue; }
+    if (!l.trim()) { flush(); continue; }
+    if (list) flush();
+    para.push(l);
+  }
+  flush();
+  return out.join('');
+}
+
+// ------------------------------------------------ drawing
+function sig(state) {
+  if (state === 'working' || state === 'compacting') return '<span class="sig spin st-working">' + FRAMES[frame % 12] + '</span>';
+  if (state === 'approval') return '<span class="sig st-approval"><b>!</b></span>';
+  if (state === 'done') return '<span class="sig st-done">✓</span>';
+  return '<span class="sig ' + (state === 'idle' ? 'st-idle' : 'st-done') + '">●</span>';
+}
+function drawChats() {
+  const el = $('chats');
+  el.classList.toggle('hidden', !prefs.list);
+  if (!prefs.list) return;
+  const busy = S.chats.filter((c) => c.state === 'working' || c.state === 'compacting').length;
+  let h = '<div class="listbar"><span>Chats (' + S.chats.length + ')' + (busy ? ' · ' + busy + ' busy' : '') + '</span>' + (S.pinned ? '<button data-follow="">Follow newest</button>' : '') + '</div>';
+  if (!S.chats.length) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
+  for (const c of S.chats) {
+    h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
+      '<span class="t">' + esc(c.title) + '</span><span class="tag st-' + esc(c.state) + '">' + esc(c.tag || TAG[c.state] || c.state) + '</span>' +
+      '<span class="s">' + esc(c.project) + (c.activity ? ' · ' + esc(c.activity) : '') + '</span></div>';
+  }
+  el.innerHTML = h;
+}
+let convKey = '';
+function drawConv() {
+  const mine = S.chats.find((c) => c.path === S.followed);
+  const el = $('conv');
+  const k = JSON.stringify([S.followed, S.items]);
+  if (k === convKey) return;
+  convKey = k;
+  if (!mine) { el.innerHTML = '<div class="empty">Nothing to show yet.</div>'; return; }
+  const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  let h = '<div id="title"><b>' + esc(mine.title) + '</b><span class="tag st-' + esc(mine.state) + '">' + esc(mine.tag) + '</span>' + (S.pinned ? '<span>followed</span>' : '') + '</div>';
+  for (const it of S.items) {
+    if (it.kind === 'user') h += '<div class="user">' + esc(it.text) + '</div>';
+    else if (it.kind === 'claude') h += '<div class="item reply"><span class="dot text"></span>' + markdown(it.text) + '</div>';
+    else if (it.kind === 'thought') h += '<div class="item thought"><span class="dot think"></span>Thinking</div>';
+    else if (it.kind === 'tool') {
+      const dot = it.done ? (it.failed ? 'bad' : 'ok') : 'run';
+      const io = (it.input ? '<div><span>IN</span><pre>' + esc(it.input) + '</pre></div>' : '') + (it.output ? '<div><span>OUT</span><pre>' + esc(it.output) + '</pre></div>' : '');
+      h += '<div class="item tool"><span class="dot ' + dot + '"></span>' + (io ? '<details><summary>' : '<div>') + '<span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span>' + (io ? '</summary><div class="io mono">' + io + '</div></details>' : '</div>') + '</div>';
+    } else h += '<div class="item note"><span class="dot"></span>' + esc(it.text) + '</div>';
+  }
+  const open = [...el.querySelectorAll('details[open]')].map((d) => d.textContent.slice(0, 80));
+  el.innerHTML = h;
+  el.querySelectorAll('details').forEach((d) => { if (open.includes(d.textContent.slice(0, 80))) d.open = true; });
+  if (near || follow) el.scrollTop = el.scrollHeight;
+}
+function drawBusy() {
+  const mine = S && S.chats.find((c) => c.path === S.followed);
+  const on = mine && (mine.state === 'working' || mine.state === 'compacting');
+  $('busy').style.display = on && !prefs.tiny ? 'block' : 'none';
+  if (on) { $('busy').querySelector('.spin').textContent = FRAMES[frame % 12]; $('busyText').textContent = (mine.state === 'compacting' ? 'Compacting conversation' : (mine.activity || 'Working')) + '…'; }
+  // tiny line
+  const top = S && S.chats[0];
+  let t = '';
+  if (S && S.permission) t = '<span class="st-approval"><b>!</b> Allow? ' + esc(S.permission.words || S.permission.tool) + '</span>';
+  else if (S && S.question) t = '<span class="st-approval"><b>!</b> Claude asks you a question</span>';
+  else if (top) t = sig(top.state) + ' ' + esc(top.title) + ' <span class="tag st-' + esc(top.state) + '">' + esc(top.tag) + '</span>';
+  else t = 'No sessions';
+  if ($('tinyline').innerHTML !== t) $('tinyline').innerHTML = t;
+  document.querySelectorAll('#chats .spin').forEach((s) => { s.textContent = FRAMES[frame % 12]; });
+}
+
+// ------------------------------------------------ permission and question boxes
+let boxKey = ''; let qTab = 0; let qPicks = {};
+function drawBoxes() {
+  const k = JSON.stringify([S.permission && S.permission.id, S.question && S.question.id]);
+  if (k === boxKey) return;
+  boxKey = k;
+  const el = $('boxes');
+  if (S.permission) {
+    const p = S.permission; const inp = p.input || {};
+    const what = inp.command || inp.file_path || inp.url || inp.query || inp.pattern || '';
+    const chat = S.chats.find((c) => c.state === 'approval');
+    el.innerHTML = '<div class="box" role="alertdialog" aria-label="Allow this?"><h3>Allow this? <span style="font-weight:400">' + esc(p.words || p.tool) + '</span></h3>' +
+      (what ? '<div class="what mono">' + esc(what) + '</div>' : '') +
+      '<div class="why">' + esc(p.tool) + (p.cwd ? ' · ' + esc(p.cwd) : '') + (chat ? ' · ' + esc(chat.title) : '') + '</div>' +
+      '<div class="row"><button class="btn main" data-perm="allow">Allow<span class="key">A</span></button>' +
+      (p.canAlways ? '<button class="btn" data-perm="always">Always allow<span class="key">⇧A</span></button>' : '') +
+      '<button class="btn danger" data-perm="deny">Deny<span class="key">D</span></button></div></div>';
+    alertUser('approval', 'Claude asks: ' + (p.words || p.tool));
+  } else if (S.question) {
+    qTab = 0; qPicks = {};
+    drawQuestion();
+    alertUser('approval', 'Claude asks you a question');
+  } else el.innerHTML = '';
+}
+function drawQuestion() {
+  const qs = S.question.questions; const q = qs[qTab]; if (!q) return;
+  const multi = !!q.multiSelect; const picked = qPicks[q.question] || { set: [], other: '' };
+  let h = '<div class="box" role="dialog" aria-label="Claude asks">';
+  if (qs.length > 1) h += '<div class="tabs">' + qs.map((x, i) => '<button data-qtab="' + i + '" class="' + (i === qTab ? 'on ' : '') + (qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other) ? 'answered' : '') + '">' + esc(x.header || 'Question ' + (i + 1)) + '</button>').join('') + '</div>';
+  h += '<h3>' + esc(q.question) + '</h3>';
+  (q.options || []).forEach((o, i) => {
+    h += '<label class="opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q" data-opt="' + esc(o.label) + '"' + (picked.set.includes(o.label) ? ' checked' : '') + '><span><span>' + (i < 9 ? '<span class="key" style="margin:0 4px 0 0">' + (i + 1) + '</span>' : '') + esc(o.label) + '</span><br><span class="desc">' + esc(o.description || '') + '</span></span></label>';
+  });
+  h += '<input type="text" class="other" id="qOther" placeholder="Other: type your own answer" value="' + esc(picked.other) + '">';
+  const all = qs.every((x) => qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other.trim()));
+  h += '<div class="row" style="margin-top:8px"><button class="btn main" id="qSubmit"' + (all ? '' : ' disabled') + '>Submit answers</button><button class="btn" id="qCancel">Cancel<span class="key">Esc</span></button></div></div>';
+  $('boxes').innerHTML = h;
+}
+function pickOption(label) {
+  const q = S.question.questions[qTab]; const p = qPicks[q.question] || (qPicks[q.question] = { set: [], other: '' });
+  if (q.multiSelect) p.set = p.set.includes(label) ? p.set.filter((x) => x !== label) : p.set.concat(label);
+  else { p.set = [label]; p.other = ''; }
+  if (!q.multiSelect && qTab < S.question.questions.length - 1) qTab++;
+  drawQuestion();
+}
+async function submitQuestion() {
+  const answers = {};
+  for (const q of S.question.questions) {
+    const p = qPicks[q.question]; if (!p) continue;
+    const parts = p.set.slice(); if (p.other.trim()) parts.push(p.other.trim());
+    answers[q.question] = parts.join(', ');
+  }
+  const r = await post('/question', { answers });
+  toast(r.ok ? 'Answered' : r.error);
+}
+
+// ------------------------------------------------ alerts: sound, notification, title
+let audio = null;
+function chime(kind) {
+  if (!prefs.sound) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = kind === 'approval' ? [880, 660] : [660, 880];
+    notes.forEach((f, i) => { const o = audio.createOscillator(); const g = audio.createGain(); o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, audio.currentTime + i * 0.14); g.gain.exponentialRampToValueAtTime(0.18, audio.currentTime + i * 0.14 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + i * 0.14 + 0.3);
+      o.connect(g).connect(audio.destination); o.start(audio.currentTime + i * 0.14); o.stop(audio.currentTime + i * 0.14 + 0.32); });
+  } catch {}
+}
+function alertUser(kind, text) {
+  chime(kind);
+  if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Claude Mini Player', { body: text, tag: 'peek-' + kind, silent: true }); } catch {} }
+}
+const before = new Map();
+function watchFinished() {
+  for (const c of S.chats) {
+    const was = before.get(c.id);
+    if ((was === 'working' || was === 'compacting') && (c.state === 'done' || c.state === 'waiting')) alertUser('done', 'Finished: ' + c.title);
+    before.set(c.id, c.state);
+  }
+  const need = S.permission || S.question;
+  document.title = (need ? '(!) ' : S.chats.some((c) => c.state === 'working') ? '✻ ' : '') + 'Claude Mini Player';
+}
+
+// ------------------------------------------------ live updates
+function apply(next) {
+  S = next;
+  drawChats(); drawConv(); drawBoxes(); drawBusy(); watchFinished();
+  $('send').style.display = S.canSend && !prefs.tiny ? 'flex' : 'none';
+}
+function connect() {
+  // Draw at once from one plain read, then follow the live stream.
+  fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.json()).then((s) => { if (!S) apply(s); }).catch(() => {});
+  const es = new EventSource('/events?t=' + encodeURIComponent(key));
+  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = 'Connected'; try { apply(JSON.parse(e.data)); } catch {} };
+  es.onerror = () => { $('conn').classList.add('off'); $('conn').title = 'Not connected: the player has stopped'; };
+}
+setInterval(() => { frame++; if (S) drawBusy(); }, 120);
+
+// ------------------------------------------------ controls
+function setTheme() { if (prefs.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', prefs.theme); $('bTheme').title = 'Theme: ' + prefs.theme + ' (T)'; }
+function setPrefs() {
+  $('bList').setAttribute('aria-pressed', prefs.list); $('bSound').setAttribute('aria-pressed', prefs.sound); $('bSound').textContent = prefs.sound ? '🔔' : '🔕';
+  document.body.classList.toggle('tiny', prefs.tiny); $('bTiny').textContent = prefs.tiny ? '□' : '–'; $('bTiny').title = prefs.tiny ? 'Full view (M)' : 'Tiny view (M)';
+  setTheme(); if (S) apply(S);
+}
+const toggle = (k) => { prefs[k] = !prefs[k]; store.set(k, prefs[k]); setPrefs(); };
+$('bList').onclick = () => toggle('list');
+$('bSound').onclick = () => { toggle('sound'); if (prefs.sound && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); chime('done'); };
+$('bTheme').onclick = () => { const all = ['system', 'dark', 'light', 'contrast']; prefs.theme = all[(all.indexOf(prefs.theme) + 1) % 4]; store.set('theme', prefs.theme); setTheme(); toast('Theme: ' + prefs.theme); };
+$('bTiny').onclick = () => { toggle('tiny'); try { if (prefs.tiny) window.resizeTo(Math.max(360, window.outerWidth), 92); else window.resizeTo(Math.max(400, window.outerWidth), 720); } catch {} };
+document.addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-follow]');
+  if (f) { await post('/follow', { path: f.dataset.follow }); follow = true; convKey = ''; return; }
+  const p = e.target.closest('[data-perm]');
+  if (p) { const r = await post('/permission', { action: p.dataset.perm }); toast(r.ok ? (r.action === 'deny' ? 'Denied' : r.action === 'always' ? 'Always allowed' : 'Allowed') : r.error); return; }
+  const t = e.target.closest('[data-qtab]');
+  if (t) { qTab = Number(t.dataset.qtab); drawQuestion(); return; }
+  const o = e.target.closest('[data-opt]');
+  if (o) { e.preventDefault(); pickOption(o.dataset.opt); return; }
+  if (e.target.id === 'qSubmit') return submitQuestion();
+  if (e.target.id === 'qCancel') { const r = await post('/question', { cancel: true }); toast(r.ok ? 'Question cancelled' : r.error); return; }
+  const c = e.target.closest('.copy');
+  if (c) { try { await navigator.clipboard.writeText(c.parentElement.querySelector('code').textContent); c.textContent = '✓'; setTimeout(() => { c.textContent = '⧉'; }, 2000); } catch { toast('Could not copy'); } }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'qOther') { const q = S.question.questions[qTab]; const p = qPicks[q.question] || (qPicks[q.question] = { set: [], other: '' }); p.other = e.target.value; if (!q.multiSelect && p.other) p.set = []; const all = S.question.questions.every((x) => qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other.trim())); $('qSubmit').disabled = !all; document.querySelectorAll('[data-opt]').forEach((i) => { if (!q.multiSelect && p.other) i.checked = false; }); }
+  if (e.target.id === 'msg') { e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; }
+});
+$('conv').addEventListener('scroll', () => { const el = $('conv'); follow = el.scrollHeight - el.scrollTop - el.clientHeight < 40; });
+async function sendMessage() {
+  const box = $('msg'); const text = box.value.trim(); if (!text) return;
+  $('bSend').disabled = true;
+  const r = await post('/send', { text });
+  $('bSend').disabled = false;
+  if (r.ok) { box.value = ''; box.style.height = 'auto'; toast('Sent to Claude'); } else toast(r.error);
+}
+$('bSend').onclick = sendMessage;
+$('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
+document.addEventListener('keydown', async (e) => {
+  const typing = e.target.matches('textarea, input[type=text]');
+  if (e.key === 'Escape' && S && S.question) { const r = await post('/question', { cancel: true }); toast(r.ok ? 'Question cancelled' : r.error); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (S && S.permission) {
+    if (e.key === 'a') return document.querySelector('[data-perm="allow"]').click();
+    if (e.key === 'A' && S.permission.canAlways) return document.querySelector('[data-perm="always"]').click();
+    if (e.key === 'd' || e.key === 'D') return document.querySelector('[data-perm="deny"]').click();
+  }
+  if (S && S.question && /^[1-9]$/.test(e.key)) { const q = S.question.questions[qTab]; const o = q.options && q.options[Number(e.key) - 1]; if (o) pickOption(o.label); return; }
+  if (S && S.question && e.key === 'Enter' && !$('qSubmit').disabled) return submitQuestion();
+  if (e.key === 'l' || e.key === 'L') $('bList').click();
+  else if (e.key === 's' || e.key === 'S') $('bSound').click();
+  else if (e.key === 't' || e.key === 'T') $('bTheme').click();
+  else if (e.key === 'm' || e.key === 'M') $('bTiny').click();
+  else if (e.key === 'n' || e.key === 'N') { await post('/follow', { path: '' }); toast('Following the newest chat'); }
+});
+setPrefs();
+connect();
+</script>
+</body>
+</html>

@@ -2493,8 +2493,19 @@ try {
             param($source, $e)
             if ($e.LeftButton -eq 'Pressed' -and $script:selDragging) { & $updateSelection }
         })
-    $ui.ChatPanel.Add_PreviewMouseLeftButtonUp({
+    # (On the whole window: the button may be let go over the top bar or the
+    # question box after a drag that went past the conversation.)
+    $window.Add_PreviewMouseLeftButtonUp({
             param($source, $e)
+            # The drag ends here at once, up to where the button was let go.
+            # Before, only the 40 ms timer noticed it; that timer waits behind
+            # everything else, so on a busy laptop the drag "went on" for
+            # half a second or more and its last piece could be missed.
+            if ($script:selDragging) {
+                try { & $updateSelection } catch { }
+                $script:selDragging = $false
+                $script:selUntil = if (& $anySelected) { (Get-Date).AddSeconds(7) } else { [datetime]::MinValue }
+            }
             if ($ui.ChatPanel.IsMouseCaptured) { $ui.ChatPanel.ReleaseMouseCapture() }
             [System.Windows.Input.Mouse]::OverrideCursor = $null
         })

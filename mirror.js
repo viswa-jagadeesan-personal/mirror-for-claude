@@ -151,8 +151,11 @@ function picture() {
   }
   // Claude asks for an OK or a choice: the box with its keys.
   if (perm) {
-    lines.push(fg(C.approval, '─'.repeat(W)));
-    lines.push(fg(C.dim, 'Allow this?') + '  ' + bold(fg(C.text, cut(perm.words || perm.tool, W - 14))));
+    // A risky step (guard_hook.js / smart.js): red line and the reason.
+    const risks = [...(perm.danger || []), ...(perm.secrets || [])];
+    lines.push(fg(risks.length ? C.red : C.approval, '─'.repeat(W)));
+    lines.push(fg(risks.length ? C.red : C.dim, risks.length ? 'Careful - allow this?' : 'Allow this?') + '  ' + bold(fg(C.text, cut(perm.words || perm.tool, W - 24))));
+    if (risks.length) lines.push(fg(C.red, '  Risky: this step ' + cut(risks.join('; '), W - 22)));
     const what = perm.input && (perm.input.command || perm.input.file_path || perm.input.url);
     if (what) lines.push(fg(C.dimmer, '  ' + cut(what, W - 4)));
     lines.push(`  ${fg(C.blue, bold('a'))} Allow   ${perm.canAlways ? `${fg(C.blue, bold('A'))} Always allow   ` : ''}${fg(C.blue, bold('d'))} Deny`);

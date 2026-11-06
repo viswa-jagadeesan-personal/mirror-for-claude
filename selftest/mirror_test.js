@@ -87,7 +87,8 @@ const hookRun = (hook, call, keys) => new Promise((resolve) => {
 (async () => {
   const perm = { session_id: 'win-ask', cwd: 'C:\\work\\api', tool_name: 'Bash', tool_input: { command: 'rm -rf dist', description: 'Delete the dist folder' }, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'rm -rf dist' }], behavior: 'allow', destination: 'session' }] };
   let h = await hookRun('permission_hook.js', perm, 'a');
-  check('permission: the box shows in the terminal', /Allow this\?/.test(h.shown) && /Delete the dist folder/.test(h.shown) && /rm -rf dist/.test(h.shown), h.shown);
+  check('permission: the box shows in the terminal', /[Aa]llow this\?/.test(h.shown) && /Delete the dist folder/.test(h.shown) && /rm -rf dist/.test(h.shown), h.shown);
+  check('permission: a risky step (rm -rf) is marked with its reason', /Careful - allow this\?/.test(h.shown) && /Risky: this step deletes files and folders for good/.test(h.shown), h.shown);
   check('permission: its keys are shown (a, A, d)', /a Allow/.test(h.shown) && /A Always allow/.test(h.shown) && /d Deny/.test(h.shown), h.shown);
   check('permission: the tiny view grows with the reason', /Allow\? Delete the dist folder/.test(h.tiny), h.tiny);
   check('permission: "a" in the terminal allows it (real hook)', /"behavior":"allow"/.test(h.said) && !/updatedPermissions/.test(h.said), h.said);

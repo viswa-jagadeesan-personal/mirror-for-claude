@@ -254,6 +254,17 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   check('undo of the undo: the task\'s files are back', rd('a.txt') === 'A2' && rd('src/deep/new.txt') === 'N' && rd('src/b.txt') === null, [rd('a.txt'), rd('src/deep/new.txt'), rd('src/b.txt')]);
   check('snapshots: listed newest first', smart.snapshots(repo)[0].label.startsWith('before undo'), smart.snapshots(repo).map((x) => x.label));
   for (let i = 0; i < 33; i++) { fs.writeFileSync(path.join(repo, 'a.txt'), `v${i}`); smart.snapshot(repo, 's', `n${i}`); }
+  // Same-size changes in quick succession (the Mac run on GitHub caught a
+  // snapshot that kept the old content of a file changed in the same instant).
+  let stale = [];
+  for (let i = 0; i < 15; i++) {
+    const want = `Q${String(i).padStart(2, '0')}`;
+    fs.writeFileSync(path.join(repo, 'a.txt'), want);
+    const s2 = smart.snapshot(repo, 's', `quick ${i}`);
+    const got = g(repo, 'show', `${smart.snapshots(repo).find((x) => x.id === s2.id).commit}:a.txt`);
+    if (got !== want) stale.push(`${want}->${got}`);
+  }
+  check('snapshots: 15 quick same-size changes, each snapshot holds the new content', stale.length === 0, stale);
   check('snapshots: only the newest 30 per project are kept (and their refs)', smart.snapshots(repo).length === 30 && g(repo, 'for-each-ref', 'refs/mirror').split('\n').length === 30);
 
   // ============================================================ guard hook

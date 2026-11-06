@@ -757,7 +757,16 @@ function repoRoot(folder) { try { return git(folder, ['rev-parse', '--show-tople
 function treeOf(root) {
   const tmpIndex = path.join(os.tmpdir(), `mirror-index-${process.pid}-${Date.now()}`);
   try {
-    try { fs.copyFileSync(path.resolve(root, git(root, ['rev-parse', '--git-path', 'index'])), tmpIndex); } catch {}
+    // The real index is copied so unchanged files need not be read again,
+    // WITH its own time: a copy stamped "now" made git trust its saved sizes
+    // and times, and a file changed in the same instant with the same size
+    // was missed (the Mac test on GitHub caught it: an undo of an undo
+    // brought back the old a.txt).
+    try {
+      const real = path.resolve(root, git(root, ['rev-parse', '--git-path', 'index']));
+      fs.copyFileSync(real, tmpIndex);
+      const st = fs.statSync(real); fs.utimesSync(tmpIndex, st.atime, st.mtime);
+    } catch {}
     git(root, ['add', '-A', '--', '.'], { GIT_INDEX_FILE: tmpIndex });
     return git(root, ['write-tree'], { GIT_INDEX_FILE: tmpIndex });
   } finally { try { fs.unlinkSync(tmpIndex); } catch {} }

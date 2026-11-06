@@ -1,6 +1,6 @@
 # Runs every test of the mini player, on a separate TEST copy of it.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\HP\.claude\mini_player\selftest\rig\run_all.ps1"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File "<player folder>\selftest\rig\run_all.ps1"
 #
 # The test copy is built from the real player's file (or from -Source), in a
 # temporary folder. It follows a made-up conversation record, cannot press
@@ -18,7 +18,7 @@
 #   cpu      how much processor the player uses, idle and while Claude works
 #
 # Takes about ten minutes. -Quick leaves out the slowest checks.
-param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [int]$PerFile = 1200, [switch]$NoMouse, [switch]$NoKeys, [switch]$Quick, [switch]$KeepOpen)
+param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [int]$PerFile = 1200, [switch]$NoMouse, [switch]$NoKeys, [switch]$Quick, [switch]$KeepOpen)
 $here = $PSScriptRoot
 $work = Join-Path $env:TEMP 'mini_player_rig'
 New-Item -ItemType Directory -Force (Join-Path $work 'data') | Out-Null

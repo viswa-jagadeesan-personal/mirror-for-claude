@@ -3,7 +3,7 @@
 # (never Claude's real ones), cannot press keys, cannot bring VS Code forward
 # and makes no sound. A small timer inside it runs commands the tests leave
 # in a file, so the tests can look at and drive the real window from inside.
-param([string]$Source = 'C:\Users\HP\.claude\mini_player\mini_player.ps1', [switch]$NoStart, [switch]$Activated)
+param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [switch]$NoStart, [switch]$Activated)
 
 $rig = $PSScriptRoot
 $work = Join-Path $env:TEMP 'mini_player_rig'
@@ -74,7 +74,7 @@ $script:code = $script:code.Insert($start.Index, $inject)
 [System.IO.File]::WriteAllText((Join-Path $home2 'mini_player.ps1'), $script:code, (New-Object System.Text.UTF8Encoding $true))
 # Top-left of the screen, away from the real player.
 Set-Content -Path (Join-Path $home2 'window_position.txt') -Value '30,60,330,560' -Encoding ascii
-Copy-Item 'C:\Users\HP\.claude\mini_player\question_hook.js' (Join-Path $home2 'question_hook.js') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $PSScriptRoot '..\..\question_hook.js') (Join-Path $home2 'question_hook.js') -ErrorAction SilentlyContinue
 # The extras, from next to the player's file; quiet settings (no flashing,
 # no shortcuts taken from the real player, no phone alerts).
 Copy-Item (Join-Path (Split-Path $Source) 'features.ps1') (Join-Path $home2 'features.ps1') -ErrorAction SilentlyContinue

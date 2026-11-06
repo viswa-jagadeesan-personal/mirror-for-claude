@@ -5,7 +5,8 @@
 param([switch]$ShowPass)
 . (Join-Path $PSScriptRoot 'lib.ps1')
 $script:showPass = [bool]$ShowPass
-$scan = 'C:\Users\HP\.claude\mini_player\sessions_scan.js'
+$playerRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$scan = Join-Path $playerRoot 'sessions_scan.js'
 $errLog = Join-Path $script:rigHome 'mini_player_error.log'
 function ErrSize { if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 } }
 $errBefore = ErrSize
@@ -106,13 +107,13 @@ Check 'scanner: a 5 MB record is read from its end (Done, under 1.5 s)' ($bg -an
 $hookBridge = Join-Path $fake 'hookbridge'
 $callFile = Join-Path $fake 'compact_call.json'
 [System.IO.File]::WriteAllText($callFile, (J @{ session_id = 'abc-123'; transcript_path = 'C:\x.jsonl'; trigger = 'auto'; hook_event_name = 'PreCompact' }))
-$p = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$hookBridge&& node `"C:\Users\HP\.claude\mini_player\compact_hook.js`" < `"$callFile`"" -WindowStyle Hidden -PassThru
+$p = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$hookBridge&& node `"$playerRoot\compact_hook.js`" < `"$callFile`"" -WindowStyle Hidden -PassThru
 [void]$p.WaitForExit(8000)
 $note = Join-Path $hookBridge 'compacting\abc-123.json'
 $noteOk = (Test-Path $note) -and ((Get-Content $note -Raw | ConvertFrom-Json).trigger -eq 'auto')
 Check 'compact hook: leaves a note for the chat' $noteOk "$note"
 [System.IO.File]::WriteAllText($callFile, 'not json')
-$p = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$hookBridge&& node `"C:\Users\HP\.claude\mini_player\compact_hook.js`" < `"$callFile`"" -WindowStyle Hidden -PassThru
+$p = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$hookBridge&& node `"$playerRoot\compact_hook.js`" < `"$callFile`"" -WindowStyle Hidden -PassThru
 [void]$p.WaitForExit(8000)
 Check 'compact hook: bad input is ignored quietly' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
 
@@ -149,7 +150,7 @@ Check 'window: rows carry phase tags' (@($r.tags) -contains 'Approval' -and @($r
 # Each row has its jump button.
 $r = RigJson '$row = @($chatsStack.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] })[0]; @{ jump = "$($row.Children[3].Content)"; tip = "$($row.Children[3].ToolTip)" } | ConvertTo-Json -Compress'
 Check 'window: each chat has a >_ button' ($r.jump -eq '>_' -and $r.tip -match 'front') "$r"
-$r = RigJson '$h = & $chatsFindWindow @{ cwd = "C:\Users\HP\.claude\mini_player"; entrypoint = "claude-vscode"; project = "mini_player" }; @{ found = ($h -ne [IntPtr]::Zero); title = [MiniPlayerChats.Windows]::Title($h) } | ConvertTo-Json -Compress'
+$r = RigJson ('$h = & $chatsFindWindow @{ cwd = "' + $playerRoot + '"; entrypoint = "claude-vscode"; project = "mini_player" }; @{ found = ($h -ne [IntPtr]::Zero); title = [MiniPlayerChats.Windows]::Title($h) } | ConvertTo-Json -Compress')
 Check 'window: >_ finds a VS Code window to bring forward' ($r.found -and $r.title -match 'Visual Studio Code') "$r"
 $r = RigJson '$h = & $chatsFindWindow @{ cwd = "C:\nowhere\zz-no-such-folder"; entrypoint = "cli"; project = "zz" }; @{ title = [MiniPlayerChats.Windows]::Title($h) } | ConvertTo-Json -Compress'
 Check 'window: >_ never picks the player itself' ($r.title -notmatch '^Claude Mini Player') "$r"

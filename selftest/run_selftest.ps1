@@ -3,7 +3,7 @@
 # this script creates itself; it cannot answer a question Claude really asks.
 #
 # Run it (the mini player must be open):
-#   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\HP\.claude\mini_player\selftest\run_selftest.ps1"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File "<player folder>\selftest\run_selftest.ps1"
 # It prints one line per check and a count of failures at the end.
 param([switch]$Pictures)
 

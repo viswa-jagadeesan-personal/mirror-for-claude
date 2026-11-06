@@ -33,7 +33,9 @@ if (-not $script:beatTimer) {
 foreach ($line in ($lines | Select-Object -Skip $Skip -First $Count)) { Add-Record @($line); Start-Sleep -Milliseconds $GapMs }
 Start-Sleep -Milliseconds 2500
 $fed = $clock.Elapsed.TotalSeconds
-$g = RigJson '$g = $script:beatGaps.ToArray() | Sort-Object; @{ n = $g.Count; worst = [int]$g[-1]; over100 = @($g | Where-Object { $_ -ge 100 }).Count; over250 = @($g | Where-Object { $_ -ge 250 }).Count; over1000 = @($g | Where-Object { $_ -ge 1000 }).Count; frozen = [int](($g | Where-Object { $_ -ge 100 } | Measure-Object -Sum).Sum); items = $script:chat.Count; rows = $ui.ChatPanel.Children.Count; state = $live.state; mem = [int]([System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64 / 1MB) } | ConvertTo-Json -Compress'
+# The watcher is stopped here: left on, its 66 ticks a second were counted
+# as the player's own by the processor test that runs next (idle 13.8% -> 8.9%).
+$g = RigJson '$script:beatTimer.Stop(); $script:beatTimer = $null; $g = $script:beatGaps.ToArray() | Sort-Object; @{ n = $g.Count; worst = [int]$g[-1]; over100 = @($g | Where-Object { $_ -ge 100 }).Count; over250 = @($g | Where-Object { $_ -ge 250 }).Count; over1000 = @($g | Where-Object { $_ -ge 1000 }).Count; frozen = [int](($g | Where-Object { $_ -ge 100 } | Measure-Object -Sum).Sum); items = $script:chat.Count; rows = $ui.ChatPanel.Children.Count; state = $live.state; mem = [int]([System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64 / 1MB) } | ConvertTo-Json -Compress'
 "fed for $([int]$fed) s. Window freezes: longest $($g.worst) ms; over 0.1 s: $($g.over100); over 0.25 s: $($g.over250); over 1 s: $($g.over1000); total time frozen: $($g.frozen) ms ($([int](100 * $g.frozen / ($fed * 1000)))% of the time)"
 "conversation items $($g.items), rows on screen $($g.rows), state $($g.state), memory $memBefore -> $($g.mem) MB"
 '--- the player''s own slowness log for this run ---'

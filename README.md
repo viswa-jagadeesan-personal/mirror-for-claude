@@ -105,6 +105,14 @@ and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
 - **Answer from your phone**: with an ntfy topic and the setting "Answer from
   the phone", Allow / Deny and Claude's questions (one part, up to 3 choices)
   arrive as notification buttons; a tap answers Claude, player open or not.
+  Set up: install the free **ntfy** app, subscribe to your private topic
+  (Settings window: the ntfy box), turn on **Instant delivery** for it in the
+  app (otherwise Xiaomi and other phones that stop apps in the background
+  deliver only while the app is open), and allow it to run without battery
+  limits. Measured on a Redmi 9 Power: a request is on the phone 1.5 to 1.9 s
+  after Claude asks, a tap reaches Claude 2.3 to 2.5 s later.
+  `selftest\phone_real_test.ps1` presses every button on a phone connected by
+  USB (adb) and times it.
 
 ### Keys
 

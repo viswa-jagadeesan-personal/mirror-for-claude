@@ -64,7 +64,8 @@ const tokensOf = (u) => (u ? (u.input_tokens || 0) + (u.output_tokens || 0) + (u
 const DANGER_RULES = [
   [/\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*([rR][a-zA-Z]*f|f[a-zA-Z]*[rR])\b/, 'deletes files and folders for good (rm -rf)'],
   [/\brm\s+(-[a-zA-Z]*\s+)*(-[rR]|--recursive)\b/, 'deletes a folder with everything in it (rm -r)'],
-  [/\b(Remove-Item|ri|rm|del|erase|rd|rmdir)\b[^|;&\n]*\s-(Recurse|r)\b/i, 'deletes a folder with everything in it (-Recurse)'],
+  // (Plain "rm" is left to the two rules above, so a reason is not given twice.)
+  [/\b(Remove-Item|ri|del|erase|rd|rmdir)\b[^|;&\n]*\s-(Recurse|r)\b/i, 'deletes a folder with everything in it (-Recurse)'],
   [/\b(rd|rmdir)\s+\/s\b/i, 'deletes a folder with everything in it (rd /s)'],
   [/\b(del|erase)\s+(\/[a-z]\s+)*\/[sq]\b/i, 'deletes many files (del /s)'],
   [/\brm\s+[^|;&\n]*\*/, 'deletes files with a wildcard (*)'],

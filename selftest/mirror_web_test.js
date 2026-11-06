@@ -32,12 +32,12 @@ const lines = [
   { type: 'user', timestamp: at(4), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'built in 2.1s\nall good' }] } },
   { type: 'assistant', timestamp: at(3), message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/Users/anna/site/missing.ts' } }] } },
   { type: 'user', timestamp: at(3), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't2', content: 'File does not exist', is_error: true }] } },
-  { type: 'assistant', timestamp: at(2), message: { stop_reason: 'end_turn', content: [{ type: 'text', text: `Done. The **build** passed.\n\n\`\`\`js\nconst a = 1;\n\`\`\`\n\n${evil}` }] } },
+  { type: 'assistant', timestamp: at(2), message: { model: 'claude-opus-5-5', usage: { input_tokens: 1200, output_tokens: 300 }, stop_reason: 'end_turn', content: [{ type: 'text', text: `Done. The **build** passed.\n\n\`\`\`js\nconst a = 1;\n\`\`\`\n\n${evil}` }] } },
 ];
 fs.writeFileSync(record, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 
 function start(extra) {
-  const child = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--bridge', bridge, '--projects', projects, ...(extra || [])], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--bridge', bridge, '--projects', projects, ...(extra || [])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MIRROR_DOWNLOADS: path.join(work, 'downloads'), MIRROR_SEARCH_INDEX: path.join(work, 'index'), MINI_PLAYER_SETTINGS: path.join(work, 'settings.json') } });
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => { out += d; const m = /MIRROR_WEB_URL (\S+)/.exec(out); if (m) resolve({ child, url: m[1] }); });
@@ -120,6 +120,7 @@ async function main() {
   let hook = runHook('permission_hook.js', { tool_name: 'Bash', tool_input: { command: 'rm -rf build', description: 'Delete the build folder' }, session_id: 'chat-one', cwd: '/Users/anna/site', permission_suggestions: [{ type: 'addRules' }], hook_event_name: 'PermissionRequest' });
   const seen = await waitFor(() => { const e = events[events.length - 1]; return e && e.permission ? e.permission : null; }, 5000);
   check('web: the request reaches the window', seen && seen.words === 'Delete the build folder' && seen.input.command === 'rm -rf build' && seen.canAlways, JSON.stringify(seen));
+  check('web: a risky step carries its reason (red box)', seen && seen.danger && /rm -rf/.test(seen.danger[0]), JSON.stringify(seen && seen.danger));
   check('web: the chat shows Approval', events[events.length - 1].chats[0].state === 'approval', events[events.length - 1].chats[0].state);
   r = await post('/permission', { action: 'allow' });
   check('web: Allow accepted', r.json && r.json.ok, r.body);
@@ -153,6 +154,27 @@ async function main() {
   r = await post('/question', { cancel: true });
   out = await hook;
   check('web: Cancel -> the hook tells Claude it was cancelled', /"behavior":"deny"/.test(out) && /cancelled/.test(out), out);
+
+  // ---- smart parts: model, info line, menu actions
+  let sm = (await request(`${base}/state?t=${key}`)).json;
+  check('web: the model is shown in plain words', sm.meta && sm.meta.model === 'Opus 5.5', JSON.stringify(sm.meta));
+  await sleep(4500);
+  sm = (await request(`${base}/state?t=${key}`)).json;
+  check('web: smart info (cost, memory) is filled in the background', sm.smart && typeof sm.smart.chatCost === 'number' && sm.smart.context, JSON.stringify(sm.smart));
+  r = await post('/smart', { action: 'handoff' });
+  check('web: hand-off note', r.json && r.json.ok && /^Project: /.test(r.json.text) && /Key files/.test(r.json.text), r.body);
+  r = await post('/smart', { action: 'search', q: 'build' });
+  check('web: search finds this chat', r.json && r.json.ok && r.json.hits.length >= 1, r.body.slice(0, 300));
+  r = await post('/smart', { action: 'summary' });
+  check('web: last task summary', r.json && r.json.ok && r.json.summary && r.json.summary.lines.length === 3, r.body.slice(0, 300));
+  r = await post('/smart', { action: 'export', format: 'md' });
+  check('web: export to Markdown (test Downloads folder)', r.json && r.json.ok && fs.existsSync(r.json.file) && r.json.file.startsWith(path.join(work, 'downloads')), r.body);
+  r = await post('/smart', { action: 'snapshots' });
+  check('web: undo list answers (empty: not a git project)', r.json && r.json.ok && Array.isArray(r.json.list), r.body);
+  r = await post('/smart', { action: 'undo', id: 'nope' });
+  check('web: undo with a wrong id is refused politely', r.json && !r.json.ok && /not found/.test(r.json.error), r.body);
+  r = await post('/smart', { action: 'rm -rf' });
+  check('web: unknown actions are refused', r.json && !r.json.ok, r.body);
 
   // ---- follow
   r = await post('/follow', { path: record });
@@ -223,6 +245,11 @@ async function pageTest(url) {
   check('page: Markdown bold and a code block with a copy button', /<b>build<\/b>/.test(dom) && /<pre><button class="copy"/.test(dom));
   check('page: text from a chat never becomes HTML (no injected img)', !/<img src="x"/i.test(dom) && /&lt;img src=x/.test(dom), (dom.match(/<img[^>]*>/gi) || []).join(' '));
   check('page: connected (green dot)', /id="conn" title="Connected"/.test(dom));
+  check('page: top bar shows the followed chat and its tag (as in the design)', /id="topName"[^>]*>Build the page/.test(dom) && /id="topPill"/.test(dom));
+  check('page: chat rows have a filled tag and a >_ button', /class="pill tag st-/.test(dom) && /class="jump"/.test(dom));
+  check('page: IN and OUT boxes are open, not folded', /class="io mono"><div class="in"><span>IN<\/span>/.test(dom) && /class="out"><span>OUT<\/span>/.test(dom));
+  check('page: the design\'s icons are in the page (mic, slash, clock, bolt, send)', (dom.match(/src="data:image\/svg\+xml;base64,/g) || []).length >= 8, (dom.match(/src="data:image\/svg/g) || []).length);
+  check('page: model in the message box', /id="model">Opus 5\.5</.test(dom), (dom.match(/id="model">[^<]*/) || [''])[0]);
   const shot = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : '';
   if (shot) {
     spawnSync(browser, [...common, `--screenshot=${shot}`, url], { encoding: 'utf8', timeout: 60000 });

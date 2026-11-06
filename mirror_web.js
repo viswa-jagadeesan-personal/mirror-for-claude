@@ -19,9 +19,10 @@ const path = require('path');
 const os = require('os');
 const http = require('http');
 const crypto = require('crypto');
-const { spawn, spawnSync } = require('child_process');
+const { spawn, spawnSync, execFile } = require('child_process');
 const scanner = require('./sessions_scan.js');
 const { recent } = require('./record_view.js');
+const smart = require('./smart.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -32,6 +33,8 @@ const noOpen = args.includes('--no-open');
 const stay = args.includes('--stay');
 const LINGER_MS = Number(opt('--linger-ms', 30000));   // stop this long after the window closes
 scanner.configure({ projects, bridge });
+// The smart engine (smart.js) reads the same folders as the scanner.
+process.env.MINI_PLAYER_PROJECTS = projects; process.env.MINI_PLAYER_BRIDGE = bridge;
 fs.mkdirSync(bridge, { recursive: true });
 
 const file = (name) => path.join(bridge, name);
@@ -81,10 +84,87 @@ function state() {
       return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint };
     }),
     followed: mine ? mine.path : '', pinned, items,
-    permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd } : null,
+    permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
     canSend: addonAlive(),
+    meta: mine ? metaOf(mine.path) : null,
+    smart: mine ? smartOf(mine.path) : null,
   };
+}
+
+// The followed chat's model and mode, as in the message box of Claude's panel.
+const metaCache = { path: '', size: -1, value: null };
+function prettyModel(id) {
+  const m = /claude-([a-z]+)-(\d+)(?:-(\d))?/.exec(String(id || ''));
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : '';
+}
+const MODES = { default: 'Ask', acceptEdits: 'Edit automatically', plan: 'Plan', auto: 'Auto', bypassPermissions: 'Bypass' };
+function metaOf(file) {
+  let st; try { st = fs.statSync(file); } catch { return null; }
+  if (metaCache.path === file && metaCache.size === st.size) return metaCache.value;
+  const entries = smart.entriesOf(readTail(file, 300 * 1024));
+  let model = ''; let mode = ''; let lastUser = ''; let lastReply = '';
+  for (let i = entries.length - 1; i >= 0 && (!model || !mode || !lastReply); i--) {
+    const e = entries[i];
+    if (!lastReply && e.type === 'assistant' && !e.isSidechain && e.timestamp) lastReply = e.timestamp;
+    if (!model && e.type === 'assistant' && e.message && e.message.model && !/synthetic/.test(e.message.model)) model = e.message.model;
+    if (!mode && e.permissionMode) mode = e.permissionMode;
+    if (!lastUser && e.type === 'user' && typeof (e.message && e.message.content) === 'string') lastUser = e.timestamp || '';
+  }
+  const value = { model: prettyModel(model), mode: MODES[mode] || mode || '', lastUser, lastReply };
+  metaCache.path = file; metaCache.size = st.size; metaCache.value = value;
+  return value;
+}
+function readTail(f, bytes) {
+  try {
+    const st = fs.statSync(f); const start = Math.max(0, st.size - bytes); const fd = fs.openSync(f, 'r');
+    const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); fs.closeSync(fd);
+    const text = buf.toString('utf8'); return start ? text.slice(text.indexOf('\n') + 1) : text;
+  } catch { return ''; }
+}
+// Time left, cost and the 5-hour window (smart.js), at most every 4 seconds.
+// It runs in its own process: reading the last hours of every record can
+// take seconds, and the page must never wait for it.
+const smartCache = { path: '', at: 0, value: null, busy: false };
+function smartOf(file) {
+  if (smartCache.path !== file) { smartCache.path = file; smartCache.value = null; smartCache.at = 0; }
+  if (!smartCache.busy && Date.now() - smartCache.at > 4000) {
+    smartCache.busy = true; smartCache.at = Date.now();
+    execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'status', file], { timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: { ...process.env, MINI_PLAYER_PROJECTS: projects, MINI_PLAYER_BRIDGE: bridge } }, (err, out) => {
+      smartCache.busy = false;
+      if (smartCache.path !== file) return;
+      try {
+        const s = JSON.parse(out);
+        if (s.error) throw new Error(s.error);
+        smartCache.value = { working: s.working, estimate: s.estimate, task: s.task && { cost: s.task.cost, minutes: s.task.minutes, steps: s.task.steps }, chatCost: s.chatCost, context: s.context, block: s.block, alerts: s.alerts };
+      } catch (e) { note(`smart status failed: ${(err && err.message) || e.message}`); }
+    });
+  }
+  return smartCache.value;
+}
+// The smart menu: hand-off note, search, export, weekly report, undo.
+function openFile(f) {
+  try {
+    const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', f]] : process.platform === 'darwin' ? ['open', [f]] : ['xdg-open', [f]];
+    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+function smartAction(data) {
+  const followed = pinned || viewCache.path;
+  const chat = chats.find((c) => c.path === followed);
+  try {
+    switch (data.action) {
+      case 'handoff': return { ok: true, text: smart.handoff(followed) };
+      case 'search': return { ok: true, hits: smart.search(String(data.q || ''), 60) };
+      case 'export': { const f = smart.exportChat(followed, data.format === 'md' ? 'md' : 'pdf'); note(`chat saved: ${f}`); return { ok: true, file: f }; }
+      case 'weekly': { const f = smart.weekly(); openFile(f); return { ok: true, file: f }; }
+      case 'summary': return { ok: true, summary: smart.summary(followed) };
+      case 'snapshots': return { ok: true, list: chat && chat.cwd ? smart.snapshots(chat.cwd) : [] };
+      case 'undoPreview': return { ok: true, preview: smart.undoPreview(String(data.id || '')) };
+      case 'undo': { const r = smart.undo(String(data.id || '')); note(`undo ${data.id}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
+      default: return { ok: false, error: 'Unknown action.' };
+    }
+  } catch (e) { return { ok: false, error: e.message }; }
 }
 
 // ---------------------------------------------------------------- answers
@@ -193,7 +273,14 @@ async function main() {
   }
 
   const token = crypto.randomBytes(18).toString('hex');
-  const page = fs.readFileSync(path.join(__dirname, 'mirror_web.html'), 'utf8');
+  // The design's icons (web_assets/) go into the page as data addresses,
+  // byte for byte, so they need no address of their own.
+  const page = fs.readFileSync(path.join(__dirname, 'mirror_web.html'), 'utf8').replace(/\{\{asset:([\w.-]+)\}\}/g, (all, name) => {
+    try {
+      const data = fs.readFileSync(path.join(__dirname, 'web_assets', name));
+      return `data:${name.endsWith('.png') ? 'image/png' : 'image/svg+xml'};base64,${data.toString('base64')}`;
+    } catch { return ''; }
+  });
   const clients = new Set();
   let lastClientLeft = Date.now();
   let port = 0;
@@ -231,6 +318,7 @@ async function main() {
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
+      if (u.pathname === '/smart') return sendJson(200, smartAction(data));
     }
     sendJson(404, { error: 'not found' });
   });

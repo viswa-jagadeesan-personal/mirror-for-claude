@@ -62,6 +62,8 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   check('safe: .env.example may be written', smart.danger('Write', { file_path: 'C:\\p\\.env.example', content: 'A=' }).length === 0);
   check('danger: force push is named once, not also as a plain push', smart.danger('Bash', { command: 'git push --force' }).length === 1, smart.danger('Bash', { command: 'git push --force' }));
 
+  check('danger: rm -r gives one reason, not two', smart.danger('Bash', { command: 'rm -r x' }).length === 1, smart.danger('Bash', { command: 'rm -r x' }));
+
   // ============================================================ secrets
   const leaks = [
     ['AKIAABCDEFGHIJKLMNOP', /AWS/], ['ghp_' + 'a'.repeat(36), /GitHub/], ['sk-ant-api03-' + 'x'.repeat(30), /Anthropic/], ['-----BEGIN RSA PRIVATE KEY-----', /private key/],

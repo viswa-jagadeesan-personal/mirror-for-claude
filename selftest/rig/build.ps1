@@ -83,6 +83,9 @@ Copy-Item (Join-Path (Split-Path $Source) 'usage_scan.js') (Join-Path $home2 'us
 Copy-Item (Join-Path (Split-Path $Source) 'chats.ps1') (Join-Path $home2 'chats.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'sessions_scan.js') (Join-Path $home2 'sessions_scan.js') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps1') -ErrorAction SilentlyContinue
+# The smart helpers (smart.ps1) and the engine they use.
+Copy-Item (Join-Path (Split-Path $Source) 'smart.ps1') (Join-Path $home2 'smart.ps1') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path (Split-Path $Source) 'smart.js') (Join-Path $home2 'smart.js') -ErrorAction SilentlyContinue
 Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false}'
 # An empty conversation record for it to follow.
 [System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')

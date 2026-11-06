@@ -645,6 +645,20 @@ function exportChat(file, format, outDir) {
   return `${base}.pdf`;
 }
 
+// A picture of a web page or a local HTML file (the live preview).
+function shot(target, out, width, height) {
+  let url = String(target || '').trim();
+  if (!url) throw new Error('No address or file');
+  if (!/^(https?|file):/i.test(url)) {
+    if (!fs.existsSync(url)) throw new Error(`Not found: ${url}`);
+    url = `file:///${path.resolve(url).replace(/\\/g, '/')}`;
+  }
+  try { fs.unlinkSync(out); } catch {}
+  headless([`--window-size=${Number(width) || 1280},${Number(height) || 800}`, '--hide-scrollbars', '--timeout=4000', `--screenshot=${out}`, url], 45000);
+  if (!fs.existsSync(out)) throw new Error('The browser made no picture');
+  return out;
+}
+
 // ------------------------------------------------------------------ weekly report
 function weeklyData(days) {
   days = days || 7;
@@ -806,7 +820,7 @@ function undo(id) {
 }
 
 // ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, findBrowser, headless, repoRoot, unquoted };
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, findBrowser, headless, repoRoot, unquoted, shot };
 
 if (require.main === module) {
   const [cmd, a, b, c] = process.argv.slice(2);
@@ -820,6 +834,7 @@ if (require.main === module) {
       case 'search': print(search(a, b)); break;
       case 'export': print(exportChat(a, b === 'md' ? 'md' : 'pdf', c)); break;
       case 'weekly': print(weekly(a)); break;
+      case 'shot': print(shot(a, b, c, process.argv[6])); break;
       case 'danger': print(check(a, JSON.parse(b || '{}'), c)); break;
       case 'snapshot': print(snapshot(a, b, c)); break;
       case 'snapshots': print(snapshots(a)); break;

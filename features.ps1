@@ -51,6 +51,9 @@ $featSettingsPath = Join-Path $dir 'settings.json'
 $featDefaults = [ordered]@{
     sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
     alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
+    # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
+    dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
+    smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
     prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
 }
 $script:featCfg = @{}
@@ -720,13 +723,13 @@ $featOpenDash = {
 $featSetXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Mini Player Settings" Width="420" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
-        ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen" MaxHeight="820">
   <Window.Resources>
     <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="FontSize" Value="12.5"/></Style>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="FontSize" Value="12.5"/></Style>
     <Style TargetType="TextBox"><Setter Property="Background" Value="#FF3C3C3C"/><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="BorderBrush" Value="#FF474747"/><Setter Property="Padding" Value="4,3"/></Style>
   </Window.Resources>
-  <StackPanel Margin="16,12,16,14">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16,12,16,14">
     <TextBlock Text="When Claude finishes or needs you" FontWeight="SemiBold" Margin="0,0,0,4"/>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <CheckBox x:Name="Sound" Content="Play a sound:" VerticalAlignment="Center"/>
@@ -740,6 +743,18 @@ $featSetXaml = @'
     <TextBlock Text="Phone alerts through the free ntfy app: your private topic name (empty = off)" Margin="0,8,0,3" TextWrapping="Wrap" Foreground="#FFA1A1A1" FontSize="11.5"/>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBox x:Name="Ntfy"/><Button x:Name="NtfyTest" Grid.Column="1" Content="Test" Margin="6,0,0,0" Padding="10,2"/></Grid>
+    <CheckBox x:Name="PhoneAnswers" Content="Answer Allow / Deny and Claude's questions from the phone (buttons in ntfy)"/>
+    <TextBlock Text="Safety and smart helpers" FontWeight="SemiBold" Margin="0,14,0,4"/>
+    <CheckBox x:Name="DangerGuard" Content="Danger guard: ask me before risky steps (rm -rf, force push, reset --hard ...)"/>
+    <CheckBox x:Name="GuardPush" Content="Ask me before every git push too"/>
+    <CheckBox x:Name="SecretGuard" Content="Secret alarm: ask me before a password or key is written or committed"/>
+    <CheckBox x:Name="UndoSnapshots" Content="Save the files before each task (git projects), for Undo"/>
+    <CheckBox x:Name="SmartLine" Content="Show time left, task cost and the 5-hour window under the chat"/>
+    <CheckBox x:Name="SmartAlerts" Content="Alert me when a step is stuck, Claude goes the wrong way or memory is nearly full"/>
+    <CheckBox x:Name="TaskSummary" Content="Show what a finished task changed (files, commits, tests)"/>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="50"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+      <TextBlock Text="Stuck after (minutes)" VerticalAlignment="Center"/><TextBox x:Name="StuckMinutes" Grid.Column="1" Margin="6,0,0,0"/>
+      <TextBlock Text="5-hour limit in $ (0 = none)" Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0"/><TextBox x:Name="BlockBudget" Grid.Column="3" Margin="6,0,0,0"/></Grid>
     <TextBlock Text="Player" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <CheckBox x:Name="PermissionBox" Content="Show Allow / Deny for Claude's steps in the player"/>
     <CheckBox x:Name="Hotkeys" Content="Keyboard shortcuts anywhere (Ctrl+Alt+M, D, S, P, Q, V)"/>
@@ -756,10 +771,11 @@ $featSetXaml = @'
       <Button x:Name="Cancel" Content="Cancel" Padding="14,3" DockPanel.Dock="Right" Margin="6,0,0,0"/>
       <Button x:Name="Save" Content="Save" Padding="16,3" DockPanel.Dock="Right" IsDefault="True"/>
     </DockPanel>
-  </StackPanel>
+  </StackPanel></ScrollViewer>
 </Window>
 '@
-$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels' }
+$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels'
+    PhoneAnswers = 'phoneAnswers'; DangerGuard = 'dangerGuard'; GuardPush = 'guardPush'; SecretGuard = 'secretGuard'; UndoSnapshots = 'undoSnapshots'; SmartLine = 'smartLine'; SmartAlerts = 'smartAlerts'; TaskSummary = 'taskSummary' }
 $featSoundNames = [ordered]@{ claude = "Claude Code's bell (as in its terminal)"; asterisk = 'Soft chime (Windows asterisk)' }
 $featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
 $featOpenSettings = {
@@ -767,6 +783,8 @@ $featOpenSettings = {
     $script:featSetWin = $w
     foreach ($k in $featChecks.Keys) { $w.FindName($k).IsChecked = [bool]$script:featCfg[$featChecks[$k]] }
     $w.FindName('Ntfy').Text = "$($script:featCfg.ntfy)"
+    $w.FindName('StuckMinutes').Text = "$($script:featCfg.stuckMinutes)"
+    $w.FindName('BlockBudget').Text = "$($script:featCfg.blockBudgetUsd)"
     foreach ($t in 'dark', 'light', 'contrast') { [void]$w.FindName('Theme').Items.Add($t) }
     foreach ($v in 'normal', 'chat', 'compact') { [void]$w.FindName('View').Items.Add($v) }
     $w.FindName('Theme').SelectedItem = "$($script:featCfg.theme)"
@@ -800,6 +818,8 @@ $featOpenSettings = {
             $hotBefore = $script:featCfg.hotkeys
             foreach ($k in $featChecks.Keys) { $script:featCfg[$featChecks[$k]] = [bool]$sw.FindName($k).IsChecked }
             $script:featCfg.ntfy = ($sw.FindName('Ntfy').Text -replace '[^A-Za-z0-9_\-]', '')
+            $n = 0; if ([int]::TryParse($sw.FindName('StuckMinutes').Text.Trim(), [ref]$n) -and $n -ge 1) { $script:featCfg.stuckMinutes = $n }
+            $d = 0.0; if ([double]::TryParse($sw.FindName('BlockBudget').Text.Trim().TrimStart('$'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d) -and $d -ge 0) { $script:featCfg.blockBudgetUsd = $d }
             $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"
             $script:featCfg.view = "$($sw.FindName('View').SelectedItem)"
             $sound = "$($sw.FindName('SoundKind').SelectedItem)"
@@ -901,6 +921,9 @@ $chatsTick = $null
 try { . (Join-Path $dir 'chats.ps1') } catch { & $featNote "chats.ps1 failed to load: $_" }
 # Copy buttons on code blocks, commands and Claude's reply, as in VS Code.
 try { . (Join-Path $dir 'copy.ps1') } catch { & $featNote "copy.ps1 failed to load: $_" }
+# Smart helpers: info line, alerts, red risky box, undo, search, export, control room, preview, voice.
+$smartTick = $null
+try { . (Join-Path $dir 'smart.ps1') } catch { & $featNote "smart.ps1 failed to load: $_" }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null
@@ -919,6 +942,7 @@ $featTimer.Add_Tick({
         try { if ($script:featJobs.Count) { & $featCollect } } catch { }
         try { & $featDashTick } catch { & $featNote "dashboard: $_" }
         try { if ($chatsTick) { & $chatsTick } } catch { & $featNote "chats: $_" }
+        try { if ($smartTick) { & $smartTick } } catch { & $featNote "smart: $_" }
         if ($script:featTickN % 2 -eq 0) {
             try { if ($script:featCfg.theme -ne 'dark' -or $script:featThemeApplied -ne 'dark') { & $featApplyTheme } } catch { & $featNote "theme: $_" }
             # A new question from Claude is an alert too.

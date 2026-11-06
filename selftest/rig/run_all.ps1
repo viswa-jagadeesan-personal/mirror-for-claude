@@ -60,6 +60,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_copy.log" '^(FAIL|copy)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_copy.log"
 
+'=== smart helpers (info line, alerts, red box, undo, search, control room, preview, voice) ==='
+& "$here\tests_smart.ps1" *> "$work\data\tests_smart.log"
+& $show "$work\data\tests_smart.log" '^(FAIL|smart)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_smart.log"
+
 '=== plain Node parts, the same on Windows, Mac and Linux (terminal player, hooks, usage) ==='
 foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
     $log = "$work\data\$($nodeTest -replace '\.js$', '.log')"

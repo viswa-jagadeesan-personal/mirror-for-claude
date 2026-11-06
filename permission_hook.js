@@ -100,7 +100,8 @@ ${path.basename(call.cwd || '')}`, choices);
       note(`request ${id} sent to the phone`);
     } catch (e) { note(`request ${id}: phone failed (${e.message})`); }
   }
-  // The tap comes in on a live connection at once; a slow check every 10 s
+  // The tap comes in on a live connection at once; a check every 15 s (more
+  // often used up ntfy.sh's free request limit and caused 429 answers)
   // covers a connection that dropped.
   let liveTap = null;
   const stopListen = onPhone ? phone.listen(ph.topic, onPhone, (t) => { liveTap = t; }) : () => {};
@@ -110,7 +111,7 @@ ${path.basename(call.cwd || '')}`, choices);
       await sleep(liveTap ? 0 : 60);
       showMine();
       let answer = readJson(answerFile);
-      if (onPhone && (liveTap || Date.now() - phoneAt > 10000)) {
+      if (onPhone && (liveTap || Date.now() - phoneAt > 15000)) {
         phoneAt = Date.now();
         try {
           const tapped = liveTap || await phone.check(ph.topic, onPhone);

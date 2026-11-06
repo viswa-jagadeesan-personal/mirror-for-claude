@@ -80,8 +80,8 @@ function listen(topic, req, onAnswer) {
         const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
         while (!stopped) {
           const { value, done } = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
+          // At the end, a last line without a line break counts too.
+          if (done) { if (!buf.trim()) break; buf += '\n'; } else buf += dec.decode(value, { stream: true });
           let i;
           while ((i = buf.indexOf('\n')) >= 0) {
             const line = buf.slice(0, i); buf = buf.slice(i + 1);

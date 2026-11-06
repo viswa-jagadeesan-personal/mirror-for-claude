@@ -87,7 +87,9 @@ try {
   check('vsix entries unpack to their sizes', ok);
   check('vsix holds manifest, content types and the add-on', ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/extension.js', 'extension/keys_windows.ps1'].every((n) => names.includes(n)), names);
   if (process.platform === 'win32' || spawnSync('which', ['unzip']).status === 0) {
-    const list = process.platform === 'win32' ? spawnSync('tar', ['-tf', vsix], { encoding: 'utf8' }) : spawnSync('unzip', ['-l', vsix], { encoding: 'utf8' });
+    // Windows' own tar.exe by full path: Git Bash's GNU tar comes first in PATH there and reads "C:" as a host
+    const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const list = process.platform === 'win32' ? spawnSync(winTar, ['-tf', vsix], { encoding: 'utf8' }) : spawnSync('unzip', ['-l', vsix], { encoding: 'utf8' });
     check('the system\'s own unzip tool reads the vsix', list.status === 0 && list.stdout.includes('extension/extension.js'), list.stderr);
   }
 

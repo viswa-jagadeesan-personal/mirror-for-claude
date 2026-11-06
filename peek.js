@@ -23,7 +23,7 @@ const scanner = require('./sessions_scan.js');
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
 const bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
-const projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(os.homedir(), '.claude', 'projects'));
+const projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'));
 const once = args.includes('--once');
 let tiny = args.includes('--tiny');
 let width = Number(opt('--width', 0)) || process.stdout.columns || 80;
@@ -68,44 +68,7 @@ function wrap(text, n, maxLines) {
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 
 // ---------------------------------------------------------------- the chosen chat's latest steps
-function recent(file, max) {
-  let text = '';
-  try {
-    const st = fs.statSync(file); const start = Math.max(0, st.size - 200 * 1024);
-    const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); fs.closeSync(fd);
-    text = buf.toString('utf8'); if (start > 0) text = text.slice(text.indexOf('\n') + 1);
-  } catch { return []; }
-  const items = []; const tools = new Map();
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (e.isSidechain || e.isMeta || e.isCompactSummary) continue;
-    const content = e.message && e.message.content;
-    if (e.type === 'user') {
-      if (typeof content === 'string' || (Array.isArray(content) && content.some((b) => b.type === 'text'))) {
-        const words = typeof content === 'string' ? content : content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
-        const clean = words.replace(/<(ide_[a-z_]+|system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, ' ').trim();
-        if (/^\[Request interrupted/.test(clean)) items.push({ kind: 'note', text: 'Interrupted' });
-        else if (clean && !clean.startsWith('<')) items.push({ kind: 'user', text: clean });
-      }
-      for (const b of Array.isArray(content) ? content : []) {
-        if (b.type === 'tool_result' && tools.has(b.tool_use_id)) { const t = tools.get(b.tool_use_id); t.done = true; t.failed = !!b.is_error; }
-      }
-    } else if (e.type === 'assistant') {
-      for (const b of Array.isArray(content) ? content : []) {
-        if (b.type === 'text' && String(b.text || '').trim()) items.push({ kind: 'claude', text: b.text.trim() });
-        else if (b.type === 'tool_use') {
-          const inp = b.input || {};
-          const leaf = (p) => String(p || '').split(/[\\/]/).pop();
-          const about = inp.description || (inp.file_path ? leaf(inp.file_path) : '') || inp.pattern || inp.query || '';
-          const t = { kind: 'tool', name: String(b.name || '').replace(/^mcp__(claude_ai_)?/, '').replace(/__/g, ' '), text: about, done: false };
-          tools.set(b.id, t); items.push(t);
-        } else if (b.type === 'thinking') items.push({ kind: 'thought', text: 'Thinking' });
-      }
-    }
-  }
-  return items.filter((it, i) => !(it.kind === 'thought' && items[i + 1] && items[i + 1].kind === 'thought')).slice(-max);
-}
+const { recent } = require('./record_view.js');
 
 // ---------------------------------------------------------------- state
 let chats = []; let selected = 0; let pinned = ''; let sound = true;

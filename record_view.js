@@ -1,0 +1,68 @@
+// Reads the newest steps of one Claude chat record (a .jsonl file in
+// ~/.claude/projects) as a short list for the players: the user's messages,
+// Claude's replies, steps (tools) with their done / failed state, thinking.
+// Plain Node, used by peek.js (terminal) and peek_web.js (window, any system).
+const fs = require('fs');
+
+const leaf = (p) => String(p || '').split(/[\\/]/).pop();
+
+function readTail(file, bytes) {
+  try {
+    const st = fs.statSync(file); const start = Math.max(0, st.size - bytes);
+    const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(st.size - start);
+    fs.readSync(fd, buf, 0, buf.length, start); fs.closeSync(fd);
+    let text = buf.toString('utf8');
+    if (start > 0) text = text.slice(text.indexOf('\n') + 1);
+    return text;
+  } catch { return null; }
+}
+
+function cleanUserText(words) {
+  return String(words || '').replace(/<(ide_[a-z_]+|system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, ' ').trim();
+}
+
+// max: how many items to keep (the newest). detail: also keep a step's full
+// input and the first lines of its result (the window player shows them).
+function recent(file, max, detail) {
+  const text = readTail(file, detail ? 400 * 1024 : 200 * 1024);
+  if (text === null) return [];
+  const items = []; const tools = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let e; try { e = JSON.parse(line); } catch { continue; }
+    if (e.isSidechain || e.isMeta || e.isCompactSummary) continue;
+    const content = e.message && e.message.content;
+    if (e.type === 'user') {
+      if (typeof content === 'string' || (Array.isArray(content) && content.some((b) => b.type === 'text'))) {
+        const words = typeof content === 'string' ? content : content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+        const clean = cleanUserText(words);
+        if (/^\[Request interrupted/.test(clean)) items.push({ kind: 'note', text: 'Interrupted' });
+        else if (clean && !clean.startsWith('<')) items.push({ kind: 'user', text: clean, time: e.timestamp || '' });
+      }
+      for (const b of Array.isArray(content) ? content : []) {
+        if (b.type === 'tool_result' && tools.has(b.tool_use_id)) {
+          const t = tools.get(b.tool_use_id); t.done = true; t.failed = !!b.is_error;
+          if (detail) {
+            const out = typeof b.content === 'string' ? b.content
+              : (Array.isArray(b.content) ? b.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : '');
+            t.output = String(out || '').split('\n').slice(0, 8).join('\n').slice(0, 1200);
+          }
+        }
+      }
+    } else if (e.type === 'assistant') {
+      for (const b of Array.isArray(content) ? content : []) {
+        if (b.type === 'text' && String(b.text || '').trim()) items.push({ kind: 'claude', text: b.text.trim(), time: e.timestamp || '' });
+        else if (b.type === 'tool_use') {
+          const inp = b.input || {};
+          const about = inp.description || (inp.file_path ? leaf(inp.file_path) : '') || inp.pattern || inp.query || inp.url || '';
+          const t = { kind: 'tool', name: String(b.name || '').replace(/^mcp__(claude_ai_)?/, '').replace(/__/g, ' '), text: about, done: false };
+          if (detail) t.input = String(inp.command || inp.file_path || inp.pattern || inp.url || inp.query || '').slice(0, 2000);
+          tools.set(b.id, t); items.push(t);
+        } else if (b.type === 'thinking') items.push({ kind: 'thought', text: 'Thinking' });
+      }
+    }
+  }
+  return items.filter((it, i) => !(it.kind === 'thought' && items[i + 1] && items[i + 1].kind === 'thought')).slice(-max);
+}
+
+module.exports = { recent, cleanUserText };

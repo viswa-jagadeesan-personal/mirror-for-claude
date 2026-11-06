@@ -23,7 +23,7 @@ const isMain = require.main === module;
 const args = isMain ? process.argv.slice(2) : [];
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
 let once = args.includes('--once');
-let projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(os.homedir(), '.claude', 'projects'));
+let projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'));
 let bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
 let fixedNow = opt('--now', '');
 const now = () => (fixedNow ? Date.parse(fixedNow) : Date.now());

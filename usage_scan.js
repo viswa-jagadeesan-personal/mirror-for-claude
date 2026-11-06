@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const projectsRoot = process.env.MINI_PLAYER_PROJECTS || path.join(os.homedir(), '.claude', 'projects');
+const projectsRoot = process.env.MINI_PLAYER_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
 const here = __dirname;
 const cachePath = process.env.MINI_PLAYER_USAGE_CACHE || path.join(here, 'usage_cache.json');
 const CACHE_VERSION = 2;

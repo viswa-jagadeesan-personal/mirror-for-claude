@@ -1,0 +1,18 @@
+// Runs every plain Node test (any system): npm test, or node selftest/run_node_tests.js
+// The Windows window player has its own full run: selftest\rig\run_all.ps1.
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const tests = ['peek_test.js', 'permission_hook_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'peek_web_test.js'];
+let bad = 0;
+const started = Date.now();
+for (const t of tests) {
+  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '' } });
+  const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
+  for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
+  const summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || '(no summary)';
+  console.log(`${r.status === 0 ? 'ok  ' : 'FAIL'}  ${t.padEnd(26)} ${summary.trim()}`);
+  if (r.status !== 0) bad++;
+}
+console.log(bad ? `\n${bad} test file(s) failed.` : `\nAll ${tests.length} test files passed in ${Math.round((Date.now() - started) / 1000)} s.`);
+process.exit(bad ? 1 : 0);

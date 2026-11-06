@@ -12,3 +12,9 @@ bridge/
 # Old copies and packages (git history replaces them)
 *.bak
 *.vsix
+dist/
+# Player's own run-time files (settings may hold a private ntfy topic)
+attachments/
+settings.json
+usage.json
+usage_cache.json

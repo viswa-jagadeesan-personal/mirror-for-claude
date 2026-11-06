@@ -1,0 +1,349 @@
+#!/usr/bin/env node
+// Sets up the Claude Mini Player on this computer (Windows, macOS, Linux).
+// Plain Node 18 or newer; nothing to download.
+//
+//   node install.js              set up (safe to run again; also after moving the folder)
+//   node install.js --check      check the setup and say what to fix (changes nothing)
+//   node install.js --uninstall  take everything out again
+//
+// Options: --dry-run (show what would change), --no-addon (skip the editor
+// add-on), --config <folder> (Claude's folder; default $CLAUDE_CONFIG_DIR or
+// ~/.claude), --vsix (only build the add-on package into dist/).
+//
+// What "set up" does:
+//  1. adds three hooks to Claude Code's settings.json, pointing at THIS folder
+//     (other hooks and settings are kept; a backup is saved first);
+//  2. notes this folder in <Claude's folder>/peek-for-claude.json, so the
+//     editor add-on finds the player wherever it lives;
+//  3. builds the editor add-on (dist/*.vsix) and installs it into every
+//     editor found (VS Code, VS Code Insiders, Cursor, Windsurf, VSCodium).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const { spawnSync } = require('child_process');
+
+const args = process.argv.slice(2);
+const has = (f) => args.includes(f);
+const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
+const folder = __dirname;
+const configDir = path.resolve(opt('--config', process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')));
+const settingsFile = path.join(configDir, 'settings.json');
+const noteFile = path.join(configDir, 'peek-for-claude.json');
+const dryRun = has('--dry-run');
+const product = readJson(path.join(folder, 'package.json')) || {};
+const addonDir = path.join(folder, 'vscode_button');
+const addon = readJson(path.join(addonDir, 'package.json')) || { version: '0.0.0', name: 'claude-mini-player', publisher: 'local' };
+const addonId = `${addon.publisher}.${addon.name}`;
+
+const color = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+const OK = paint('32', '✓'); const BAD = paint('31', '✗'); const WARN = paint('33', '!');
+const say = (s) => console.log(s);
+
+function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } }
+function writeFileSafe(f, text) {
+  if (dryRun) return;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(`${f}.tmp`, text); fs.renameSync(`${f}.tmp`, f);
+}
+const slash = (p) => p.replace(/\\/g, '/');
+
+// ---------------------------------------------------------------- hooks
+const HOOKS = [
+  { event: 'PermissionRequest', matcher: 'AskUserQuestion', file: 'question_hook.js', timeout: 3600 },
+  { event: 'PermissionRequest', matcher: '*', file: 'permission_hook.js', timeout: 3600 },
+  { event: 'PreCompact', matcher: '', file: 'compact_hook.js', timeout: 10 },
+];
+const OUR_FILES = HOOKS.map((h) => h.file);
+const isOurs = (command) => OUR_FILES.some((f) => new RegExp(`[\\\\/"']${f.replace('.', '\\.')}"?\\s*$`).test(String(command || '')));
+// "node" when it is on the PATH Claude Code will see; else the full path.
+function nodeCommand() {
+  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { encoding: 'utf8' });
+  return r.status === 0 && r.stdout.trim() ? 'node' : `"${slash(process.execPath)}"`;
+}
+const hookCommand = (file, node) => `${node} "${slash(path.join(folder, file))}"`;
+
+// Reads settings.json. A file that is not valid JSON is never overwritten.
+function loadSettings() {
+  if (!fs.existsSync(settingsFile)) return { settings: {}, raw: null };
+  const raw = fs.readFileSync(settingsFile, 'utf8');
+  try {
+    const settings = raw.trim() ? JSON.parse(raw.replace(/^﻿/, '')) : {};
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('not an object');
+    return { settings, raw };
+  } catch (e) {
+    throw new Error(`${settingsFile} is not valid JSON (${e.message}). Fix it or move it away, then run this again. Nothing was changed.`);
+  }
+}
+// Takes our hooks out of a settings object; gives back how many were removed.
+function removeOurHooks(settings) {
+  let removed = 0;
+  const hooks = settings.hooks;
+  if (!hooks || typeof hooks !== 'object') return 0;
+  for (const event of Object.keys(hooks)) {
+    if (!Array.isArray(hooks[event])) continue;
+    hooks[event] = hooks[event].map((group) => {
+      if (!group || !Array.isArray(group.hooks)) return group;
+      const keep = group.hooks.filter((h) => !(h && isOurs(h.command)));
+      removed += group.hooks.length - keep.length;
+      return keep.length === group.hooks.length ? group : { ...group, hooks: keep };
+    }).filter((group) => !(group && Array.isArray(group.hooks) && group.hooks.length === 0));
+    if (!hooks[event].length) delete hooks[event];
+  }
+  if (!Object.keys(hooks).length) delete settings.hooks;
+  return removed;
+}
+function addOurHooks(settings, node) {
+  settings.hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
+  for (const h of HOOKS) {
+    const list = Array.isArray(settings.hooks[h.event]) ? settings.hooks[h.event] : (settings.hooks[h.event] = []);
+    list.push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(h.file, node), timeout: h.timeout }] });
+  }
+}
+function saveSettings(settings, raw) {
+  const text = `${JSON.stringify(settings, null, 2)}\n`;
+  if (raw !== null && text === raw) return false;
+  if (raw !== null && !dryRun) {
+    const backup = `${settingsFile}.peek-backup-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    fs.copyFileSync(settingsFile, backup);
+    say(`  ${OK} backup of your settings: ${backup}`);
+  }
+  writeFileSafe(settingsFile, text);
+  return true;
+}
+
+// ---------------------------------------------------------------- the editor add-on (.vsix)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+// A plain zip file (deflate), enough for a .vsix.
+function zip(entries) {
+  const parts = []; const central = []; let offset = 0;
+  const stamp = (() => { const d = new Date(); return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() }; })();
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8'); const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data, 'utf8');
+    const packed = zlib.deflateRawSync(data); const crc = crc32(data);
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(stamp.time, 10); local.writeUInt16LE(stamp.date, 12); local.writeUInt32LE(crc, 14); local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26); local.writeUInt16LE(0, 28);
+    parts.push(local, name, packed);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt16LE(stamp.time, 12); c.writeUInt16LE(stamp.date, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(packed.length, 20); c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
+    central.push(c, name);
+    offset += 30 + name.length + packed.length;
+  }
+  const size = central.reduce((n, b) => n + b.length, 0);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(size, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, ...central, end]);
+}
+const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function addonFiles() { return fs.readdirSync(addonDir).filter((n) => /\.(js|json|ps1|md)$/i.test(n)); }
+function buildVsix() {
+  const manifest = `<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Language="en-US" Id="${xml(addon.name)}" Version="${xml(addon.version)}" Publisher="${xml(addon.publisher)}" />
+    <DisplayName>${xml(addon.displayName || addon.name)}</DisplayName>
+    <Description xml:space="preserve">${xml(addon.description || '')}</Description>
+    <Tags></Tags>
+    <Categories>Other</Categories>
+    <GalleryFlags>Public</GalleryFlags>
+    <Properties>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xml(addon.engines && addon.engines.vscode || '^1.80.0')}" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value="" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" />
+      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value="" />
+    </Properties>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Code"/>
+  </Installation>
+  <Dependencies/>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
+  </Assets>
+</PackageManifest>
+`;
+  const types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".vsixmanifest" ContentType="text/xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".ps1" ContentType="text/plain"/><Default Extension=".md" ContentType="text/markdown"/></Types>\n';
+  const entries = [{ name: '[Content_Types].xml', data: types }, { name: 'extension.vsixmanifest', data: manifest }];
+  for (const n of addonFiles()) entries.push({ name: `extension/${n}`, data: fs.readFileSync(path.join(addonDir, n)) });
+  const out = path.join(folder, 'dist', `${addon.name}-${addon.version}.vsix`);
+  if (!dryRun) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, zip(entries)); }
+  return out;
+}
+
+// Editors: their command line tool and their extensions folder.
+function editors() {
+  const home = os.homedir();
+  const list = [
+    { name: 'VS Code', cli: 'code', dir: path.join(home, '.vscode', 'extensions') },
+    { name: 'VS Code Insiders', cli: 'code-insiders', dir: path.join(home, '.vscode-insiders', 'extensions') },
+    { name: 'Cursor', cli: 'cursor', dir: path.join(home, '.cursor', 'extensions') },
+    { name: 'Windsurf', cli: 'windsurf', dir: path.join(home, '.windsurf', 'extensions') },
+    { name: 'VSCodium', cli: 'codium', dir: path.join(home, '.vscode-oss', 'extensions') },
+  ];
+  // Tests: PEEK_EDITORS="Name=cli=dir;..." replaces the list.
+  if (process.env.PEEK_EDITORS !== undefined) {
+    return process.env.PEEK_EDITORS.split(';').filter(Boolean).map((s) => { const [name, cli, dir] = s.split('='); return { name, cli, dir }; });
+  }
+  return list;
+}
+function findCli(cli) {
+  if (!cli) return '';
+  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cli], { encoding: 'utf8' });
+  if (r.status !== 0) return '';
+  return r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+    .sort((a, b) => Number(/\.cmd$/i.test(b)) - Number(/\.cmd$/i.test(a)))[0] || '';
+}
+function runCli(cli, cliArgs) {
+  // .cmd files (Windows) need the shell; arguments are quoted for it.
+  const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli);
+  const q = (s) => (shell ? `"${s}"` : s);
+  return spawnSync(shell ? q(cli) : cli, cliArgs.map(q), { encoding: 'utf8', shell, timeout: 120000, windowsHide: true });
+}
+function installedAddons(dir) {
+  try { return fs.readdirSync(dir).filter((n) => n.toLowerCase().startsWith(`${addonId.toLowerCase()}-`)); } catch { return []; }
+}
+function installAddon(vsix) {
+  let done = 0;
+  for (const ed of editors()) {
+    const cli = findCli(ed.cli);
+    const present = ed.dir && fs.existsSync(path.dirname(ed.dir));
+    if (!cli && !present) continue;
+    if (cli) {
+      if (dryRun) { say(`  - would install the add-on into ${ed.name} with ${cli}`); done++; continue; }
+      const r = runCli(cli, ['--install-extension', vsix, '--force']);
+      if (r.status === 0) { say(`  ${OK} add-on ${addon.version} installed into ${ed.name}`); done++; continue; }
+      say(`  ${WARN} ${ed.name}: "${ed.cli} --install-extension" failed (${String(r.stderr || r.error || '').trim().split('\n')[0]}); copying instead`);
+    }
+    // No command line tool: unpack into the extensions folder.
+    if (!ed.dir) continue;
+    const target = path.join(ed.dir, `${addonId}-${addon.version}`);
+    if (dryRun) { say(`  - would copy the add-on to ${target}`); done++; continue; }
+    for (const old of installedAddons(ed.dir)) if (path.join(ed.dir, old) !== target) fs.rmSync(path.join(ed.dir, old), { recursive: true, force: true });
+    fs.mkdirSync(target, { recursive: true });
+    for (const n of addonFiles()) fs.copyFileSync(path.join(addonDir, n), path.join(target, n));
+    say(`  ${OK} add-on ${addon.version} copied into ${ed.name} (${target})`);
+    done++;
+  }
+  if (!done) say(`  ${WARN} no VS Code-style editor found; the add-on was skipped (the players work without it)`);
+  else say(`  ${WARN} reload each open editor window once (Command Palette: "Developer: Reload Window")`);
+  return done;
+}
+function uninstallAddon() {
+  for (const ed of editors()) {
+    const cli = findCli(ed.cli);
+    if (cli && installedAddons(ed.dir).length) {
+      if (!dryRun) runCli(cli, ['--uninstall-extension', addonId]);
+      say(`  ${OK} add-on removed from ${ed.name}`);
+    }
+    for (const old of installedAddons(ed.dir)) {
+      if (!dryRun) fs.rmSync(path.join(ed.dir, old), { recursive: true, force: true });
+      say(`  ${OK} removed ${path.join(ed.dir, old)}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- commands
+function install() {
+  say(`Setting up the Claude Mini Player${dryRun ? ' (dry run: nothing is written)' : ''}`);
+  say(`  player folder: ${folder}`);
+  say(`  Claude's folder: ${configDir}`);
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major < 18) throw new Error(`Node.js 18 or newer is needed (this is ${process.version}). Install it from https://nodejs.org and run this again.`);
+  const { settings, raw } = loadSettings();
+  const node = nodeCommand();
+  const removed = removeOurHooks(settings);
+  addOurHooks(settings, node);
+  const changed = saveSettings(settings, raw);
+  say(`  ${OK} hooks ${changed ? (removed ? 'updated' : 'added') : 'already up to date'} in ${settingsFile}`);
+  writeFileSafe(noteFile, `${JSON.stringify({ folder, node: process.execPath, version: product.version || '', addon: addon.version, installed: new Date().toISOString() }, null, 2)}\n`);
+  say(`  ${OK} folder noted in ${noteFile}`);
+  if (!dryRun) fs.mkdirSync(path.join(folder, 'bridge'), { recursive: true });
+  if (!has('--no-addon')) installAddon(buildVsix());
+  say('');
+  say('Done. Open a player:');
+  if (process.platform === 'win32') say('  - Windows window player: the "Mini Player" button in VS Code\'s status bar');
+  say('  - window player (any system): node peek_web.js');
+  say('  - terminal player:            node peek.js');
+  say('Check the setup any time with: node install.js --check');
+}
+
+function uninstall() {
+  say(`Taking the Claude Mini Player out${dryRun ? ' (dry run: nothing is written)' : ''}`);
+  const { settings, raw } = loadSettings();
+  const removed = removeOurHooks(settings);
+  if (removed) { saveSettings(settings, raw); say(`  ${OK} ${removed} hook(s) removed from ${settingsFile}`); } else say(`  ${OK} no player hooks in ${settingsFile}`);
+  if (fs.existsSync(noteFile)) { if (!dryRun) fs.unlinkSync(noteFile); say(`  ${OK} removed ${noteFile}`); }
+  if (!has('--no-addon')) uninstallAddon();
+  say('Done. The player\'s folder itself was left as it is; delete it if you want.');
+}
+
+function check() {
+  let bad = 0;
+  const line = (ok, text, fix) => { say(`  ${ok === true ? OK : ok === 'warn' ? WARN : BAD} ${text}`); if (ok !== true && fix) say(`      fix: ${fix}`); if (ok === false) bad++; };
+  say('Checking the Claude Mini Player setup');
+  const major = Number(process.versions.node.split('.')[0]);
+  line(major >= 18, `Node.js ${process.version}`, 'install Node.js 18 or newer from https://nodejs.org');
+  line(fs.existsSync(path.join(configDir, 'projects')) ? true : 'warn', `Claude's chat records: ${path.join(configDir, 'projects')}`, 'run Claude Code once; the folder appears with the first chat');
+  let settings = null;
+  try { settings = loadSettings().settings; line(true, `settings file readable: ${settingsFile}`); } catch (e) { line(false, e.message.split('. ')[0], 'fix the JSON in that file'); }
+  if (settings) {
+    for (const h of HOOKS) {
+      const groups = (settings.hooks && settings.hooks[h.event]) || [];
+      const found = [];
+      for (const g of groups) for (const x of (g && g.hooks) || []) if (x && String(x.command || '').includes(h.file)) found.push({ g, x });
+      if (!found.length) { line(false, `${h.event} hook ${h.file} missing`, 'node install.js'); continue; }
+      const m = /"([^"]+)"\s*$/.exec(found[0].x.command); const target = m ? path.resolve(m[1]) : '';
+      const here = target && path.resolve(path.join(folder, h.file)) === target;
+      const exists = target && fs.existsSync(target);
+      if (!exists) line(false, `${h.file} hook points at a missing file (${target || found[0].x.command})`, 'node install.js');
+      else if (!here) line('warn', `${h.file} hook points at another copy: ${target}`, 'run node install.js in the copy you use');
+      else if ((found[0].g.matcher || '') !== h.matcher) line('warn', `${h.file} hook has matcher "${found[0].g.matcher}" (expected "${h.matcher}")`, 'node install.js');
+      else if (found.length > 1) line('warn', `${h.file} hook is listed ${found.length} times`, 'node install.js (it keeps one)');
+      else line(true, `${h.event} hook: ${h.file}`);
+    }
+  }
+  // The hooks really run, and say nothing while no player is open.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-check-'));
+  try {
+    const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' } };
+    for (const h of HOOKS) {
+      const input = h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event];
+      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_WAIT_MS: '500' } });
+      line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  try { const b = path.join(folder, 'bridge'); fs.mkdirSync(b, { recursive: true }); const t = path.join(b, '.write_check'); fs.writeFileSync(t, 'x'); fs.unlinkSync(t); line(true, `bridge folder writable: ${b}`); } catch (e) { line(false, `bridge folder not writable (${e.message})`, 'check the folder permissions'); }
+  const note = readJson(noteFile);
+  line(note && note.folder && path.resolve(note.folder) === path.resolve(folder) ? true : 'warn', `folder note ${noteFile}${note && note.folder ? ` -> ${note.folder}` : ' (missing)'}`, 'node install.js');
+  let anyEditor = false;
+  for (const ed of editors()) {
+    const found = installedAddons(ed.dir);
+    if (!found.length) continue;
+    anyEditor = true;
+    const num = (s) => s.split('.').map((x) => Number(x) || 0);
+    const newer = (a, b) => { const x = num(a); const y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+    const v = found.map((n) => n.slice(addonId.length + 1).replace(/-.*$/, '')).sort(newer).pop();
+    line(v === addon.version ? true : 'warn', `${ed.name} add-on ${v}${v === addon.version ? '' : ` (this folder has ${addon.version})`}`, 'node install.js, then reload the editor window');
+  }
+  if (!anyEditor) line('warn', 'editor add-on not installed (optional: Mini Player button and sending from the player)', 'node install.js');
+  // Players this computer can run.
+  if (process.platform === 'win32') line(fs.existsSync(path.join(folder, 'start.ps1')) ? true : 'warn', 'Windows window player available (start.ps1)');
+  line(fs.existsSync(path.join(folder, 'peek_web.js')) && fs.existsSync(path.join(folder, 'peek_web.html')) ? true : false, 'window player for any system available (node peek_web.js)');
+  line(fs.existsSync(path.join(folder, 'peek.js')) ? true : false, 'terminal player available (node peek.js)');
+  say(bad ? `\n${bad} problem(s) found.` : '\nAll good.');
+  return bad ? 1 : 0;
+}
+
+try {
+  if (has('--help') || has('-h')) { say(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
+  if (has('--vsix')) { say(buildVsix()); process.exit(0); }
+  if (has('--check')) process.exit(check());
+  if (has('--uninstall')) uninstall(); else install();
+} catch (e) {
+  console.error(`${BAD} ${e.message}`);
+  process.exit(1);
+}

@@ -5,6 +5,10 @@
 // random secret is accepted, so an old or made-up post cannot answer it.
 // Plain Node 18+ (fetch), any system. Test setting: MIRROR_NTFY_URL.
 const crypto = require('crypto');
+// IPv4 first: on a network whose IPv6 path is broken, Node tried ntfy.sh's
+// IPv6 address first and 4 of 5 sends failed after ~10.8 s (2026-11-06);
+// with IPv4 first 8 of 8 went through in ~0.27 s.
+try { require('dns').setDefaultResultOrder('ipv4first'); } catch {}
 const fs = require('fs');
 const path = require('path');
 
@@ -25,16 +29,26 @@ async function ask(topic, title, text, choices) {
   const actions = choices.slice(0, 3).map((c) => `http, ${clean(c.label, 30)}, ${reply}, method=POST, body=${id} ${secret} ${clean(c.answer, 60)}, clear=true`).join('; ');
   // ntfy answers 429 when a topic sent many messages in a short time (seen
   // 2026-11-06 after a burst of tests): wait and try again a few times.
-  let res = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, Number(process.env.MIRROR_NTFY_RETRY_MS) || 6000));
-    res = await fetch(`${base()}/${encodeURIComponent(topic)}`, {
-      method: 'POST', body: clean(text, 900) || title,
-      headers: { Title: clean(title, 120), Actions: actions, Priority: 'high', Tags: 'robot' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.status !== 429) break;
+  // A send can also hang for many seconds (seen 2026-11-06: two in a row were
+  // cut off after 8 s while a manual send went through at once): each try
+  // gets 6 s, then a fresh connection is tried.
+  let res = null; let lastError = null;
+  // Waits between tries grow (0.3, 1, 2, 3, 5 s): the network here dropped for
+  // about a second at a time (ECONNRESET, "fetch failed").
+  const gaps = [0, 300, 1000, 2000, 3000, 5000];
+  for (let attempt = 0; attempt < gaps.length; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, res && res.status === 429 ? (Number(process.env.MIRROR_NTFY_RETRY_MS) || 6000) : gaps[attempt]));
+    try {
+      res = await fetch(`${base()}/${encodeURIComponent(topic)}`, {
+        method: 'POST', body: clean(text, 900) || title,
+        headers: { Title: clean(title, 120), Actions: actions, Priority: 'high', Tags: 'robot' },
+        signal: AbortSignal.timeout(6000),
+      });
+      lastError = null;
+      if (res.status !== 429) break;
+    } catch (e) { lastError = e; res = null; }
   }
+  if (lastError) throw lastError;
   if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
   return { id, secret, since: Math.floor(Date.now() / 1000) - 5 };
 }
@@ -78,7 +92,9 @@ function listen(topic, req, onAnswer) {
           }
         }
       } catch {}
-      if (!stopped) await new Promise((r) => setTimeout(r, 1000));
+      // Dropped (seen: ECONNRESET): open again at once; "since" brings back
+      // anything that came meanwhile.
+      if (!stopped) await new Promise((r) => setTimeout(r, 300));
     }
   };
   run();

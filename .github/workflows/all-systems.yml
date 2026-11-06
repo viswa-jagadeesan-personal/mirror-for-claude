@@ -1,0 +1,46 @@
+# Tests the mini player on GitHub's Mac, Linux and Windows computers.
+# Runs ONLY when asked (each run uses Actions minutes; Mac minutes count 10x
+# on a private repo):
+#   - the "Run workflow" button on GitHub (Actions tab), or
+#   - a pushed commit whose message contains [test all systems].
+# An ordinary push starts nothing (the job is skipped, which costs nothing).
+name: Test on every system
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[test all systems]')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Git name for the undo tests
+        run: |
+          git config --global user.email ci@example.com
+          git config --global user.name "CI"
+      - name: Every Node test (hooks, smart engine, installer, add-on, terminal and window players)
+        run: npm test
+      - name: Terminal player, one picture as text
+        shell: bash
+        run: node mirror.js --once > terminal-${{ matrix.os }}.txt 2>&1 || true
+      - name: Window player as a real app window, screen picture
+        run: node selftest/window_shot.js window-${{ matrix.os }}.png
+        continue-on-error: true
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.os }}
+          path: |
+            window-*.png
+            terminal-*.txt
+          if-no-files-found: ignore

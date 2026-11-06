@@ -54,6 +54,10 @@ const HOOKS = [
   { event: 'PermissionRequest', matcher: 'AskUserQuestion', file: 'question_hook.js', timeout: 3600 },
   { event: 'PermissionRequest', matcher: '*', file: 'permission_hook.js', timeout: 3600 },
   { event: 'PreCompact', matcher: '', file: 'compact_hook.js', timeout: 10 },
+  // Danger guard and secret alarm (asks first before risky steps).
+  { event: 'PreToolUse', matcher: 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit', file: 'guard_hook.js', timeout: 15 },
+  // Undo snapshots (saves the project's files when a task starts).
+  { event: 'UserPromptSubmit', matcher: '', file: 'snapshot_hook.js', timeout: 10 },
 ];
 const OUR_FILES = HOOKS.map((h) => h.file);
 const isOurs = (command) => OUR_FILES.some((f) => new RegExp(`[\\\\/"']${f.replace('.', '\\.')}"?\\s*$`).test(String(command || '')));
@@ -309,7 +313,7 @@ function check() {
   // The hooks really run, and say nothing while no player is open.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-check-'));
   try {
-    const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' } };
+    const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' }, PreToolUse: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PreToolUse' }, UserPromptSubmit: { session_id: 'check', hook_event_name: 'UserPromptSubmit', prompt: 'check', cwd: '' } };
     for (const h of HOOKS) {
       const input = h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event];
       const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_WAIT_MS: '500' } });

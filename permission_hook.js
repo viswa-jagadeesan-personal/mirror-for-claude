@@ -7,6 +7,8 @@
 // (AskUserQuestion is left to question_hook.js.)
 const fs = require('fs');
 const path = require('path');
+const smart = require('./smart.js');
+const phone = require('./phone.js');
 
 const bridge = process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge');
 const requestFile = path.join(bridge, 'permission.json');
@@ -48,7 +50,10 @@ async function main() {
   try { call = JSON.parse(raw); } catch { return; }
   const tool = String((call && call.tool_name) || '');
   if (!tool || tool === 'AskUserQuestion') return;
-  if (!playerIsOpen()) { note(`player is closed: leaving ${tool} to VS Code`); return; }
+  // With phone answers on, the request also goes to the phone, so it is
+  // handled even while the player is closed.
+  const ph = phone.config();
+  if (!playerIsOpen() && !ph.on) { note(`player is closed: leaving ${tool} to VS Code`); return; }
 
   const id = `perm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   try { fs.mkdirSync(bridge, { recursive: true }); } catch {}
@@ -57,6 +62,8 @@ async function main() {
     id, session: call.session_id || '', cwd: call.cwd || '', tool,
     input: call.tool_input || {}, words: plainWords(tool, call.tool_input),
     canAlways: suggestions.length > 0, time: new Date().toISOString(),
+    // Risky steps are drawn in red by the players (see smart.js / guard_hook.js).
+    ...(() => { try { const r = smart.check(tool, call.tool_input || {}, ''); return { danger: r.danger, secrets: r.secrets }; } catch { return {}; } })(),
   });
   // One request on screen at a time; another chat's request waits its turn.
   const heldId = () => { const r = readJson(requestFile); return r ? String(r.id) : (fs.existsSync(requestFile) ? '?' : null); };
@@ -81,12 +88,31 @@ async function main() {
   showMine();
 
   const reply = (decision) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+  let onPhone = null; let phoneAt = 0;
+  if (ph.on) {
+    try {
+      const r = JSON.parse(mine);
+      const risky = [...(r.danger || []), ...(r.secrets || [])];
+      const choices = [{ label: 'Allow', answer: 'allow' }, ...(r.canAlways ? [{ label: 'Always allow', answer: 'always' }] : []), { label: 'Deny', answer: 'deny' }];
+      onPhone = await phone.ask(ph.topic, risky.length ? `RISKY: ${r.words}` : `Allow this? ${r.words}`, `${risky.length ? `${risky.join('; ')}
+` : ''}${tool}: ${String((call.tool_input && (call.tool_input.command || call.tool_input.file_path)) || '').slice(0, 400)}
+${path.basename(call.cwd || '')}`, choices);
+      note(`request ${id} sent to the phone`);
+    } catch (e) { note(`request ${id}: phone failed (${e.message})`); }
+  }
   const started = Date.now();
   try {
     while (Date.now() - started < WAIT_MS) {
       await sleep(120);
       showMine();
-      const answer = readJson(answerFile);
+      let answer = readJson(answerFile);
+      if (onPhone && Date.now() - phoneAt > 2500) {
+        phoneAt = Date.now();
+        try {
+          const tapped = await phone.check(ph.topic, onPhone);
+          if (tapped) { note(`request ${id}: answered on the phone (${tapped})`); answer = { id, action: tapped, message: 'The user denied this on the phone.' }; }
+        } catch {}
+      }
       if (answer && String(answer.id) === id) {
         if (answer.action === 'allow') { note(`request ${id}: allowed in the player`); reply({ behavior: 'allow' }); return; }
         if (answer.action === 'always') {
@@ -103,7 +129,7 @@ async function main() {
         note(`request ${id}: answered in VS Code (the player let it go)`);
         return;
       }
-      if (!playerIsOpen()) { note(`request ${id}: the player was closed, leaving it to VS Code`); return; }
+      if (!playerIsOpen() && !onPhone) { note(`request ${id}: the player was closed, leaving it to VS Code`); return; }
     }
     note(`request ${id}: no answer in time, leaving it to VS Code`);
   } finally {

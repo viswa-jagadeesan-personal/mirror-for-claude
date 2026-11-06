@@ -101,7 +101,7 @@ try {
   // ---- check
   r = run('--check');
   check('check passes after install', r.status === 0, r.stdout);
-  check('check ran every hook', (r.stdout.match(/runs and stays quiet/g) || []).length === 3, r.stdout);
+  check('check ran every hook', (r.stdout.match(/runs and stays quiet/g) || []).length === 5, r.stdout);
   const broken = read(); broken.hooks.PreCompact = []; fs.writeFileSync(settingsFile, JSON.stringify(broken));
   r = run('--check');
   check('check fails when a hook is missing', r.status === 1 && /compact_hook\.js missing/.test(r.stdout), r.stdout);
@@ -119,7 +119,7 @@ try {
   // ---- no settings file at all
   const config2 = path.join(tmp, 'claude2');
   r = spawnSync(process.execPath, [installer, '--config', config2, '--no-addon'], { encoding: 'utf8', env, timeout: 60000 });
-  check('no settings file: install creates one', r.status === 0 && commands(JSON.parse(fs.readFileSync(path.join(config2, 'settings.json'), 'utf8'))).length === 3, r.stderr);
+  check('no settings file: install creates one', r.status === 0 && commands(JSON.parse(fs.readFileSync(path.join(config2, 'settings.json'), 'utf8'))).length === 5, r.stderr);
 
   // ---- CLAUDE_CONFIG_DIR is honoured
   const config3 = path.join(tmp, 'claude3');

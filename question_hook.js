@@ -6,6 +6,7 @@
 // own question box as usual.
 const fs = require('fs');
 const path = require('path');
+const phone = require('./phone.js');
 
 // MINI_PLAYER_BRIDGE / MINI_PLAYER_WAIT_MS: for tests (as in permission_hook.js).
 const bridge = process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge');
@@ -31,7 +32,12 @@ async function main() {
   try { call = JSON.parse(raw); } catch { return; }
   const input = call && call.tool_input;
   if (!input || !Array.isArray(input.questions) || input.questions.length === 0) return;
-  if (!playerIsOpen()) { note('player is closed: leaving the question to VS Code'); return; }
+  // A question with one part and up to three choices also goes to the phone
+  // (setting phoneAnswers), so it can be answered there, player open or not.
+  const ph = phone.config();
+  const q0 = input.questions[0] || {};
+  const phoneFits = ph.on && input.questions.length === 1 && !q0.multiSelect && Array.isArray(q0.options) && q0.options.length >= 1 && q0.options.length <= 3;
+  if (!playerIsOpen() && !phoneFits) { note('player is closed: leaving the question to VS Code'); return; }
 
   const id = String(call.tool_use_id || Date.now());
   try { fs.mkdirSync(bridge, { recursive: true }); } catch {}
@@ -68,6 +74,13 @@ async function main() {
   showMine();
   if (!shown) note(`question ${id} is waiting behind another question`);
 
+  let onPhone = null; let phoneAt = 0;
+  if (phoneFits) {
+    try {
+      onPhone = await phone.ask(ph.topic, `Claude asks: ${String(q0.question || '').slice(0, 100)}`, q0.options.map((o) => `- ${o.label}${o.description ? `: ${o.description}` : ''}`).join('\n'), q0.options.map((o) => ({ label: o.label, answer: o.label })));
+      note(`question ${id} sent to the phone`);
+    } catch (e) { note(`question ${id}: phone failed (${e.message})`); }
+  }
   const started = Date.now();
   try {
     while (Date.now() - started < WAIT_MS) {
@@ -75,6 +88,14 @@ async function main() {
       showMine();
       let answer = null;
       try { answer = JSON.parse(fs.readFileSync(answerFile, 'utf8').replace(/^﻿/, '')); } catch {}
+      if (onPhone && Date.now() - phoneAt > 2500) {
+        phoneAt = Date.now();
+        try {
+          const tapped = await phone.check(ph.topic, onPhone);
+          const opt = tapped && q0.options.find((o) => String(o.label).replace(/[\r\n,;]+/g, ' ').trim().slice(0, 60) === tapped);
+          if (opt) { note(`question ${id}: answered on the phone (${opt.label})`); answer = { id, action: 'answer', answers: { [q0.question]: opt.label } }; }
+        } catch {}
+      }
       if (answer && String(answer.id) === id) {
         // The reply has a different shape for each of the two moments this
         // script can be run at: "PermissionRequest" (while VS Code shows its
@@ -109,7 +130,7 @@ async function main() {
         note(`question ${id}: the player passed it on to VS Code`);
         return;
       }
-      if (!playerIsOpen()) { note(`question ${id}: the player was closed, leaving it to VS Code`); return; }
+      if (!playerIsOpen() && !onPhone) { note(`question ${id}: the player was closed, leaving it to VS Code`); return; }
     }
     note(`question ${id}: no answer in time, leaving it to VS Code`);
   } finally {

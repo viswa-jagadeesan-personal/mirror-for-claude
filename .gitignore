@@ -18,3 +18,5 @@ attachments/
 settings.json
 usage.json
 usage_cache.json
+search_index/
+reports/

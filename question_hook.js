@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const phone = require('./phone.js');
+const { answeredWatcher, askerWatcher } = require('./hook_wait.js');
 
 // MINI_PLAYER_BRIDGE / MINI_PLAYER_WAIT_MS: for tests (as in permission_hook.js).
 const bridge = process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge');
@@ -87,6 +88,8 @@ async function main() {
   let liveTap = null;
   const stopListen = onPhone ? phone.listen(ph.topic, onPhone, (t) => { liveTap = t; }) : () => {};
   const started = Date.now();
+  const answeredElsewhere = answeredWatcher(call);
+  const askerGone = askerWatcher();
   try {
     while (Date.now() - started < WAIT_MS) {
       await sleep(liveTap ? 0 : 60);
@@ -136,6 +139,8 @@ async function main() {
         return;
       }
       if (!playerIsOpen() && !onPhone) { note(`question ${id}: the player was closed, leaving it to VS Code`); return; }
+      if (answeredElsewhere()) { note(`question ${id}: answered in VS Code (Claude's record has the result)`); return; }
+      if (askerGone()) { note(`question ${id}: the chat that asked has ended; stopped waiting`); return; }
     }
     note(`question ${id}: no answer in time, leaving it to VS Code`);
   } finally {

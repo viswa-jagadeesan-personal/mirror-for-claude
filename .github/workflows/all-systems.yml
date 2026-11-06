@@ -30,10 +30,16 @@ jobs:
       - name: Every Node test (hooks, smart engine, installer, add-on, terminal and window players)
         run: npm test
       - name: Terminal player, one picture as text
+        if: always()
         shell: bash
         run: node mirror.js --once > terminal-${{ matrix.os }}.txt 2>&1 || true
       - name: Window player as a real app window, screen picture
+        if: always() && runner.os != 'Linux'
         run: node selftest/window_shot.js window-${{ matrix.os }}.png
+        continue-on-error: true
+      - name: Window player on Linux (virtual screen)
+        if: always() && runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" node selftest/window_shot.js window-${{ matrix.os }}.png
         continue-on-error: true
       - name: Keep the pictures and logs
         if: always()

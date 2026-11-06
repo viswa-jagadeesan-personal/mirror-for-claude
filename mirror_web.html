@@ -56,7 +56,11 @@ header .grow { flex: 1 1 0; min-width: 0; }
 .gear img { position: absolute; }
 .gear .ring { left: 1px; top: 1px; width: 12px; height: 12px; }
 .gear .hole { left: 4.5px; top: 4.5px; width: 5px; height: 5px; }
+/* The design's icons are drawn light grey for the dark theme: darkened in light
+   mode, chosen by hand or following the system (a light Windows on GitHub
+   showed them too faint). */
 :root[data-theme="light"] .gear img, :root[data-theme="light"] .tool-ico { filter: invert(.75); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) .gear img, :root:not([data-theme="dark"]):not([data-theme="contrast"]) .tool-ico { filter: invert(.75); } }
 #conn { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; display: none; }
 #conn.off { display: block; }
 

@@ -480,14 +480,25 @@ namespace MiniPlayerVoice {
         SpeechRecognitionEngine engine;
         public ConcurrentQueue<string> Heard = new ConcurrentQueue<string>();
         public string Problem = "";
+        static void Load(SpeechRecognitionEngine e) {
+            var words = new Choices("stop", "allow", "deny", "read the reply", "open", "hide");
+            var cmd = new GrammarBuilder("Claude"); cmd.Append(words);
+            e.LoadGrammar(new Grammar(cmd) { Name = "command" });
+            var send = new GrammarBuilder("Claude send"); send.AppendDictation();
+            e.LoadGrammar(new Grammar(send) { Name = "send" });
+        }
+        // The same words, heard from a sound file (for tests without a microphone).
+        public static string HearFile(string wav) {
+            using (var e = new SpeechRecognitionEngine()) {
+                Load(e); e.SetInputToWaveFile(wav);
+                var r = e.Recognize();
+                return r == null ? "" : r.Text + "|" + r.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
         public bool Start() {
             try {
                 engine = new SpeechRecognitionEngine();
-                var words = new Choices("stop", "allow", "deny", "read the reply", "open", "hide");
-                var cmd = new GrammarBuilder("Claude"); cmd.Append(words);
-                engine.LoadGrammar(new Grammar(cmd) { Name = "command" });
-                var send = new GrammarBuilder("Claude send"); send.AppendDictation();
-                engine.LoadGrammar(new Grammar(send) { Name = "send" });
+                Load(engine);
                 engine.SetInputToDefaultAudioDevice();
                 engine.SpeechRecognized += (s, e) => { if (e.Result.Confidence >= 0.55f) Heard.Enqueue(e.Result.Text); };
                 engine.RecognizeAsync(RecognizeMode.Multiple);

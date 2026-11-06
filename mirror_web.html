@@ -61,7 +61,8 @@ header .grow { flex: 1 1 0; min-width: 0; }
 #conn.off { display: block; }
 
 /* chat list */
-#chats { flex: none; max-height: 38vh; overflow-y: auto; background: var(--list); padding: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+/* 136 px as in the design (heading and three chats); more chats scroll. */
+#chats { flex: none; max-height: min(136px, 38vh); overflow-y: auto; background: var(--list); padding: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 #chats.hidden { display: none; }
 .listbar { display: flex; align-items: center; padding: 0 10px 2px; color: var(--dim); font-size: 11px; }
 .listbar .cap { text-transform: uppercase; } .listbar .grow { flex: 1; }

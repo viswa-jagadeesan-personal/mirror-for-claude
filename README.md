@@ -73,6 +73,39 @@ and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
 - Windows window player extras: always on top, dashboard, quick prompts, screen
   snips, voice typing, plugins.
 
+### Smart helpers (all players; engine `smart.js`)
+
+- **Danger guard**: before a risky step (`rm -rf`, `git push --force`,
+  `git reset --hard`, `git clean -f`, deleting with wildcards, disk or database
+  wipes, piping a script from the internet, touching `.env` or keys) Claude Code
+  asks you first, even in auto mode, and the players show the request in red
+  with the reason. A plain `git push` asks too (setting "Ask me before every
+  git push").
+- **Secret alarm**: the same for a step that writes or commits a password,
+  token or private key, or stages a `.env` file.
+- **Undo a task**: in a git project the files are saved each time you send
+  Claude a message (git objects under `refs/mirror/snapshots`; HEAD, branches,
+  the staging area and ignored files are never touched). The smart menu lists
+  the snapshots, says what would change and asks before putting files back;
+  how things were before the undo is saved too.
+- **Info line**: about how long the task still needs (from Claude's to-do list
+  or earlier tasks), what the task cost and the 5-hour usage window with its
+  reset time. Costs are API-price estimates.
+- **Alerts** when a step is stuck, Claude goes quiet, the same command keeps
+  failing, a file is changed over and over, the chat's memory is nearly full,
+  or the 5-hour window nears your limit.
+- **Task summary** when a task ends: files changed, commits, test runs.
+- **Smart menu** (✦ in the Windows window, ☰ in the browser window): hand-off
+  note for a new chat, search all chats, save the chat as PDF or Markdown
+  (Downloads), weekly report, undo. The Windows window also has a control room
+  (every chat as a tile with Stop and a reply box), a live preview of the page
+  Claude is building, voice commands ("Claude stop", "Claude allow", "Claude
+  deny", "Claude read the reply", "Claude send ..."), and `{file}`,
+  `{project}`, `{clipboard}`, `{selection}` blanks in quick prompts.
+- **Answer from your phone**: with an ntfy topic and the setting "Answer from
+  the phone", Allow / Deny and Claude's questions (one part, up to 3 choices)
+  arrive as notification buttons; a tap answers Claude, player open or not.
+
 ### Keys
 
 Window player: `a` allow, `A` always allow, `d` deny, `1`-`9` pick an answer,
@@ -90,7 +123,8 @@ Everything stays on your computer. The window player's server listens on
 `127.0.0.1` only, every request needs a random key that changes at each
 start, and requests from other web pages are refused. Chat text is always
 shown as text, never run as HTML. Nothing is sent anywhere unless you turn on
-phone alerts in the Windows player.
+phone alerts in the Windows player. Phone answers only count when they carry
+the request's own random secret.
 
 ## Tests
 

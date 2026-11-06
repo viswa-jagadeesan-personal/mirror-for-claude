@@ -1,9 +1,10 @@
 {
   "name": "claude-mini-player",
   "displayName": "Claude Mini Player Button",
-  "description": "Adds a small button to the VS Code status bar that opens the Claude Mini Player.",
-  "version": "0.0.7",
+  "description": "Adds a Mini Player button to the status bar that opens the Claude Mini Player, and lets the player send messages to Claude in VS Code.",
+  "version": "0.1.0",
   "publisher": "local",
+  "license": "UNLICENSED",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Other"],
   "activationEvents": ["onStartupFinished"],
@@ -15,7 +16,30 @@
   },
   "contributes": {
     "commands": [
-      { "command": "claudeMiniPlayer.open", "title": "Claude Mini Player: Open" }
-    ]
+      { "command": "claudeMiniPlayer.open", "title": "Claude Mini Player: Open" },
+      { "command": "claudeMiniPlayer.openTerminal", "title": "Claude Mini Player: Open in a terminal" }
+    ],
+    "configuration": {
+      "title": "Claude Mini Player",
+      "properties": {
+        "claudeMiniPlayer.player": {
+          "type": "string",
+          "enum": ["auto", "window", "web", "terminal"],
+          "enumDescriptions": [
+            "Windows: the Windows window player. macOS and Linux: the window player for any system.",
+            "The Windows window player (Windows only).",
+            "The window player for any system (a small app window, needs Node.js).",
+            "The terminal player, in a VS Code terminal."
+          ],
+          "default": "auto",
+          "description": "Which player the Mini Player button opens."
+        },
+        "claudeMiniPlayer.folder": {
+          "type": "string",
+          "default": "",
+          "description": "The player's folder. Empty: the folder the installer (node install.js) noted."
+        }
+      }
+    }
   }
 }

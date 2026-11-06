@@ -1,26 +1,45 @@
-// Claude Mini Player add-on for VS Code.
+// Claude Mini Player add-on for VS Code (and Cursor, Windsurf, VSCodium...).
 //
 // 1. Adds a "Mini Player" button to the right corner of the status bar.
-// 2. Delivers messages typed in the mini player to Claude's message box:
-//    the player leaves a request file, this add-on puts the cursor in
-//    Claude's box and pastes the text there, then tells the player it is
-//    done so the player can press Enter.
+//    It opens the player that suits this computer (setting
+//    claudeMiniPlayer.player): the Windows window player, the window player
+//    for any system (peek_web.js), or the terminal player in VS Code's own
+//    terminal.
+// 2. Delivers messages typed in a player to Claude's message box: the player
+//    leaves a request file, this add-on puts the cursor in Claude's box and
+//    pastes the text there, then tells the player it is done. The Windows
+//    player presses Enter itself; for the other players ("submit") this
+//    add-on brings its window forward and presses Enter.
 const vscode = require('vscode');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const playerDir = path.join(os.homedir(), '.claude', 'mini_player');
-const bridgeDir = path.join(playerDir, 'bridge');
-const requestFile = path.join(bridgeDir, 'request.json');
-const ackFile = path.join(bridgeDir, 'ack.json');
+// Where the player lives: the installer (install.js) leaves a note with the
+// folder; a setting can override it; the old fixed place is the last guess.
+const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+function readNote() {
+  try { return JSON.parse(fs.readFileSync(path.join(configDir, 'peek-for-claude.json'), 'utf8').replace(/^﻿/, '')); } catch { return {}; }
+}
+function settings() { return vscode.workspace.getConfiguration('claudeMiniPlayer'); }
+function findPlayerDir() {
+  const fromSetting = String(settings().get('folder') || '').trim();
+  if (fromSetting) return fromSetting;
+  const note = readNote();
+  if (note.folder && fs.existsSync(note.folder)) return note.folder;
+  return path.join(configDir, 'mini_player');
+}
+let playerDir = findPlayerDir();
+let bridgeDir = path.join(playerDir, 'bridge');
+const requestFile = () => path.join(bridgeDir, 'request.json');
+const ackFile = () => path.join(bridgeDir, 'ack.json');
 
 // A short diary of what the add-on did, to find the cause if a message
 // does not arrive.
-const logFile = path.join(bridgeDir, 'log.txt');
 function log(text) {
   try {
+    const logFile = path.join(bridgeDir, 'log.txt');
     if (fs.existsSync(logFile) && fs.statSync(logFile).size > 200000) fs.unlinkSync(logFile);
     fs.appendFileSync(logFile, `${new Date().toISOString()} [${process.pid}] ${text}\n`);
   } catch {
@@ -31,11 +50,56 @@ function log(text) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+const errText = (error) => (error && error.message ? error.message : String(error));
 
-async function deliver(request) {
+// ---------------------------------------------------------------- keys, per system
+// Runs a small program and gives back what it printed (never throws).
+function run(file, args, timeout) {
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: timeout || 8000, windowsHide: true }, (error, stdout, stderr) => {
+      resolve({ ok: !error, out: String(stdout || '').trim(), err: String(stderr || (error && error.message) || '').trim() });
+    });
+  });
+}
+// The program VS Code runs as (Code, Code - Insiders, Cursor...), to find its windows.
+function appName() {
+  const exe = path.basename(process.execPath).replace(/\.exe$/i, '');
+  return vscode.env.appName && process.platform === 'darwin' ? vscode.env.appName : exe;
+}
+// Bring this VS Code window to the front (its title holds the workspace name).
+async function raiseWindow() {
+  const title = vscode.workspace.name || '';
+  if (process.platform === 'win32') {
+    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), '-Raise', title || appName(), '-Exe', appName()]);
+  }
+  if (process.platform === 'darwin') {
+    const app = vscode.env.appName || 'Visual Studio Code';
+    const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const script = [`tell application "${q(app)}" to activate`];
+    if (title) script.push(`tell application "System Events" to tell (first process whose frontmost is true) to try`, `perform action "AXRaise" of (first window whose name contains "${q(title)}")`, 'end try');
+    return run('osascript', script.flatMap((l) => ['-e', l]));
+  }
+  return run('xdotool', ['search', '--onlyvisible', '--name', title ? `${title}.*${vscode.env.appName || 'Visual Studio Code'}` : (vscode.env.appName || 'Visual Studio Code'), 'windowactivate', '--sync']);
+}
+async function pressEnter() {
+  if (process.platform === 'win32') return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), '-Enter']);
+  if (process.platform === 'darwin') return run('osascript', ['-e', 'tell application "System Events" to key code 36']);
+  return run('xdotool', ['key', 'Return']);
+}
+
+// ---------------------------------------------------------------- delivering a message
+async function deliver(request, tools) {
+  const t = tools || { raiseWindow, pressEnter };
+  const began = Date.now();
+  // A message from a player in its own window: that window is in front, so
+  // this VS Code window is brought forward first (paste needs the focus).
+  if (request.submit && !vscode.window.state.focused) {
+    const r = await t.raiseWindow();
+    log(`request ${request.id}: window brought forward: ${r.ok ? r.out : `no (${r.err})`}`);
+    await sleep(80);
+  }
   // Put the cursor in Claude's message box (opens Claude if it is closed).
   log(`request ${request.id}: focusing Claude's box (window focused: ${vscode.window.state.focused})`);
-  const began = Date.now();
   // The clipboard is read while the box takes the focus, not after.
   const reading = request.text ? vscode.env.clipboard.readText() : null;
   await vscode.commands.executeCommand('claude-vscode.focus');
@@ -60,13 +124,18 @@ async function deliver(request) {
     await vscode.commands.executeCommand('editor.action.selectAll');
     await sleep(10);
   } catch (error) {
-    log(`request ${request.id}: select all failed (${error && error.message ? error.message : error})`);
+    log(`request ${request.id}: select all failed (${errText(error)})`);
   }
   await vscode.commands.executeCommand('editor.action.clipboardPasteAction');
   const pasted = Date.now();
   // This wait is what keeps Enter from arriving before the text. The
   // player says how long (60 ms unless it asks otherwise).
   await sleep(request.pasteDelayMs || 60);
+  if (request.submit) {
+    const r = await t.pressEnter();
+    log(`request ${request.id}: Enter pressed by the add-on: ${r.ok ? 'yes' : `no (${r.err})`}`);
+    if (!r.ok) throw new Error(`The text is in Claude's box, but Enter could not be pressed (${r.err}). Press Enter in VS Code.`);
+  }
   log(`request ${request.id}: times in ms: focus command ${focused - began}, to clipboard ${copied - focused}, to pasted ${pasted - copied}, total ${Date.now() - began}`);
   // The clipboard is given back a moment later, so the player does not have
   // to wait for it before pressing Enter.
@@ -75,23 +144,41 @@ async function deliver(request) {
   }, 250);
 }
 
+// Is this chat's folder open in this window? Such a window answers at once,
+// focused or not.
+function ownsFolder(cwd) {
+  if (!cwd) return false;
+  const norm = (p) => { let s = path.resolve(String(p)).replace(/[\\/]+$/, ''); if (process.platform !== 'linux') s = s.toLowerCase(); return s; };
+  const want = norm(cwd);
+  return (vscode.workspace.workspaceFolders || []).some((f) => {
+    if (f.uri.scheme !== 'file') return false;
+    const mine = norm(f.uri.fsPath);
+    return want === mine || want.startsWith(mine + path.sep);
+  });
+}
+
 let busy = false;
 async function checkForRequest() {
-  if (busy || !fs.existsSync(requestFile)) return;
+  if (busy || !fs.existsSync(requestFile())) return;
   let age = 0;
+  let peek = {};
   try {
-    age = Date.now() - fs.statSync(requestFile).mtimeMs;
+    age = Date.now() - fs.statSync(requestFile()).mtimeMs;
+    peek = JSON.parse(fs.readFileSync(requestFile(), 'utf8').replace(/^﻿/, ''));
   } catch {
-    return;
+    // half written: next round
+    if (age < 1000) return;
   }
-  // The focused VS Code window answers. If no window is focused after a
-  // moment, any window may answer, so the message is not lost.
-  if (!vscode.window.state.focused && age < 2500) return;
+  // The window with the chat's folder answers; else the focused window; if
+  // none of those takes it after a moment, any window may answer, so the
+  // message is not lost.
+  const mine = ownsFolder(peek.cwd);
+  if (!mine && !vscode.window.state.focused && age < 2500) return;
 
   // Take the request by renaming it; only one window can win this.
   const taken = path.join(bridgeDir, `request.${process.pid}.taken`);
   try {
-    fs.renameSync(requestFile, taken);
+    fs.renameSync(requestFile(), taken);
   } catch {
     return;
   }
@@ -102,11 +189,11 @@ async function checkForRequest() {
     const request = JSON.parse(fs.readFileSync(taken, 'utf8').replace(/^﻿/, ''));
     id = request.id;
     await deliver(request);
-    fs.writeFileSync(ackFile, JSON.stringify({ id, ok: true }));
+    fs.writeFileSync(ackFile(), JSON.stringify({ id, ok: true }));
     log(`request ${id}: done`);
   } catch (error) {
     log(`request ${id}: FAILED ${error && error.stack ? error.stack : error}`);
-    fs.writeFileSync(ackFile, JSON.stringify({ id, ok: false, error: String(error && error.message ? error.message : error) }));
+    fs.writeFileSync(ackFile(), JSON.stringify({ id, ok: false, error: errText(error) }));
   } finally {
     try {
       fs.unlinkSync(taken);
@@ -118,59 +205,91 @@ async function checkForRequest() {
 }
 
 // The player rewrites this file about once a second while it is open.
-const playerAliveFile = path.join(bridgeDir, 'player_alive.txt');
 function playerIsOpen() {
   try {
-    // (It rewrites the file every 3 seconds or so; 10 leaves room for a
-    // busy laptop.)
-    return Date.now() - fs.statSync(playerAliveFile).mtimeMs < 10000;
+    return Date.now() - fs.statSync(path.join(bridgeDir, 'player_alive.txt')).mtimeMs < 10000;
   } catch {
     return false;
   }
 }
 
+// Which player the button opens.
+function chosenPlayer() {
+  const choice = String(settings().get('player') || 'auto');
+  if (choice !== 'auto') return choice;
+  return process.platform === 'win32' && fs.existsSync(path.join(playerDir, 'start.ps1')) ? 'window' : 'web';
+}
+function nodePath() {
+  const note = readNote();
+  return note.node && fs.existsSync(note.node) ? note.node : 'node';
+}
+
 let lastStart = 0;
+function openPlayer() {
+  const kind = chosenPlayer();
+  if (!fs.existsSync(playerDir)) {
+    vscode.window.showErrorMessage(`Claude Mini Player: folder not found (${playerDir}). Run "node install.js" in the player's folder.`);
+    return;
+  }
+  if (kind === 'terminal') {
+    const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
+    term.sendText(`"${nodePath()}" peek.js`);
+    term.show();
+    log('open: terminal player started in a VS Code terminal');
+    return;
+  }
+  if (kind === 'web') {
+    // peek_web.js reuses a copy that is already running and only shows it.
+    const child = spawn(nodePath(), [path.join(playerDir, 'peek_web.js')], { cwd: playerDir, detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', (error) => vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}. Is Node.js installed?`));
+    child.unref();
+    log('open: window player for any system (peek_web.js) asked to show');
+    return;
+  }
+  // The Windows window player. An open player watches for this file several
+  // times a second and comes forward when it appears. No other program is
+  // started, so one click shows it at once.
+  try {
+    fs.writeFileSync(path.join(playerDir, 'show.signal'), 'show');
+  } catch (error) {
+    log(`open: could not leave the show signal (${errText(error)})`);
+  }
+  const open = playerIsOpen();
+  log(`open: button clicked, show signal left, player running: ${open}`);
+  if (open) return;
+  // A second click while it is still starting must not start another.
+  if (Date.now() - lastStart < 15000) return;
+  lastStart = Date.now();
+
+  // The player is closed: the start script opens it through Windows
+  // itself, so it stays open when VS Code closes. It finds the signal
+  // as it starts. (Nothing is passed in and the input is closed; left
+  // open, the script used to wait on it for ever.)
+  try {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(playerDir, 'start.ps1'), '-Show'],
+      // Not "detached": on Windows that gives the script a PowerShell
+      // window of its own, in plain view.
+      { stdio: 'ignore', windowsHide: true },
+    );
+    child.on('error', (error) => {
+      vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}`);
+    });
+    child.unref();
+    log('open: the player was closed, started it');
+  } catch (error) {
+    vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${errText(error)}`);
+  }
+}
 
 function activate(context) {
-  context.subscriptions.push(
-    vscode.commands.registerCommand('claudeMiniPlayer.open', () => {
-      // An open player watches for this file several times a second and
-      // comes forward when it appears. No other program is started, so one
-      // click shows it at once.
-      try {
-        fs.writeFileSync(path.join(playerDir, 'show.signal'), 'show');
-      } catch (error) {
-        log(`open: could not leave the show signal (${error && error.message ? error.message : error})`);
-      }
-      const open = playerIsOpen();
-      log(`open: button clicked, show signal left, player running: ${open}`);
-      if (open) return;
-      // A second click while it is still starting must not start another.
-      if (Date.now() - lastStart < 15000) return;
-      lastStart = Date.now();
-
-      // The player is closed: the start script opens it through Windows
-      // itself, so it stays open when VS Code closes. It finds the signal
-      // as it starts. (Nothing is passed in and the input is closed; left
-      // open, the script used to wait on it for ever.)
-      try {
-        const child = spawn(
-          'powershell.exe',
-          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(playerDir, 'start.ps1'), '-Show'],
-          // Not "detached": on Windows that gives the script a PowerShell
-          // window of its own, in plain view.
-          { stdio: 'ignore', windowsHide: true },
-        );
-        child.on('error', (error) => {
-          vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}`);
-        });
-        child.unref();
-        log('open: the player was closed, started it');
-      } catch (error) {
-        vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error && error.message ? error.message : error}`);
-      }
-    }),
-  );
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.openTerminal', () => {
+    const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
+    term.sendText(`"${nodePath()}" peek.js`);
+    term.show();
+  }));
 
   // On the right side, a lower number sits further right. This puts the
   // button in the right corner of the status bar.
@@ -185,28 +304,42 @@ function activate(context) {
   // request.)
 
   // Message bridge: look for a request from the player a few times a second.
-  fs.mkdirSync(bridgeDir, { recursive: true });
-  log(`add-on ${context.extension.packageJSON.version} started`);
-  const timer = setInterval(() => {
-    checkForRequest().catch(() => {});
-  }, 25);
-  // React the moment the player leaves a request, without waiting for the
-  // next regular check.
-  try {
-    const watcher = fs.watch(bridgeDir, () => {
+  let watcher = null;
+  let timer = null;
+  const startBridge = () => {
+    try { fs.mkdirSync(bridgeDir, { recursive: true }); } catch {}
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
       checkForRequest().catch(() => {});
-    });
-    context.subscriptions.push({ dispose: () => watcher.close() });
-  } catch {
-    // the regular check still works
-  }
-  context.subscriptions.push({ dispose: () => clearInterval(timer) });
+    }, 25);
+    // React the moment the player leaves a request, without waiting for the
+    // next regular check.
+    try {
+      if (watcher) watcher.close();
+      watcher = fs.watch(bridgeDir, () => {
+        checkForRequest().catch(() => {});
+      });
+    } catch {
+      // the regular check still works
+    }
+  };
+  startBridge();
+  log(`add-on ${context.extension.packageJSON.version} started (${process.platform}, folder ${playerDir})`);
+  context.subscriptions.push({ dispose: () => { clearInterval(timer); if (watcher) watcher.close(); } });
+  // The folder setting can change while VS Code runs.
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+    if (!e.affectsConfiguration('claudeMiniPlayer.folder')) return;
+    playerDir = findPlayerDir();
+    bridgeDir = path.join(playerDir, 'bridge');
+    startBridge();
+    log(`folder changed to ${playerDir}`);
+  }));
 
   // Lets the player know this add-on (and which version) is running.
-  const aliveFile = path.join(bridgeDir, `alive.${process.pid}.json`);
+  const aliveFile = () => path.join(bridgeDir, `alive.${process.pid}.json`);
   const beat = () => {
     try {
-      fs.writeFileSync(aliveFile, JSON.stringify({ version: context.extension.packageJSON.version, time: Date.now() }));
+      fs.writeFileSync(aliveFile(), JSON.stringify({ version: context.extension.packageJSON.version, time: Date.now(), platform: process.platform }));
     } catch {
       // not important
     }
@@ -217,7 +350,7 @@ function activate(context) {
     dispose: () => {
       clearInterval(heartbeat);
       try {
-        fs.unlinkSync(aliveFile);
+        fs.unlinkSync(aliveFile());
       } catch {
         // already gone
       }
@@ -227,4 +360,4 @@ function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, _test: { deliver, ownsFolder, chosenPlayer, findPlayerDir, checkForRequest } };

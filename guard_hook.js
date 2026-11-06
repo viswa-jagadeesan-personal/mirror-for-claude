@@ -30,7 +30,8 @@ async function main() {
   const leaks = cfg.secretGuard === false ? [] : r.secrets;
   if (!risks.length && !leaks.length) return;
   const reasons = [...risks, ...leaks];
-  note(`${tool}: asking first (${reasons.join('; ')})`);
+  const inp = call.tool_input || {};
+  note(`${tool}: asking first (${reasons.join('; ')}): ${String(inp.command || inp.file_path || inp.notebook_path || '').replace(/\s+/g, ' ').slice(0, 140)}`);
   // Remembered so the players can colour the question red.
   try {
     fs.mkdirSync(bridge, { recursive: true });

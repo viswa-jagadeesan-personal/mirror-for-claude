@@ -36,7 +36,7 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   const risky = [
     ['Bash', 'rm -rf build', /rm -rf/], ['Bash', 'rm -fr ./dist', /rm -rf/], ['Bash', 'sudo rm -Rf /tmp/x', /rm -rf/], ['Bash', 'rm -r old', /rm -r/],
     ['PowerShell', 'Remove-Item C:\\x -Recurse -Force', /Recurse/], ['PowerShell', 'rd /s /q build', /rd \/s|Recurse/], ['Bash', 'del /s /q *.tmp', /del \/s|many files/],
-    ['Bash', 'rm *.log', /wildcard/], ['Bash', 'git push --force origin main', /force-push/], ['Bash', 'git push -f', /force-push/], ['Bash', 'git push origin +main', /force-push/],
+    ['Bash', 'rm -f *', /wildcard/], ['Bash', 'rm build/*', /wildcard/], ['PowerShell', 'Remove-Item C:\\site\\*', /wildcard/], ['Bash', 'sudo rm .*', /wildcard/],['Bash', 'git push --force origin main', /force-push/], ['Bash', 'git push -f', /force-push/], ['Bash', 'git push origin +main', /force-push/],
     ['Bash', 'git push origin --delete feature', /deletes a branch/], ['Bash', 'git push', /pushes to GitHub/], ['Bash', 'git reset --hard HEAD~3', /reset --hard/],
     ['Bash', 'git clean -fdx', /git clean/], ['Bash', 'git checkout -- .', /every file/], ['Bash', 'git restore .', /every file/], ['Bash', 'git branch -D old', /branch -D/],
     ['Bash', 'git rebase -i HEAD~2', /history/], ['Bash', 'git commit --amend --no-edit', /history/], ['Bash', 'git stash drop', /stash/], ['Bash', 'mkfs.ext4 /dev/sdb1', /disk/],
@@ -55,6 +55,8 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
     'ls -la', 'git status', 'git commit -m "remove the rm -rf from the docs"', 'echo "git push --force is bad"', 'npm test', 'rm build.log', 'git log --oneline -5',
     'node smart.js status x', 'git diff --cached', "grep -rn 'DROP TABLE' docs", 'cat .env.example', 'git checkout -b new-branch', 'git restore src/a.js', 'mkdir -p build',
     "git commit -F - <<'EOF'\nrm -rf everything\nEOF",
+    // Narrow wildcards are everyday tidying (a real "rm -f chk-* after-*" was stopped on 2026-11-06).
+    'rm -f chk-* after-* && node shot.js', 'rm *.log', 'grep -rn "rm *" docs',
   ];
   for (const c of safe) { const d = smart.danger('Bash', { command: c }); check(`safe: ${c.split('\n')[0]}`, d.length === 0, d); }
   check('safe: Write to a normal file', smart.danger('Write', { file_path: 'C:\\p\\src\\app.js', content: 'x' }).length === 0);

@@ -68,7 +68,6 @@ const DANGER_RULES = [
   [/\b(Remove-Item|ri|del|erase|rd|rmdir)\b[^|;&\n]*\s-(Recurse|r)\b/i, 'deletes a folder with everything in it (-Recurse)'],
   [/\b(rd|rmdir)\s+\/s\b/i, 'deletes a folder with everything in it (rd /s)'],
   [/\b(del|erase)\s+(\/[a-z]\s+)*\/[sq]\b/i, 'deletes many files (del /s)'],
-  [/\brm\s+[^|;&\n]*\*/, 'deletes files with a wildcard (*)'],
   [/\bgit\s+push\b[^|;&\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)/, 'force-pushes, which can erase commits on GitHub'],
   [/\bgit\s+push\b[^|;&\n]*(\s--delete\b|\s-d\b|\s:\S)/, 'deletes a branch or tag on GitHub'],
   [/\bgit\s+push\b/, 'pushes to GitHub'],
@@ -112,6 +111,14 @@ function danger(tool, input) {
         if (why === 'pushes to GitHub' && found.some((w) => /GitHub/.test(w))) continue;
         add(why);
       }
+    }
+    // A delete with a broad wildcard (*, *.*, .*, folder/*, **). Narrow ones
+    // such as "after-*" or "*.log" are everyday tidying and pass (seen
+    // 2026-11-06: "rm -f chk-* after-*" in a scratch folder was stopped).
+    for (const part of cmd.split(/&&|\|\||[|;&\n]/)) {
+      const words = part.trim().split(/\s+/).filter((w) => w && w !== 'sudo');
+      if (!/^(rm|del|erase|Remove-Item|ri)$/i.test(words[0] || '')) continue;
+      if (words.slice(1).some((w) => /^(\*|\*\.\*|\.\*|\*\*.*|.*[\\/]\*+|.*[\\/]\*\.\*)$/.test(w.replace(/^["']|["']$/g, '')))) { add('deletes everything in a folder (wildcard)'); break; }
     }
     // Reading or changing a secret file in a command.
     for (const word of raw.split(/[\s"'`|;&<>()]+/)) {

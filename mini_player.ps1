@@ -3862,100 +3862,213 @@ try {
     # memory and thread can be given back.
     $script:oldHelpers = New-Object System.Collections.ArrayList
     $liveReader = {
+        # The helper's work is done in C#, compiled once per player (about
+        # 1 s, here on the helper's own thread, not the window's). Written in
+        # PowerShell it cost 7.6 ms of processor every 40 ms (17.6% of a core
+        # while Claude worked, 2026-11-06), most of it PowerShell going
+        # through the pieces; the rules below are the same as they were.
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-        $element = [System.Windows.Automation.AutomationElement]
-        $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
-        $scope = [System.Windows.Automation.TreeScope]
-        $isText = New-Object System.Windows.Automation.PropertyCondition($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-        $isConversation = New-Object System.Windows.Automation.PropertyCondition($element::NameProperty, 'Claude Code conversation')
-        $isLink = New-Object System.Windows.Automation.PropertyCondition($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Hyperlink)
-        $container = $null; $lookedAt = [datetime]::MinValue; $lastSeen = ''; $foundAt = [datetime]::MinValue; $empty = 0
-        # A helper that was replaced (it got stuck) ends as soon as it is
-        # free again, instead of reading VS Code next to its replacement.
-        $myGen = [int]$shared.gen
-        while (-not $shared.stop -and [int]$shared.gen -eq $myGen) {
-            $busy = [bool]$shared.want
-            $shared.beat = Get-Date
-            try {
-                # After "Reload Window" the old panel can stay readable but
-                # frozen, or empty (2026-10-12: nothing came through for
-                # minutes). So the panel is looked up afresh every 15 s
-                # while Claude works, and at once when it reads as empty.
-                if ($container -and $busy -and (((Get-Date) - $foundAt).TotalSeconds -gt 15 -or $empty -ge 10)) { $container = $null; $lookedAt = [datetime]::MinValue; $empty = 0 }
-                # Still there? (The panel may have been closed or reloaded.)
-                if ($container) { try { [void]$container.Current.Name } catch { $container = $null } }
-                if (-not $container -and ((Get-Date) - $lookedAt).TotalSeconds -gt 4) {
-                    $lookedAt = Get-Date
-                    $windows = @(Get-Process Code -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*Visual Studio Code*' })
-                    $window = $windows | Where-Object { $shared.leaf -and $_.MainWindowTitle -like "*$($shared.leaf)*" } | Select-Object -First 1
-                    if (-not $window) { $window = $windows | Select-Object -First 1 }
-                    if ($window) { $container = $element::FromHandle($window.MainWindowHandle).FindFirst($scope::Descendants, $isConversation) }
-                    $foundAt = Get-Date
-                    $shared.finds = [int]$shared.finds + 1; $shared.findMs = [int]((Get-Date) - $lookedAt).TotalMilliseconds; $shared.found = [bool]$container
-                }
-                if ($container -and -not $busy) {
-                    # Claude is idle: one light touch, which keeps VS Code
-                    # answering these requests (it stops when nobody asks).
-                    [void]$walker.GetLastChild($container)
-                }
-                elseif ($container) {
-                    $items = New-Object System.Collections.ArrayList
-                    $message = $walker.GetLastChild($container); $looked = 0; $replyRead = $false
-                    while ($message -and $items.Count -lt 4 -and $looked -lt 6) {
-                        $looked++
-                        $label = "$($message.Current.Name)"
-                        if ($label) {
-                            $text = ''; $parts = @()
-                            if ($label -eq 'Claude' -and -not $replyRead) {
-                                # The newest reply, in full. Its words sit in the group that
-                                # is not the time stamp line; each child of that group is
-                                # one paragraph, list, table or code block.
-                                $replyRead = $true
-                                $blocks = New-Object System.Collections.ArrayList
-                                $part = $walker.GetFirstChild($message)
-                                while ($part) {
-                                    if ($part.Current.ControlType -eq [System.Windows.Automation.ControlType]::Group -and "$($part.Current.ClassName)" -notlike 'line*') {
-                                        $block = $walker.GetFirstChild($part)
-                                        while ($block) {
-                                            $words = (@($block.FindAll($scope::Subtree, $isText)) | ForEach-Object { $_.Current.Name }) -join ''
-                                            if ($words.Trim()) { [void]$blocks.Add($words.Trim()) }
-                                            $block = $walker.GetNextSibling($block)
-                                        }
-                                    }
-                                    $part = $walker.GetNextSibling($part)
-                                }
-                                $text = $blocks -join "`n`n"
-                            }
-                            else {
-                                # Any other message: its first words, enough to recognise it.
-                                $pieces = @($message.FindAll($scope::Subtree, $isText))
-                                $some = New-Object System.Collections.ArrayList
-                                for ($n = 0; $n -lt $pieces.Count -and $n -lt 8; $n++) { [void]$some.Add($pieces[$n].Current.Name) }
-                                $text = $some -join ' '
-                                $parts = $some.ToArray()
-                            }
-                            $class = "$($message.Current.ClassName)"
-                            $state = if ($class -like '*dotFailure*') { 'failed' } elseif ($class -like '*dotSuccess*') { 'done' } elseif ($class -like '*dotProgress*') { 'running' } else { '' }
-                            # A file step names its file in a link, not in plain text.
-                            $link = ''
-                            if ($label -in 'Claude, Read', 'Claude, Edit', 'Claude, Write') {
-                                $found = $message.FindFirst($scope::Descendants, $isLink)
-                                if ($found) { $link = "$($found.Current.Name)" }
-                            }
-                            [void]$items.Add(@{ label = $label; text = "$text"; parts = $parts; state = $state; link = $link })
+        if (-not ('MiniPlayerLive.Reader' -as [type])) {
+            Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Threading;
+using System.Windows.Automation;
+
+namespace MiniPlayerLive {
+    public static class Reader {
+        static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+        static bool Has(string a, string part) { return (a ?? "").IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0; }
+        static int Int(object o) { try { return Convert.ToInt32(o); } catch { return 0; } }
+        static bool Flag(object o) { try { return Convert.ToBoolean(o); } catch { return false; } }
+        static string Str(object o) { return o == null ? "" : o.ToString(); }
+        // A piece the old search (FindAll, FindFirst) saw: it looks in the
+        // "control" view, which leaves out, for example, the words inside a
+        // file step's link. Those words must stay out: the early rows match
+        // a step by these pieces.
+        static bool Seen(AutomationElement e, ControlType type) {
+            if (e.Cached.ControlType != type) return false;
+            try { return (bool)e.GetCachedPropertyValue(AutomationElement.IsControlElementProperty); } catch { return true; }
+        }
+
+        // The pieces under a fetched element in reading order (the order
+        // FindAll gives), the element itself first when self.
+        static List<AutomationElement> InOrder(AutomationElement top, bool self) {
+            var all = new List<AutomationElement>();
+            var stack = new Stack<AutomationElement>();
+            if (self) stack.Push(top); else PushKids(stack, top);
+            while (stack.Count > 0) { var e = stack.Pop(); all.Add(e); PushKids(stack, e); }
+            return all;
+        }
+        static void PushKids(Stack<AutomationElement> stack, AutomationElement e) {
+            AutomationElementCollection kids = null;
+            try { kids = e.CachedChildren; } catch { }
+            if (kids == null) return;
+            for (int k = kids.Count - 1; k >= 0; k--) if (kids[k] != null) stack.Push(kids[k]);
+        }
+        static List<AutomationElement> Kids(AutomationElement e) {
+            var list = new List<AutomationElement>();
+            AutomationElementCollection kids = null;
+            try { kids = e.CachedChildren; } catch { }
+            if (kids != null) foreach (AutomationElement k in kids) if (k != null) list.Add(k);
+            return list;
+        }
+
+        // One message of the view, as the player uses it.
+        public static Hashtable Item(AutomationElement message, string label, bool fullReply) {
+            string text = ""; string[] parts = new string[0];
+            if (fullReply) {
+                // The newest reply, in full. Its words sit in the group that
+                // is not the time stamp line; each child of that group is
+                // one paragraph, list, table or code block.
+                var blocks = new List<string>();
+                foreach (var part in Kids(message)) {
+                    if (part.Cached.ControlType == ControlType.Group && !(part.Cached.ClassName ?? "").StartsWith("line", StringComparison.OrdinalIgnoreCase)) {
+                        foreach (var block in Kids(part)) {
+                            var words = new StringBuilder();
+                            foreach (var piece in InOrder(block, true)) if (Seen(piece, ControlType.Text)) words.Append(piece.Cached.Name);
+                            string w = words.ToString().Trim();
+                            if (w.Length > 0) blocks.Add(w);
                         }
-                        $message = $walker.GetPreviousSibling($message)
                     }
-                    if ($items.Count) { $empty = 0 } else { $empty++ }
-                    $seen = ($items | ForEach-Object { "$($_.label)|$($_.state)|$($_.text)|$($_.link)" }) -join "`n"
-                    if ($seen -ne $lastSeen -and [int]$shared.gen -eq $myGen) { $lastSeen = $seen; $shared.items = $items.ToArray(); $shared.version = [int]$shared.version + 1 }
+                }
+                text = string.Join("\n\n", blocks.ToArray());
+            } else {
+                // Any other message: its first words, enough to recognise it.
+                var some = new List<string>();
+                foreach (var piece in InOrder(message, true)) {
+                    if (Seen(piece, ControlType.Text)) { some.Add(piece.Cached.Name); if (some.Count >= 8) break; }
+                }
+                text = string.Join(" ", some.ToArray());
+                parts = some.ToArray();
+            }
+            string cls = message.Cached.ClassName ?? "";
+            string state = Has(cls, "dotFailure") ? "failed" : Has(cls, "dotSuccess") ? "done" : Has(cls, "dotProgress") ? "running" : "";
+            // A file step names its file in a link, not in plain text.
+            string link = "";
+            if (Same(label, "Claude, Read") || Same(label, "Claude, Edit") || Same(label, "Claude, Write")) {
+                foreach (var piece in InOrder(message, false)) if (Seen(piece, ControlType.Hyperlink)) { link = piece.Cached.Name ?? ""; break; }
+            }
+            var item = new Hashtable(StringComparer.OrdinalIgnoreCase);
+            item["label"] = label; item["text"] = text; item["parts"] = parts; item["state"] = state; item["link"] = link;
+            return item;
+        }
+
+        public static void Run(Hashtable shared) {
+            var walker = TreeWalker.RawViewWalker;
+            var isConversation = new PropertyCondition(AutomationElement.NameProperty, "Claude Code conversation");
+            // What one request brings: a message and everything inside it
+            // (the raw tree, as the walker and FindAll see it). Each request
+            // costs about 1.5 ms however much it brings, and nearly always
+            // only the newest message changes. So every 40 ms only the newest
+            // message is read; the ones before it are read again only when a
+            // new message has come, or every 250 ms (an earlier step that
+            // finishes; the record brings that 0.1 to 0.3 s after it anyway).
+            var whole = new CacheRequest();
+            whole.Add(AutomationElement.NameProperty); whole.Add(AutomationElement.ClassNameProperty);
+            whole.Add(AutomationElement.ControlTypeProperty); whole.Add(AutomationElement.RuntimeIdProperty);
+            whole.Add(AutomationElement.IsControlElementProperty);
+            whole.TreeScope = TreeScope.Element | TreeScope.Descendants;
+            whole.TreeFilter = Automation.RawViewCondition;
+            AutomationElement container = null;
+            DateTime lookedAt = DateTime.MinValue, foundAt = DateTime.MinValue, wholeAt = DateTime.MinValue;
+            string lastSeen = ""; int empty = 0;
+            List<Hashtable> rest = null; string restAfter = null;
+            // A helper that was replaced (it got stuck) ends as soon as it is
+            // free again, instead of reading VS Code next to its replacement.
+            int myGen = Int(shared["gen"]);
+            while (!Flag(shared["stop"]) && Int(shared["gen"]) == myGen) {
+                bool busy = Flag(shared["want"]);
+                shared["beat"] = DateTime.Now;
+                try {
+                    // After "Reload Window" the old panel can stay readable but
+                    // frozen, or empty (2026-10-12: nothing came through for
+                    // minutes). So the panel is looked up afresh every 15 s
+                    // while Claude works, and at once when it reads as empty.
+                    if (container != null && busy && ((DateTime.Now - foundAt).TotalSeconds > 15 || empty >= 10)) { container = null; lookedAt = DateTime.MinValue; empty = 0; }
+                    // Still there? (The panel may have been closed or reloaded.)
+                    if (container != null) { try { GC.KeepAlive(container.Current.Name); } catch { container = null; } }
+                    if (container == null && (DateTime.Now - lookedAt).TotalSeconds > 4) {
+                        lookedAt = DateTime.Now;
+                        string leaf = Str(shared["leaf"]);
+                        IntPtr pick = IntPtr.Zero, first = IntPtr.Zero;
+                        foreach (var p in Process.GetProcessesByName("Code")) {
+                            try {
+                                if (p.MainWindowHandle == IntPtr.Zero || !Has(p.MainWindowTitle, "Visual Studio Code")) continue;
+                                if (first == IntPtr.Zero) first = p.MainWindowHandle;
+                                if (leaf.Length > 0 && pick == IntPtr.Zero && Has(p.MainWindowTitle, leaf)) pick = p.MainWindowHandle;
+                            } catch { } finally { p.Dispose(); }
+                        }
+                        if (pick == IntPtr.Zero) pick = first;
+                        if (pick != IntPtr.Zero) container = AutomationElement.FromHandle(pick).FindFirst(TreeScope.Descendants, isConversation);
+                        foundAt = DateTime.Now; rest = null;
+                        shared["finds"] = Int(shared["finds"]) + 1;
+                        shared["findMs"] = (int)(DateTime.Now - lookedAt).TotalMilliseconds;
+                        shared["found"] = container != null;
+                    }
+                    if (container != null && !busy) {
+                        // Claude is idle: one light touch, which keeps VS Code
+                        // answering these requests (it stops when nobody asks).
+                        walker.GetLastChild(container);
+                    } else if (container != null) {
+                        var items = new List<Hashtable>();
+                        bool readAll = rest == null || (DateTime.Now - wholeAt).TotalMilliseconds >= 250;
+                        bool replyRead = false; string newestId = null; int looked = 0;
+                        var message = walker.GetLastChild(container, whole);
+                        while (message != null && items.Count < 4 && looked < 6) {
+                            looked++;
+                            string label = message.Cached.Name ?? "";
+                            if (label.Length > 0) {
+                                bool fullReply = Same(label, "Claude") && !replyRead;
+                                if (fullReply) replyRead = true;
+                                items.Add(Item(message, label, fullReply));
+                                if (items.Count == 1) {
+                                    object id = message.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                                    newestId = id is int[] ? string.Join(".", Array.ConvertAll((int[])id, x => x.ToString())) : Str(id);
+                                    if (!readAll) {
+                                        // The newest message is the one read last time,
+                                        // so the ones before it are as they were then.
+                                        if (newestId == restAfter) { foreach (var old in rest) if (items.Count < 4) items.Add(old); break; }
+                                        readAll = true;
+                                    }
+                                }
+                            }
+                            message = walker.GetPreviousSibling(message, whole);
+                        }
+                        if (readAll) {
+                            wholeAt = DateTime.Now; restAfter = newestId;
+                            rest = items.Count > 0 ? items.GetRange(1, items.Count - 1) : null;
+                        }
+                        if (items.Count > 0) empty = 0; else empty++;
+                        var seen = new StringBuilder();
+                        foreach (var one in items) seen.Append(one["label"]).Append('|').Append(one["state"]).Append('|').Append(one["text"]).Append('|').Append(one["link"]).Append('\n');
+                        string now = seen.ToString();
+                        if (now != lastSeen && Int(shared["gen"]) == myGen) {
+                            lastSeen = now;
+                            shared["items"] = items.ToArray();
+                            shared["version"] = Int(shared["version"]) + 1;
+                        }
+                    }
+                } catch { container = null; }
+                // (150 ms until 2026-10-12: a new step then showed up to 0.15 s
+                // after VS Code, however fast the rest was.)
+                int wait = busy ? 40 : 4000;
+                // A long wait is cut short when the player asks for words again
+                // or wants the helper to end.
+                for (int slept = 0; slept < wait && !Flag(shared["stop"]) && Int(shared["gen"]) == myGen; slept += 40) {
+                    Thread.Sleep(Math.Min(40, wait - slept));
+                    if (!busy && Flag(shared["want"])) break;
                 }
             }
-            catch { $container = $null }
-            # (150 ms until 2026-10-12: a new step then showed up to 0.15 s
-            # after VS Code, however fast the rest was.)
-            Start-Sleep -Milliseconds $(if ($busy) { 40 } else { 4000 })
         }
+    }
+}
+'@
+        }
+        [MiniPlayerLive.Reader]::Run($shared)
     }
     $startLiveHelper = {
         try {

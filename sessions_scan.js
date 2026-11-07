@@ -243,6 +243,12 @@ function tick() {
     let aliveAge = Infinity;
     try { aliveAge = Date.now() - fs.statSync(alive).mtimeMs; } catch {}
     if (aliveAge > 20000 && Date.now() - started > 30000) { try { if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) fs.unlinkSync(pidFile); } catch {} process.exit(0); }
+    // Another scanner took over (two started close together after the
+    // player restarted): the one named in the file stays, this one goes.
+    // (Before, both ran for as long as the player stayed open.)
+    let owner = 0; try { owner = Number(fs.readFileSync(pidFile, 'utf8')); } catch {}
+    if (owner && owner !== process.pid) { let ownerRuns = false; try { process.kill(owner, 0); ownerRuns = true; } catch {} if (ownerRuns) process.exit(0); }
+    if (!owner) { try { fs.writeFileSync(pidFile, String(process.pid)); } catch {} }
     const chats = scan();
     const text = JSON.stringify(chats);
     if (text !== last) {

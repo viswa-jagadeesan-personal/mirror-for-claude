@@ -56,7 +56,10 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; backg
 header .logo { color: var(--ink); font-size: 16px; width: 14px; text-align: center; flex: none; }
 header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 /* the phase tag gives way before anything sticks out (narrow phone, large text) */
-header .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Whole at normal widths (shrinking even a fraction of a pixel drew "…");
+   it may shrink only on a narrow screen. */
+header .pill { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) { header .pill { flex-shrink: 1; } }
 header .name { flex-shrink: 1000; }   /* the chat's title gives way first, the tag only when the title has none left */
 header .grow { flex: 1 1 0; min-width: 0; }
 .icon { background: none; border: 0; border-radius: 4px; padding: 0; color: var(--text); cursor: pointer; line-height: 1; font-size: 13px; height: 18px; min-width: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -83,6 +86,10 @@ header .grow { flex: 1 1 0; min-width: 0; }
 body.tiny #usage { display: none !important; }
 #usage.capwarn .fill { background: var(--approval); } #usage.capover .fill { background: var(--failed); }
 #usage.capover .lab { color: var(--failed); }
+/* Right-to-left pages (Arabic): chat text keeps its own direction (an English
+   reply stays left to right), code is always left to right. */
+.reply p, .reply li, .reply h1, .reply h2, .reply h3, .reply h4, .user, .chat .t, .chat .s, .head .d, header .name, .thought, .note, .oq .tx { unicode-bidi: plaintext; }
+pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-bidi: isolate; }
 #conn { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; display: none; }
 #conn.off { display: block; }
 
@@ -315,7 +322,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 const key = new URLSearchParams(location.search).get('t');
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
-const WORDS = ['Pondering', 'Working', t('Thinking'), 'Considering', 'Crafting', 'Mulling'];
+const WORDS = ['Pondering', 'Working', 'Thinking', 'Considering', 'Crafting', 'Mulling'];   // Claude's own words, kept in English
 const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
 const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: '{{asset:dot_read.svg}}', ring: '{{asset:dot_run.svg}}' };
 // Languages: the page's words in the browser's language, or the one picked in
@@ -540,8 +547,8 @@ function maskAll() {
 function drawContext() {
   const c = S && S.smart && S.smart.context; const b = $('bCtx');
   const p = c && c.window ? Math.max(0, Math.min(100, Math.round(c.share * 100))) : 0;
-  // Hidden until there is something to show; labelled, so "64%" is not a riddle.
-  if (!p) { b.hidden = true; return; }
+  // Shown once it matters (half full or more); labelled, so "64%" is not a riddle.
+  if (p < 50) { b.hidden = true; return; }
   b.hidden = false; $('ctxText').textContent = 'memory ' + p + '%'; $('ctxFill').style.width = p + '%';
   b.classList.toggle('warn', p >= 70 && p < 85); b.classList.toggle('full', p >= 85);
   b.title = 'Chat memory: ' + p + '% of ' + Math.round(c.window / 1000) + 'K used. Click to compact it now.';

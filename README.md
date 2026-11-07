@@ -7,6 +7,14 @@ Code, Cursor, Windsurf, JetBrains or any other editor.
 
 Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
+![The mini player at work: a task running, the weekly usage bar, minimizing the chats, an Allow request](docs/player-demo.gif)
+
+| Dark | Light | Phone |
+|---|---|---|
+| ![Dark theme](docs/player-dark.png) | ![Light theme](docs/player-light.png) | ![On a phone](docs/player-phone.png) |
+
+*Pictures made with made-up chats by `node selftest/make_demo.js`.*
+
 ## Set up (one command)
 
 ```sh
@@ -17,7 +25,7 @@ node install.js
 
 That is all. The installer:
 
-1. adds three small hooks to Claude Code's `settings.json`, pointing at this
+1. adds a few small hooks to Claude Code's `settings.json`, pointing at this
    folder (your other settings and hooks are kept, and a backup is saved
    first; a settings file with broken JSON is never touched);
 2. notes the folder in `~/.claude/mirror-for-claude.json`, so the folder can live
@@ -35,6 +43,7 @@ as before when you are not using the player.
 | `node install.js --dry-run` | show what set up would change |
 | `node install.js --uninstall` | take the hooks, note and add-on out again |
 | `node install.js --no-addon` | set up without the editor add-on |
+| `node install.js --report` | a zip in Downloads to send with a problem report (logs and settings, secrets removed) |
 
 `CLAUDE_CONFIG_DIR` is honoured if you keep Claude's folder somewhere else.
 
@@ -88,6 +97,17 @@ and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
   the staging area and ignored files are never touched). The smart menu lists
   the snapshots, says what would change and asks before putting files back;
   how things were before the undo is saved too.
+- **Failed chats**: a red *Failed* tag with the reason (usage limit, servers busy, login expired ...) when Claude stops on an error, and an alert.
+- **Continue by itself** after a usage limit (off by default): "continue" is sent to that chat when the limit resets.
+- **Send later**: a message sent when a chat finishes, or at a time.
+- **Changes of the last task**, file by file, with Keep or Put back.
+- **Helpers**: agents and background commands shown as a tree under their chat.
+- **Phone over Wi-Fi**: open the player on your phone by scanning a QR code (off by default, its own key).
+- **Alerts** to your phone (ntfy), Slack, Discord, Teams or any web hook, with **quiet hours**.
+- **Spending caps** on the real weekly, daily and 5-hour use: warned at 80%, asked (or stopped) at the cap.
+- **Codex CLI** chats in the list too; chats in **WSL**, and extra folders (SSH mounts, dev containers).
+- **Tray dot** (Windows): red when Claude needs you, blue while it works, green when it finished.
+- **Screen-share mode** hides paths, e-mails and keys; **text size**; 9 languages in the browser player (English, Español, Português, Français, Deutsch, 日本語, 中文, हिन्दी, العربية).
 - **Weekly usage bar** right under the top bar: how much of your plan's 7-day
   limit is used, filling from left to right, with the reset time on hover. The
   real number from Claude (the one `/usage` shows), asked at most every 5
@@ -136,9 +156,24 @@ view, `s` sound, `q` quit. `node mirror.js --tiny` starts in the one-line view.
 Everything stays on your computer. The window player's server listens on
 `127.0.0.1` only, every request needs a random key that changes at each
 start, and requests from other web pages are refused. Chat text is always
-shown as text, never run as HTML. Nothing is sent anywhere unless you turn on
-phone alerts in the Windows player. Phone answers only count when they carry
+shown as text, never run as HTML. Phone answers only count when they carry
 the request's own random secret.
+
+What can leave the computer, and only when you turn it on:
+
+- **Phone over Wi-Fi** (gear menu, this computer only): the player also
+  listens on your home network with its own key, new each time; turning it off
+  ends that key. A phone can read and answer, but cannot undo files, move
+  windows or switch the Wi-Fi mode.
+- **Alerts**: to your ntfy topic and / or a chat app's web hook (Slack,
+  Discord, Teams), with quiet hours.
+- **The weekly usage bar** asks Claude's own usage address
+  (`api.anthropic.com`, what `/usage` shows) with the login Claude Code saved,
+  at most every 5 minutes. The login is sent only there and never written
+  anywhere. Set `MINI_PLAYER_NO_LIMITS=1` to turn this off.
+
+`node install.js --report` makes a zip for a problem report with secrets
+removed; nothing is sent, you choose whom to give it.
 
 ## Tests
 
@@ -148,6 +183,12 @@ the request's own random secret.
 - Windows window player: `powershell -File selftest\rig\run_all.ps1` runs on a
   separate test copy; `-NoMouse` and `-NoKeys` skip the parts that move the
   mouse or press keys.
+- A real Android phone over USB (adb, USB debugging on):
+  `node selftest/phone_web_test.js` opens the player in the phone's Chrome
+  through the cable and checks layout, touches, QR codes and speed.
+- Claude Code's record format: `node selftest/format_check.js` makes one tiny
+  real chat and runs every reader on it (also weekly on GitHub with an
+  `ANTHROPIC_API_KEY` secret, `.github/workflows/record-format.yml`).
 
 ## Troubleshooting
 

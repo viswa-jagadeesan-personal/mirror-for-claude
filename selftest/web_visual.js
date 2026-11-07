@@ -73,6 +73,8 @@ const AUDIT = String(function audit() {
   const W = document.documentElement.getBoundingClientRect().width; const H = window.visualViewport ? visualViewport.height : innerHeight;
   const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0; };
   const name = (el) => el.id ? '#' + el.id : (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : el.tagName.toLowerCase()) + (el.textContent ? ' "' + el.textContent.trim().slice(0, 18) + '"' : '');
+  // The page's script ran to the end and has its data (a script error once left it on "Loading…").
+  try { if (!S || !S.chats) bad('the page did not start (no data drawn)'); } catch (e) { bad('the page did not start: ' + e.message); }
   if (document.documentElement.scrollWidth > W + 1) bad('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + W);
   // Fixed parts (top bar, usage, chat heading, message box, boxes) never stick out.
   for (const el of document.querySelectorAll('header *, #usage *, .listbar *, #send *, #boxes *, .menu *, #sheet .panel *')) {
@@ -114,8 +116,17 @@ const AUDIT = String(function audit() {
   }
   // The phase tag in the top bar is whole at normal sizes (it may shrink only
   // on a narrow phone with large text).
-  const tag = document.getElementById('topPill');
-  if (vis(tag) && W >= 360 && !(parseFloat(getComputedStyle(document.body).zoom) > 1) && tag.scrollWidth > tag.clientWidth + 1) bad('the phase tag in the top bar is cut: ' + tag.textContent);
+  const tag = document.getElementById('topPill'); out.info.tag = tag ? tag.textContent + ' ' + tag.scrollWidth + '/' + tag.clientWidth : '';
+  // Exact widths: a cut of a fraction of a pixel already draws "…".
+  if (vis(tag) && W > 380 && !(parseFloat(getComputedStyle(document.body).zoom) > 1)) {
+    const rg = document.createRange(); rg.selectNodeContents(tag); const textW = rg.getBoundingClientRect().width;
+    const cs = getComputedStyle(tag); const room = tag.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (textW > room + 0.05) bad('the phase tag in the top bar is cut: ' + tag.textContent + ' (' + textW.toFixed(2) + ' > ' + room.toFixed(2) + ')');
+  }
+  // The message box's buttons stay on one line at normal sizes (they may wrap
+  // only on a narrow phone or with large text).
+  const plus = document.getElementById('bPlus'); const go = document.getElementById('bSend');
+  if (vis(plus) && vis(go) && W >= 400 && !(parseFloat(getComputedStyle(document.body).zoom) > 1) && Math.abs(plus.getBoundingClientRect().top + plus.getBoundingClientRect().height / 2 - (go.getBoundingClientRect().top + go.getBoundingClientRect().height / 2)) > 4) bad('the message box buttons wrap onto two lines');
   // The chat list ends on a whole row, not in the middle of one.
   const list = document.getElementById('chats');
   if (vis(list) && list.scrollHeight > list.clientHeight + 1) {
@@ -170,7 +181,7 @@ const AUDIT = String(function audit() {
 async function main() {
   // The page's own script must at least be valid (a broken string once stopped
   // the whole page from drawing anything).
-  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { new Function(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
+  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { new Function(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace('{{i18n}}', '{}')); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
   const browser = smart.findBrowser();
   if (!browser) { console.log('SKIP  No Chrome or Edge found'); return 0; }
   if (typeof WebSocket === 'undefined') { console.log('SKIP  needs Node 22 or newer (built-in WebSocket)'); return 0; }
@@ -204,12 +215,15 @@ async function main() {
     await sleep(500);
     await run(`localStorage.clear(); localStorage.setItem('mirror.theme', JSON.stringify(${JSON.stringify(theme.t)})); ${extra || ''} true`);
     await send('Page.reload', {});
-    await sleep(1600);
+    await sleep(1200);
+    // Then until the page has its first data (a busy computer can take longer).
+    for (let i = 0; i < 60; i++) { let ready = false; try { ready = await run('typeof S !== "undefined" && !!S && !!S.chats'); } catch {} if (ready) break; await sleep(100); }
+    await sleep(300);
   };
   const audit = async (label) => {
     const r = await run(`(${AUDIT})()`);
     problems += r.problems.length;
-    report.push(`${r.problems.length ? 'FAIL' : 'ok  '}  ${label}  ${r.info.usage || ''}  worst text ${r.info.worstContrast}` + r.problems.map((p) => '\n        - ' + p).join(''));
+    report.push(`${r.problems.length ? 'FAIL' : 'ok  '}  ${label}  ${r.info.usage || ''}  worst text ${r.info.worstContrast}  tag ${r.info.tag || ''}` + r.problems.map((p) => '\n        - ' + p).join(''));
     return r;
   };
   // Waits up to 5 s for the element (the page draws after its first state arrives), then clicks it.
@@ -266,6 +280,18 @@ async function main() {
     fs.writeFileSync(path.join(bridge, 'question.json'), JSON.stringify({ id: 'q1', session: 'working', input: { questions: [{ question: 'Which theme should be the default?', header: 'Theme', multiSelect: false, options: [{ label: 'Dark', description: 'Like VS Code dark' }, { label: 'Light', description: 'Bright' }, { label: 'System', description: 'Follow the computer' }] }, { question: 'Show the weekly bar?', header: 'Usage', options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] } }));
     for (const theme of [themes[2], themes[3]]) { await load(sizes[0], theme); await audit(`${theme.n} phone360 question`); await shot(`${theme.n}_phone360_question`); }
     fs.unlinkSync(path.join(bridge, 'question.json'));
+    // Languages: long German words, Japanese, Hindi, and Arabic right to left.
+    for (const lang of ['de', 'ja', 'hi', 'ar']) {
+      for (const size of [sizes[0], sizes[3]]) {
+        await load(size, themes[2], `localStorage.setItem('mirror.lang', JSON.stringify('${lang}'));`);
+        const info = await run(`({ lang: document.documentElement.lang, dir: document.documentElement.dir, tag: (document.querySelector('#chats .pill') || {}).textContent, usage: document.querySelector('#usage .lab').textContent })`);
+        const want = { de: 'In Arbeit', ja: '', hi: '', ar: '' }[lang];
+        if (info.lang !== lang || (lang === 'ar') !== (info.dir === 'rtl') || /^(Processing|Done|Waiting)$/.test(info.tag || '')) { problems++; report.push(`FAIL  ${lang}: language not applied ${JSON.stringify(info)}`); } else report.push(`ok    ${lang} ${size.n}: tag "${info.tag}", bar "${info.usage}"${info.dir === 'rtl' ? ', right to left' : ''}`);
+        await audit(`dark ${size.n} language ${lang}`);
+        await shot(`lang_${lang}_${size.n}`);
+      }
+    }
+    await load(sizes[3], themes[2], "localStorage.setItem('mirror.lang', JSON.stringify('en'));");
     // Screen-share mode: paths, e-mails and keys masked; off again = real text.
     await load(sizes[3], themes[2], "localStorage.setItem('mirror.share', 'true');");
     let sh = await run(`({ conv: document.getElementById('conv').textContent, chats: document.getElementById('chats').innerHTML })`);

@@ -172,6 +172,23 @@ Check 'window: clicking it again follows the newest chat' $back (Rig '"$($live.p
 $asked = Wait-Rig '$script:phaseShown -eq "approval"' 6000
 Check 'window: phase tag shows Approval while Claude asks' $asked (Rig '"$($script:phaseShown)"')
 
+# Narrow window: the tag shrinks to a dot so the chat's heading keeps room
+# (at 313 px the heading had vanished, 2026-11-07); wide: the full word.
+$widthBefore = (Rig '"$($window.Width)"').Trim()
+$titleBefore = (Rig '"$($live.customTitle)"').Trim()
+[void](Rig '$window.Width = 300; $live.customTitle = "A fairly long chat heading for the test"; & $refresh; "ok"')
+$small = Wait-Rig '$($window.UpdateLayout(); & $phaseFit; $window.UpdateLayout(); $script:phaseCompact)' 4000
+$r = RigJson '@{ compact = $script:phaseCompact; title = [int]$ui.TitleText.ActualWidth; dot = ($phaseHolder.Content -eq $script:phaseDot) } | ConvertTo-Json -Compress'
+Check 'window: narrow window shows the tag as a dot' ($small -and $r.dot) "$r"
+Check 'window: narrow window keeps 90 px or more for the heading' ($r.title -ge 90) "$r"
+[void](Rig '$window.Width = 560; "ok"')
+$wide = Wait-Rig '$($window.UpdateLayout(); & $phaseFit; $window.UpdateLayout(); -not $script:phaseCompact)' 4000
+$r = RigJson '@{ compact = $script:phaseCompact; full = ($phaseHolder.Content -eq $script:phaseFull); tip = "$($phaseHolder.ToolTip)" } | ConvertTo-Json -Compress'
+Check 'window: wide window shows the full word again' ($wide -and $r.full) "$r"
+Check 'window: the tooltip names the phase' ($r.tip -like 'Approval: *') "$r"
+$widthBack = if ($widthBefore -match '^[\d.]+$') { $widthBefore } else { '[double]::NaN' }
+[void](Rig "`$window.Width = $widthBack; `$live.customTitle = '$titleBefore'; 'ok'")
+
 # The open list shows every chat; with none, the empty note.
 [void](Rig '$script:chatsOpen = $true; & $chatsRender; "ok"')
 $r = RigJson '@{ head = "$($chatsStack.Children[0].Children[$chatsStack.Children[0].Children.Count - 1].Text)" } | ConvertTo-Json -Compress'

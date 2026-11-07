@@ -440,21 +440,52 @@ $phaseNow = {
     if ($live.path) { return 'waiting' }
     ''
 }
+# In a narrow window the full tag left the chat's heading no room at all
+# (2026-11-07: at 313 px only the tag and the buttons showed). When the tag
+# would leave the heading less than it needs (at most 110 px), it shrinks to
+# a dot of the same colours; its tooltip still names the phase.
+$script:phaseCompact = $false; $script:phaseFull = $null; $script:phaseDot = $null
+$phaseProbe = New-Object System.Windows.Controls.TextBlock
+$phaseFit = {
+    if (-not $script:phaseFull -or -not $phaseHolder.Content) { return }
+    $inf = New-Object System.Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)
+    $script:phaseFull.Measure($inf); $fullW = $script:phaseFull.DesiredSize.Width
+    $title = $ui.TitleText
+    # Room the heading would have next to the full tag.
+    $room = $title.ActualWidth + $phaseHolder.ActualWidth - $fullW
+    $phaseProbe.FontFamily = $title.FontFamily; $phaseProbe.FontSize = $title.FontSize; $phaseProbe.Text = $title.Text
+    $phaseProbe.Measure($inf)
+    $need = [Math]::Min($phaseProbe.DesiredSize.Width + $title.Margin.Left + $title.Margin.Right, 110)
+    $compact = $room -lt $need
+    if ($compact -ne $script:phaseCompact) {
+        $script:phaseCompact = $compact
+        $phaseHolder.Content = if ($compact) { $script:phaseDot } else { $script:phaseFull }
+    }
+}
 $phaseRender = {
     $state = & $phaseNow
-    if ($state -eq $script:phaseShown) { return }
+    if ($state -eq $script:phaseShown) { & $phaseFit; return }
     $script:phaseShown = $state
-    if (-not $state) { $phaseHolder.Content = $null; return }
+    if (-not $state) { $phaseHolder.Content = $null; $script:phaseFull = $null; return }
     $names = @{ approval = 'Approval'; working = 'Processing'; compacting = 'Compacting'; done = 'Done'; waiting = 'Waiting'; idle = 'Idle' }
-    $phaseHolder.Content = & $chatsTag $state $names[$state]
-    & $chatsPaintTheme $phaseHolder.Content
-    $phaseHolder.ToolTip = switch ($state) {
+    $script:phaseFull = & $chatsTag $state $names[$state]
+    # The small form: the same pill with a dot in the tag's colour.
+    $look = $chatsLook[$state]; if (-not $look) { $look = $chatsLook.idle }
+    $dot = New-Object System.Windows.Shapes.Ellipse
+    $dot.Width = 7; $dot.Height = 7; $dot.Fill = & $featBrush $look.fg
+    $script:phaseDot = New-Object System.Windows.Controls.Border
+    $script:phaseDot.CornerRadius = 3; $script:phaseDot.Padding = '5,5,5,5'; $script:phaseDot.Background = & $featBrush $look.bg
+    $script:phaseDot.VerticalAlignment = 'Center'; $script:phaseDot.Child = $dot
+    $phaseHolder.Content = if ($script:phaseCompact) { $script:phaseDot } else { $script:phaseFull }
+    & $chatsPaintTheme $script:phaseFull
+    & $chatsPaintTheme $script:phaseDot
+    $phaseHolder.ToolTip = "$($names[$state]): " + $(switch ($state) {
         'approval' { 'Claude needs your OK or your answer' }
         'working' { 'Claude is working' }
         'compacting' { 'Claude is shrinking its memory of this chat' }
         'done' { 'Claude finished. Your turn.' }
         default { 'Your turn' }
-    }
+    })
 }
 
 # ---------------------------------------------------------------- the tiny closed bar

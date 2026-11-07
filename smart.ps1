@@ -608,6 +608,10 @@ $smartOpenMenu = {
             (& $smartItem 'Live preview of the page' { & $smartOpenPreview }),
             (& $smartItem 'Voice commands' { & $smartVoiceToggle } -Check ([bool]$script:smartVoice))
         )) { [void]$smartMenu.Items.Add($i) }
+    if ($accessMenuItems) {
+        [void]$smartMenu.Items.Add((New-Object System.Windows.Controls.Separator))
+        foreach ($i in (& $accessMenuItems)) { [void]$smartMenu.Items.Add($i) }
+    }
     if ($script:smartLastSummary) {
         [void]$smartMenu.Items.Add((New-Object System.Windows.Controls.Separator))
         $s = $script:smartLastSummary

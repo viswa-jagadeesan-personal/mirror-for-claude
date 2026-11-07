@@ -55,7 +55,9 @@ img { display: block; }
 header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); flex: none; min-width: 0; }
 header .logo { color: var(--ink); font-size: 16px; width: 14px; text-align: center; flex: none; }
 header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-header .pill { flex: none; }
+/* the phase tag gives way before anything sticks out (narrow phone, large text) */
+header .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+header .name { flex-shrink: 1000; }   /* the chat's title gives way first, the tag only when the title has none left */
 header .grow { flex: 1 1 0; min-width: 0; }
 .icon { background: none; border: 0; border-radius: 4px; padding: 0; color: var(--text); cursor: pointer; line-height: 1; font-size: 13px; height: 18px; min-width: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 @media (hover: hover) { .icon:hover { color: var(--strong); background: var(--pick); } }   /* a tap must not leave it lit */
@@ -191,7 +193,7 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
 .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 5px 10px; border-radius: 4px; cursor: pointer; color: var(--text); }
 .menu button:hover { background: var(--pick); }
 .menu .sep { height: 1px; background: var(--edge); margin: 4px 2px; }
-.menu .info { color: var(--dim); font-size: 11.5px; padding: 4px 10px; white-space: normal; }
+.menu .info { color: var(--boxdim); font-size: 11.5px; padding: 4px 10px; white-space: normal; }
 #sheet { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.45); display: none; padding: 10px; }
 #sheet.on { display: flex; }
 #sheet .panel { background: var(--bg); border: 1px solid var(--edge); border-radius: 8px; margin: auto; width: 100%; max-height: 100%; display: flex; flex-direction: column; padding: 12px; gap: 8px; min-width: 0; }
@@ -225,7 +227,7 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
 .mbox textarea { flex: 1; border: 0; background: transparent; padding: 0; min-height: 18px; max-height: 120px; font-size: 13px; line-height: 18px; color: var(--text); }
 .mbox textarea::placeholder { color: var(--hint); }
 .mbox textarea:focus { outline: none; }
-.mbox .bottom { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px 10px; min-width: 0; }
+.mbox .bottom { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px 10px; min-width: 0; flex-wrap: wrap; row-gap: 4px; }   /* wraps instead of sticking out (large text) */
 .mbox .plus { font-size: 20px; line-height: 24px; min-width: 18px; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
 .mbox .tool-ico { width: 16px; height: 16px; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
 .mbox .clock { display: flex; gap: 5px; align-items: center; font-size: 12px; flex: none; }
@@ -278,10 +280,10 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <span class="grow"></span>
   <span id="tinyline"></span>
   <span id="conn" title="Connected"></span>
-  <button class="icon" id="bList" title="Chat list (L)" aria-pressed="true">▤</button>
-  <button class="icon" id="bMenu" title="Smart menu: hand-off note, search, export, weekly report, undo">☰</button>
-  <button class="icon gear" id="bGear" title="Sound and theme (S, T)"><img class="ring" src="{{asset:gear_ring.png}}" alt=""><img class="hole" src="{{asset:gear_hole.svg}}" alt=""></button>
-  <button class="icon" id="bTiny" title="Tiny view (M)">–</button>
+  <button class="icon" id="bList" title="Chat list (L)" aria-label="Chat list" aria-pressed="true">▤</button>
+  <button class="icon" id="bMenu" title="Smart menu: hand-off note, search, export, weekly report, undo" aria-label="Smart menu">☰</button>
+  <button class="icon gear" id="bGear" title="Sound and theme (S, T)" aria-label="Settings: sound, theme, text size"><img class="ring" src="{{asset:gear_ring.png}}" alt=""><img class="hole" src="{{asset:gear_hole.svg}}" alt=""></button>
+  <button class="icon" id="bTiny" title="Tiny view (M)" aria-label="Tiny view">–</button>
   <button class="icon" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button>
 </header>
 <div id="usage" role="meter" aria-label="Weekly usage" aria-valuemin="0" aria-valuemax="100"><div class="row1"><span class="lab" id="usageLab">Weekly (7 day)</span><span class="pct" id="usagePct"></span></div><div class="track"><div class="fill" id="usageFill"></div></div></div>
@@ -292,9 +294,9 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 <div id="send">
   <div id="outq" aria-label="Messages waiting to be sent"></div>
   <div class="mbox" id="mbox">
-    <div class="top"><textarea id="msg" rows="1" placeholder="Message Claude in VS Code (Enter to send)"></textarea><button class="tool-ico" id="bMic" title="Speak your message"><img src="{{asset:mic.svg}}" width="16" height="16" alt="Speak"></button></div>
+    <div class="top"><textarea id="msg" rows="1" aria-label="Message to Claude" placeholder="Message Claude in VS Code (Enter to send)"></textarea><button class="tool-ico" id="bMic" title="Speak your message"><img src="{{asset:mic.svg}}" width="16" height="16" alt="Speak"></button></div>
     <div class="bottom">
-      <button class="plus" id="bPlus" title="Mention a file (@)">+</button>
+      <button class="plus" id="bPlus" title="Mention a file (@)" aria-label="Mention a file">+</button>
       <button class="tool-ico" id="bSlash" title="Commands (/)"><img src="{{asset:slash.svg}}" width="16" height="16" alt="/"></button>
       <span class="clock" id="cache" title="Minutes the saved context stays cached"><img class="tool-ico" src="{{asset:clock.svg}}" width="16" height="16" alt=""><span id="cacheText">–</span></span>
       <span class="chip" id="chip"><span id="model">Claude</span><span class="e" id="effort"></span></span>
@@ -319,7 +321,7 @@ const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: 
 const store = { get(k, d) { try { const v = localStorage.getItem('mirror.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('mirror.' + k, JSON.stringify(v)); } catch {} } };
 let S = null; let frame = 0; let follow = true;
-const prefs = { folded: store.get('folded', false), list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
+const prefs = { scale: store.get('scale', 1), share: store.get('share', false), folded: store.get('folded', false), list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The device's own clock style: "9:15 AM" in the US (as in the design),
 // "09:15" where the 24-hour clock is used.
@@ -385,7 +387,7 @@ function drawChats() {
   const folded = !!prefs.folded;
   el.classList.toggle('folded', folded);
   let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">Chats</span>' + (busy ? ' - ' + busy + ' busy' : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">All</button>' : '') +
-    '<button class="fold" id="bFold" aria-expanded="' + !folded + '" title="' + (folded ? 'Show the chats' : 'Minimize the chats') + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
+    '<button class="fold" id="bFold" aria-expanded="' + !folded + '" aria-label="' + (folded ? 'Show the chats' : 'Minimize the chats') + '" title="' + (folded ? 'Show the chats' : 'Minimize the chats') + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
   if (folded) { el.innerHTML = h; return; }
   if (!S.chats.length) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
   for (const c of S.chats) {
@@ -496,12 +498,35 @@ function drawUsage() {
   el.title = 'Weekly limit (7 days): ' + p + '% used, ' + (100 - p) + '% left' + (w.resets_at ? '\nResets ' + resetWords(w.resets_at) : '') + five + (cp.today !== null && cp.today !== undefined ? '\nUsed today: ' + cp.today + '% of the week' : '') + capWords + '\nUpdated ' + resetWords(L.time).replace(/^today /, '');
   $('usageLab').textContent = cp.over.length ? 'Weekly (7 day) · cap reached' : 'Weekly (7 day)';
 }
+// Screen-share mode: file paths, e-mail addresses, keys, tokens and network
+// addresses are masked in everything the page shows (text and tooltips), for
+// streams and demos. Done on the drawn page, so nothing is missed by a path
+// that draws without it.
+const MASKS = [
+  [/[A-Za-z]:\\(?:[^\\\s"'<>|*?]+\\)*[^\\\s"'<>|*?]*/g, '‹path›'],
+  [/(?:~|\/(?:Users|home|root|var|etc|opt|mnt|workspaces|tmp|private))(?:\/[^\s"'<>]*)?/g, '‹path›'],
+  [/[\w.+-]+@[\w-]+\.[\w.-]+/g, '‹email›'],
+  [/\b(?:sk-(?:ant-)?|gh[pousr]_|xox[bpas]-|AKIA|AIza)[A-Za-z0-9_\-]{8,}/g, '‹key›'],
+  [/\b[A-Za-z0-9_\-]{32,}\b/g, '‹token›'],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, '‹address›'],
+];
+const mask = (t) => MASKS.reduce((s, [re, to]) => s.replace(re, to), String(t));
+function maskAll() {
+  if (!prefs.share) return;
+  for (const root of [$('topName'), $('chats'), $('conv'), $('boxes'), $('smart'), $('sheetPanel'), $('outq'), $('tinyline')]) {
+    if (!root) continue;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const m = mask(n.nodeValue); if (m !== n.nodeValue) n.nodeValue = m; }
+    for (const el of [root, ...root.querySelectorAll('[title]')]) { const t = el.getAttribute && el.getAttribute('title'); if (t) { const m = mask(t); if (m !== t) el.setAttribute('title', m); } }
+  }
+}
 // The chat's memory (context window) and Compact now.
 function drawContext() {
   const c = S && S.smart && S.smart.context; const b = $('bCtx');
-  if (!c || !c.window) { b.hidden = true; return; }
-  const p = Math.max(0, Math.min(100, Math.round(c.share * 100)));
-  b.hidden = false; $('ctxText').textContent = p + '%'; $('ctxFill').style.width = p + '%';
+  const p = c && c.window ? Math.max(0, Math.min(100, Math.round(c.share * 100))) : 0;
+  // Hidden until there is something to show; labelled, so "64%" is not a riddle.
+  if (!p) { b.hidden = true; return; }
+  b.hidden = false; $('ctxText').textContent = 'memory ' + p + '%'; $('ctxFill').style.width = p + '%';
   b.classList.toggle('warn', p >= 70 && p < 85); b.classList.toggle('full', p >= 85);
   b.title = 'Chat memory: ' + p + '% of ' + Math.round(c.window / 1000) + 'K used. Click to compact it now.';
 }
@@ -626,6 +651,10 @@ function gearMenu(anchor) {
     { id: 'list', label: (prefs.list ? '✓ ' : '   ') + 'Chat list', run: () => toggle('list') },
     ...(onThisComputer ? [{ id: 'phone', label: '   Phone over Wi-Fi (QR code)…', run: phoneSheet },
       { id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + 'Continue by itself when a usage limit resets', run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? 'Will continue by itself after a usage limit' : 'Auto-continue is off') : r.error); } }] : []),
+    { id: 'share', label: (prefs.share ? '✓ ' : '   ') + 'Screen-share mode (hide paths, emails, keys)', run: () => { toggle('share'); toast(prefs.share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off'); } },
+    '-',
+    { info: 'Text size: ' + Math.round(prefs.scale * 100) + '%' },
+    ...[[0.9, 'Smaller'], [1, 'Normal'], [1.15, 'Larger'], [1.3, 'Largest']].map(([v, n]) => ({ id: 'scale-' + v, label: (prefs.scale === v ? '● ' : '○ ') + 'Text: ' + n, run: () => { prefs.scale = v; store.set('scale', v); setPrefs(); } })),
     '-',
     ...['system', 'dark', 'light', 'contrast'].map((t) => ({ id: 'theme-' + t, label: (prefs.theme === t ? '● ' : '○ ') + 'Theme: ' + t, run: () => { prefs.theme = t; store.set('theme', t); setTheme(); } })),
   ]);
@@ -641,7 +670,7 @@ async function phoneSheet() {
   }
   sheet('<h3>Phone over Wi-Fi is on</h3><div class="qrbox">' + r.svg + '</div><div class="msg">Scan this with the phone\'s camera (same Wi-Fi). Or type the address:</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn danger" id="lanOff">Turn off</button><button class="btn" data-sheet="close">Close</button></div>');
 }
-function sheet(html) { $('sheetPanel').innerHTML = html; $('sheet').classList.add('on'); }
+function sheet(html) { $('sheetPanel').innerHTML = html; $('sheet').classList.add('on'); maskAll(); }
 function closeSheet() { $('sheet').classList.remove('on'); $('sheetPanel').innerHTML = ''; }
 async function handoff() {
   const r = await post('/smart', { action: 'handoff' });
@@ -744,7 +773,7 @@ function watchFinished() {
 function apply(next) {
   const first = !S;
   S = next;
-  drawTop(); drawUsage(); drawChats(); drawConv(); drawBoxes(); drawBusy(); drawSmart(); drawMeta(); drawContext(); drawOutbox(); watchFinished();
+  drawTop(); drawUsage(); drawChats(); drawConv(); drawBoxes(); drawBusy(); drawSmart(); drawMeta(); drawContext(); drawOutbox(); watchFinished(); maskAll();
   // The info line and boxes appear after the conversation is drawn and take
   // room from it: follow the newest line again (it hid under the info line).
   $('send').style.display = prefs.tiny ? 'none' : 'block';
@@ -764,6 +793,11 @@ setInterval(() => { frame++; if (S) drawBusy(); }, 120);
 function setTheme() { if (prefs.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', prefs.theme); $('bGear').title = 'Sound and theme (now: ' + prefs.theme + ')'; }
 function setPrefs() {
   $('bList').setAttribute('aria-pressed', prefs.list);
+  // Text size: the whole page scales (sizes are in px, as in the design).
+  document.body.style.zoom = prefs.scale && prefs.scale !== 1 ? String(prefs.scale) : '';
+  document.body.classList.toggle('share', !!prefs.share);
+  // Draw everything again (turning screen-share mode off brings the real text back).
+  convKey = ''; boxKey = ''; outqKey = '';
   document.body.classList.toggle('tiny', prefs.tiny); $('bTiny').textContent = prefs.tiny ? '□' : '–'; $('bTiny').title = prefs.tiny ? 'Full view (M)' : 'Tiny view (M)';
   setTheme(); if (S) apply(S);
 }
@@ -846,6 +880,7 @@ $('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $
 $('bLater').onclick = (e) => { e.stopPropagation(); openMenu($('bLater'), [{ id: 'fin', label: 'Send when this chat finishes', run: () => sendLater('finish') }, { id: 'time', label: 'Send at a time…', run: () => sendLater('time') }]); };
 $('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
 document.addEventListener('keydown', async (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.chat[role=button]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.id === 'sq' && e.key === 'Enter') return runSearch();
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) return closeSheet();
   if (e.key === 'Escape') closeMenus();

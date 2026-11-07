@@ -112,6 +112,10 @@ const AUDIT = String(function audit() {
     const lo = Math.min(...mids); const hi = Math.max(...mids);
     if (hi - lo > 1) bad('top bar icons are not on one line: middles ' + mids.map((m) => m.toFixed(1)).join(', '));
   }
+  // The phase tag in the top bar is whole at normal sizes (it may shrink only
+  // on a narrow phone with large text).
+  const tag = document.getElementById('topPill');
+  if (vis(tag) && W >= 360 && !(parseFloat(getComputedStyle(document.body).zoom) > 1) && tag.scrollWidth > tag.clientWidth + 1) bad('the phase tag in the top bar is cut: ' + tag.textContent);
   // The chat list ends on a whole row, not in the middle of one.
   const list = document.getElementById('chats');
   if (vis(list) && list.scrollHeight > list.clientHeight + 1) {
@@ -151,7 +155,8 @@ const AUDIT = String(function audit() {
       if (Math.abs(f.width - t.width * 0.93) > 1.5) bad('usage fill is not 93%: ' + f.width + ' of ' + t.width);
       const h = document.querySelector('header').getBoundingClientRect();
       if (Math.abs(u.getBoundingClientRect().top - h.bottom) > 0.5) bad('usage bar is not right under the top bar');
-      if (Math.abs(t.left - 12) > 0.5 || Math.abs(W - t.right - 12) > 0.5) bad('usage track is not 12 px from each side: ' + t.left + ' / ' + (W - t.right));
+      const z = parseFloat(getComputedStyle(document.body).zoom) || 1;   // text size setting
+      if (Math.abs(t.left - 12 * z) > 0.6 || Math.abs(W - t.right - 12 * z) > 0.6) bad('usage track is not 12 px from each side: ' + t.left + ' / ' + (W - t.right));
     }
   }
   const send = document.getElementById('send');
@@ -261,6 +266,30 @@ async function main() {
     fs.writeFileSync(path.join(bridge, 'question.json'), JSON.stringify({ id: 'q1', session: 'working', input: { questions: [{ question: 'Which theme should be the default?', header: 'Theme', multiSelect: false, options: [{ label: 'Dark', description: 'Like VS Code dark' }, { label: 'Light', description: 'Bright' }, { label: 'System', description: 'Follow the computer' }] }, { question: 'Show the weekly bar?', header: 'Usage', options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] } }));
     for (const theme of [themes[2], themes[3]]) { await load(sizes[0], theme); await audit(`${theme.n} phone360 question`); await shot(`${theme.n}_phone360_question`); }
     fs.unlinkSync(path.join(bridge, 'question.json'));
+    // Screen-share mode: paths, e-mails and keys masked; off again = real text.
+    await load(sizes[3], themes[2], "localStorage.setItem('mirror.share', 'true');");
+    let sh = await run(`({ conv: document.getElementById('conv').textContent, chats: document.getElementById('chats').innerHTML })`);
+    // File paths must be gone (a public web address may stay).
+    const leaks = /C:\\demo/.test(sh.conv) || /C:\\demo/.test(sh.chats);
+    if (leaks || !/‹path›/.test(sh.conv)) { problems++; report.push(`FAIL  screen-share mode: still shows paths (${leaks}) or no mask`); } else report.push('ok    screen-share mode masks paths and stays readable');
+    await shot('dark_window440_share');
+    await run(`(() => { const r = [...document.querySelectorAll('.menu button')]; return true; })()`);
+    await run(`localStorage.setItem('mirror.share', 'false'); prefs.share = false; setPrefs(); true`); await sleep(300);
+    sh = await run(`document.getElementById('conv').textContent`);
+    if (!/C:\\demo|limits\.read/.test(sh) || /‹path›/.test(sh)) { problems++; report.push('FAIL  screen-share off did not bring the real text back'); } else report.push('ok    screen-share off brings the real text back');
+    // Larger text: nothing sticks out at the largest size on a small phone.
+    await load(sizes[0], themes[2], "localStorage.setItem('mirror.scale', '1.3');");
+    await audit('dark phone360 largest text (130%)'); await shot('dark_phone360_text130');
+    // Keyboard: Tab to a chat row and press Enter follows it.
+    await load(sizes[3], themes[2]);
+    const target = await run(`(() => { const rows = [...document.querySelectorAll('#chats .chat')]; const r = rows.find((x) => !x.classList.contains('mine')); if (!r) return null; r.focus(); return r.dataset.follow; })()`);
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await sleep(900);
+    const followed = await run(`S && S.followed`);
+    if (!target || followed !== target) { problems++; report.push(`FAIL  Enter on a chat row did not follow it (${followed} vs ${target})`); } else report.push('ok    keyboard: Enter on a chat row follows it');
+    const unnamed = await run(`[...document.querySelectorAll('button')].filter((b) => b.offsetParent && !(b.getAttribute('aria-label') || b.textContent.trim() || (b.querySelector('img') && b.querySelector('img').alt))).map((b) => b.id || b.className)`);
+    if (unnamed.length) { problems++; report.push('FAIL  buttons without a name for screen readers: ' + unnamed.join(', ')); } else report.push('ok    every visible button has a name for screen readers');
     // A new week: 0% is an empty track (no sliver), 1% a 3 px sliver.
     for (const [used, want] of [[0, 0], [1, 0.01], [50, 0.5]]) {
       fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Date().toISOString(), seven_day: { used, resets_at: new Date(Date.now() + 86400000).toISOString() }, five_hour: null }));

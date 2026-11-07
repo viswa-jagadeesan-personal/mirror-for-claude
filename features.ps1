@@ -57,6 +57,8 @@ $featDefaults = [ordered]@{
     quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval', 'cap')
     # Spending caps in percent of the plan's limits (caps.js; 0 = off), and what happens at a cap.
     capWeekly = 0; capFiveHour = 0; capDaily = 0; capAction = 'ask'
+    # Screen-share mode (blur) and text size (access.ps1).
+    shareMode = $false; textScale = 1
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
@@ -975,6 +977,9 @@ $usageApply = $null
 try { . (Join-Path $dir 'usage.ps1') } catch { & $featNote "usage.ps1 failed to load: $_" }
 # Tray dot with the most urgent state (tray.ps1).
 try { . (Join-Path $dir 'tray.ps1') } catch { & $featNote "tray.ps1 failed to load: $_" }
+# Screen-share mode and text size (access.ps1).
+$accessMenuItems = $null
+try { . (Join-Path $dir 'access.ps1') } catch { & $featNote "access.ps1 failed to load: $_" }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null

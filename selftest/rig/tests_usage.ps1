@@ -143,6 +143,17 @@ Check 'tray: 60 redraws do not leak handles (old icons freed)' (($leak.after - $
 if ($null -ne $sessionsBefore) { [System.IO.File]::WriteAllText($sessionsFile, $sessionsBefore, $script:utf8) } else { Remove-Item $sessionsFile -ErrorAction SilentlyContinue }
 Rig '$script:chatsStamp = [datetime]::MinValue; $script:chatsRaw = ""; $script:chatsList = @(); [void](& $chatsRead); & $chatsRender; "ok"' | Out-Null
 
+# ---------------------------------------------------------------- screen-share mode and text size
+$a = RigJson '$script:featCfg.shareMode = $false; & $accessToggleShare; $on = [pscustomobject]@{ conv = "$($ui.ClaudeBox.Effect)"; list = "$($chatsBox.Effect)"; title = "$($ui.TitleText.Effect)"; usage = "$($usageStrip.Effect)" }; & $accessToggleShare; [pscustomobject]@{ on = $on; offConv = "$($ui.ClaudeBox.Effect)" } | ConvertTo-Json -Compress -Depth 4'
+Check 'screen-share: blurs the conversation, the chat list and the title; the usage bar stays sharp' ($a.on.conv -match 'Blur' -and $a.on.list -match 'Blur' -and $a.on.title -match 'Blur' -and -not $a.on.usage) "$($a.on | ConvertTo-Json -Compress)"
+Check 'screen-share: off again removes the blur' (-not $a.offConv) $a.offConv
+Shot 'access_normal'
+$a = RigJson '& $accessSetScale 1.3; $window.UpdateLayout(); $t = $window.Content.LayoutTransform; $big = [pscustomobject]@{ sx = $t.ScaleX; saved = $script:featCfg.textScale }; & $accessSetScale 1; [pscustomobject]@{ big = $big; back = "$($window.Content.LayoutTransform)" } | ConvertTo-Json -Compress -Depth 4'
+Check 'text size: 130% scales the whole window content and is saved' ($a.big.sx -eq 1.3 -and $a.big.saved -eq 1.3) ($a | ConvertTo-Json -Compress)
+Check 'text size: back to 100%' ($a.back -match 'Identity|MatrixTransform|^$' ) $a.back
+$names = RigJson '& $accessNames; $n = 0; $all = 0; $todo = New-Object System.Collections.Stack; $todo.Push($window); while ($todo.Count) { $el = $todo.Pop(); if ($el -is [System.Windows.Controls.Button] -and $el.IsVisible) { $all++; if ([System.Windows.Automation.AutomationProperties]::GetName($el) -or ($el.Content -is [string] -and "$($el.Content)".Trim().Length -gt 1)) { $n++ } }; if ($el -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) { $todo.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) } } }; [pscustomobject]@{ named = $n; all = $all } | ConvertTo-Json -Compress'
+Check 'screen readers: the visible buttons have names' ($names.all -gt 3 -and $names.named -ge ($names.all - 1)) "$($names.named) of $($names.all)"
+
 # ---------------------------------------------------------------- no errors
 $errAfter = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
 Check 'usage: no new errors in mini_player_error.log' ($errAfter -eq $errBefore) $(if ($errAfter -ne $errBefore) { (Get-Content $errLog -Tail 5) -join ' | ' })

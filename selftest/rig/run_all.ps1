@@ -74,6 +74,18 @@ foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_t
     if ($line -match ': (\d+) checks, (\d+) failed') { [void]$totals.Add(@([int]$Matches[1], [int]$Matches[2])) } else { [void]$totals.Add(@(0, 1)); "   ($nodeTest did not finish: see $log)" }
 }
 
+'=== no windows flash up when a message is sent or a commit step runs ==='
+$log = "$work\data\flash_test.log"
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path $here) 'flash_test.ps1') *> $log
+& $show $log '^(FAIL|no flashing)'
+& $count $log
+
+'=== compiled-code cache (start speed) ==='
+$log = "$work\data\type_cache_test.log"
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path $here) 'type_cache_test.ps1') *> $log
+& $show $log '^(FAIL|type cache)'
+& $count $log
+
 if (-not $NoKeys) {
     '=== sending into a real terminal window (takes the keyboard for about a second; -NoKeys skips) ==='
     $log = "$work\data\send_terminal.log"

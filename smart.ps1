@@ -471,7 +471,7 @@ $smartPreviewTick = {
 $script:smartPreviewAt = Get-Date
 
 # ---------- voice commands ("Claude stop", "Claude allow", "Claude send ...")
-Add-Type -ReferencedAssemblies System.Speech -TypeDefinition @'
+Add-TypeCached smart -ReferencedAssemblies System.Speech -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
 using System.Speech.Recognition;

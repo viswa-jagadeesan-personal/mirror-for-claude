@@ -20,3 +20,5 @@ usage.json
 usage_cache.json
 search_index/
 reports/
+# Compiled C# parts kept between starts (made again when their code changes)
+cache/

@@ -4,8 +4,57 @@
 # It follows Claude's session record once a second; status.json (in this
 # folder) only adds an optional title and picture.
 
+# How long each part of the start takes, noted in start_times.log once the
+# window has drawn (ms since the script began; "powershell" = PowerShell's
+# own start before that).
+$script:startClock = [System.Diagnostics.Stopwatch]::StartNew()
+$script:startMarks = New-Object System.Collections.Generic.List[string]
+try { $script:startMarks.Add("powershell=$([int]((Get-Date) - (Get-Process -Id $PID).StartTime).TotalMilliseconds)") } catch { }
+$startMark = { param($what) $script:startMarks.Add("$what=$($script:startClock.ElapsedMilliseconds)") }
+
+# The C# parts are compiled once and kept in cache\ as small DLLs named by a
+# fingerprint of their code. Compiling starts Windows' C# compiler (0.3 to
+# 1 s each, much more on a busy laptop: six of them made up seconds of every
+# start); loading a kept one takes about 20 ms. Changed code = new
+# fingerprint = compiled afresh. Any trouble with the cache falls back to
+# plain Add-Type. Same arguments as Add-Type, plus a short name first.
+$script:typeCache = Join-Path $PSScriptRoot 'cache'
+function Add-TypeCached {
+    param([string]$Tag, [string]$TypeDefinition, [string]$Namespace, [string]$Name, [string]$MemberDefinition, [string[]]$ReferencedAssemblies)
+    $spec = @{}
+    foreach ($k in 'TypeDefinition', 'Namespace', 'Name', 'MemberDefinition', 'ReferencedAssemblies') { if ($PSBoundParameters.ContainsKey($k)) { $spec[$k] = $PSBoundParameters[$k] } }
+    try {
+        $key = "$($PSVersionTable.PSVersion)|$([Environment]::Version)|" + (($spec.Keys | Sort-Object | ForEach-Object { "$_=$($spec[$_] -join ',')" }) -join '|')
+        $sha = [System.Security.Cryptography.SHA1]::Create()
+        $hash = -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($key))[0..7] | ForEach-Object { $_.ToString('x2') })
+        $dll = Join-Path $script:typeCache "$Tag-$hash.dll"
+        if (-not [System.IO.File]::Exists($dll)) {
+            [void][System.IO.Directory]::CreateDirectory($script:typeCache)
+            # Written under a name of its own first, so two players starting
+            # together never load a half-written file.
+            $tmp = Join-Path $script:typeCache "$Tag-$hash.$PID.tmp.dll"
+            Add-Type @spec -OutputAssembly $tmp -OutputType Library -ErrorAction Stop
+            try { [System.IO.File]::Move($tmp, $dll) } catch { $dll = $tmp }
+            # Older copies of this part (from before its code changed) go;
+            # one still in use by another player stays until next time.
+            foreach ($old in [System.IO.Directory]::GetFiles($script:typeCache, "$Tag-*.dll")) {
+                if ($old -ne $dll) { try { [System.IO.File]::Delete($old) } catch { } }
+            }
+        }
+        try { [void][System.Reflection.Assembly]::LoadFrom($dll) }
+        catch {
+            # A damaged copy is removed, so the next start compiles it afresh.
+            try { [System.IO.File]::Delete($dll) } catch { }
+            throw
+        }
+        return
+    }
+    catch { try { Add-Content -Path (Join-Path $PSScriptRoot 'mini_player_error.log') -Value "$(Get-Date -Format s)  compiled-code cache for $Tag not used: $($_.Exception.Message)" -Encoding ascii } catch { } }
+    Add-Type @spec
+}
+
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Web.Extensions
-Add-Type -Namespace MiniPlayer -Name Native -MemberDefinition @'
+Add-TypeCached native -Namespace MiniPlayer -Name Native -MemberDefinition @'
 [DllImport("user32.dll")]
 public static extern short GetAsyncKeyState(int vKey);
 [DllImport("user32.dll")]
@@ -22,7 +71,7 @@ public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPt
 public static extern uint GetClipboardSequenceNumber();
 '@
 
-Add-Type @'
+Add-TypeCached finder @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
@@ -101,7 +150,7 @@ namespace MiniPlayer {
 # Draws blue strips over parts of a text box: the player's own highlight for
 # a selection that runs across several boxes (see "One selection across
 # several pieces of text" further down).
-Add-Type -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml @'
+Add-TypeCached wpf -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml @'
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Documents;
@@ -117,6 +166,7 @@ namespace MiniPlayer {
 }
 '@
 
+& $startMark 'compiled'
 $dir = $PSScriptRoot
 $statusPath = Join-Path $dir 'status.json'
 $positionPath = Join-Path $dir 'window_position.txt'
@@ -532,6 +582,7 @@ try {
 '@
 
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+    & $startMark 'window'
     $script:lastUnhandled = ''; $script:lastUnhandledAt = [datetime]::MinValue
     # An error inside a timer or a click would otherwise end the whole player.
     # It is written to the error log and the player carries on.
@@ -4867,13 +4918,28 @@ namespace MiniPlayerLive {
             }
         })
     $liveTimer.Start()
+    & $startMark 'setup'
     & $refresh
+    & $startMark 'first-read'
 
     # Shown as an ordinary window with its own message loop, not as a dialog:
     # hiding a dialog ends it, and the cross now hides the player.
     # Extras (alerts, permission box, dashboard, settings, themes, hotkeys...).
     $featFile = Join-Path $dir 'features.ps1'
     if (Test-Path $featFile) { try { . $featFile } catch { "$(Get-Date -Format s)  features.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
+    & $startMark 'extras'
+    # ContentRendered = the window's first picture is on the screen.
+    $script:startNoted = $false
+    $window.Add_ContentRendered({
+            if ($script:startNoted) { return }
+            $script:startNoted = $true
+            try {
+                & $startMark 'drawn'
+                $cpu = try { "$((Get-CimInstance Win32_Processor -ErrorAction Stop | Measure-Object LoadPercentage -Average).Average)%" } catch { '?' }
+                Add-Content -Path (Join-Path $dir 'start_times.log') -Value "$(Get-Date -Format s)  $($script:startMarks -join ' ')  (laptop busy $cpu)" -Encoding ascii
+            }
+            catch { }
+        })
     $window.Add_Closed({ [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
     $window.Show()
     [System.Windows.Threading.Dispatcher]::Run()

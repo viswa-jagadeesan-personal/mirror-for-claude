@@ -21,7 +21,7 @@ $featNote = {
     catch { }
 }
 
-Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+Add-TypeCached features -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Collections.Concurrent;

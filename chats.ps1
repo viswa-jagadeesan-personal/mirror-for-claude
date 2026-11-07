@@ -74,7 +74,7 @@ $chatsRead = {
 # The window a chat runs in: its project's VS Code window, else a terminal
 # whose title shows the folder or "claude", else any VS Code window.
 if (-not ('MiniPlayerChats.Windows' -as [type])) {
-    Add-Type @'
+    Add-TypeCached chats @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;

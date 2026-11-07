@@ -4,7 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
-/** The app's few saved values: the player's link (with its key) and the ntfy topic. */
+/** The app's few saved values: the player's link in use (with its key), every
+ *  address of that computer, logged out or not, and the ntfy topic. */
 final class Store {
     private Store() {}
 
@@ -17,8 +18,85 @@ final class Store {
     static boolean asked(Context c, String what) { return prefs(c).getBoolean("asked_" + what, false); }
     static void setAsked(Context c, String what) { prefs(c).edit().putBoolean("asked_" + what, true).apply(); }
 
-    static void setLink(Context c, String link) { prefs(c).edit().putString("link", link == null ? "" : link.trim()).apply(); }
+    static void setLink(Context c, String link) {
+        String l = link == null ? "" : link.trim();
+        prefs(c).edit().putString("link", l).commit();
+        if (valid(l)) addLinks(c, new String[] { l });
+    }
     static void setTopic(Context c, String topic) { prefs(c).edit().putString("topic", topic == null ? "" : topic.trim()).apply(); }
+
+    // ------------------------------------------------------------ every address of the computer
+    // The player tells the app all its addresses (Wi-Fi and anywhere). They are kept
+    // (commit(), so a phone restart right after cannot lose them) and tried in turn
+    // when the current one stops answering: no new scan after a restart.
+    static final int MAX_LINKS = 8;
+
+    static String[] links(Context c) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(prefs(c).getString("links", "[]"));
+            for (int i = 0; i < a.length(); i++) { String l = a.optString(i, ""); if (valid(l)) out.add(l); }
+        } catch (Exception ignored) {}
+        return out.toArray(new String[0]);
+    }
+
+    /** Adds addresses; one per origin (a newer key for the same address replaces the old). Newest first. */
+    static void addLinks(Context c, String[] add) {
+        java.util.LinkedHashMap<String, String> byOrigin = new java.util.LinkedHashMap<>();
+        for (String l : add) if (valid(l)) byOrigin.put(origin(l.trim()), l.trim());
+        for (String l : links(c)) if (!byOrigin.containsKey(origin(l))) byOrigin.put(origin(l), l);
+        org.json.JSONArray a = new org.json.JSONArray();
+        int n = 0;
+        for (String l : byOrigin.values()) { if (n++ >= MAX_LINKS) break; a.put(l); }
+        prefs(c).edit().putString("links", a.toString()).commit();
+    }
+
+    /** The full list the player sent: it replaces the kept list (old quick-tunnel addresses go). */
+    static void setAllLinks(Context c, String[] all) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        String cur = link(c);
+        for (String l : all) if (valid(l) && seen.add(origin(l)) && a.length() < MAX_LINKS) a.put(l.trim());
+        if (valid(cur) && !seen.contains(origin(cur)) && a.length() < MAX_LINKS) a.put(cur);   // keep the one in use
+        prefs(c).edit().putString("links", a.toString()).commit();
+    }
+
+    /** A QR code of another computer: only its address is kept. */
+    static void replaceLinks(Context c, String link) {
+        prefs(c).edit().putString("links", new org.json.JSONArray().put(link.trim()).toString()).putString("link", link.trim()).commit();
+    }
+
+    // ------------------------------------------------------------ log out / log in again
+    static boolean loggedOut(Context c) { return prefs(c).getBoolean("logged_out", false); }
+
+    /** Logs out: no link in use, but the addresses stay for "Log in again" (no scan). */
+    static void logOut(Context c) { prefs(c).edit().putString("link", "").putBoolean("logged_out", true).commit(); }
+
+    static void loggedIn(Context c) { prefs(c).edit().putBoolean("logged_out", false).commit(); }
+
+    /** Forget this computer completely (the next connection needs a QR code). */
+    static void forget(Context c) { prefs(c).edit().putString("link", "").putString("links", "[]").putBoolean("logged_out", false).commit(); }
+
+    /** True when the player answers /ping with this link's key (8 s at most). */
+    static int ping(String link, int timeoutMs) {
+        java.net.HttpURLConnection h = null;
+        try {
+            h = (java.net.HttpURLConnection) new java.net.URL(origin(link) + "/ping?t=" + key(link)).openConnection();
+            h.setConnectTimeout(timeoutMs); h.setReadTimeout(timeoutMs);
+            return h.getResponseCode();
+        } catch (Exception e) { return -1; }
+        finally { if (h != null) h.disconnect(); }
+    }
+
+    /** The first kept address that answers (the current one first), or null. Not on the main thread. */
+    static String firstWorking(Context c, int timeoutMs) {
+        String cur = link(c);
+        java.util.ArrayList<String> order = new java.util.ArrayList<>();
+        if (valid(cur)) order.add(cur);
+        for (String l : links(c)) if (!order.contains(l)) order.add(l);
+        for (String l : order) if (ping(l, timeoutMs) == 200) return l;
+        return null;
+    }
 
     /** A player link: http(s)://host[:port]/?t=<key>. Anything else is refused. */
     static boolean valid(String link) {

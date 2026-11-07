@@ -125,12 +125,21 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     check('the door itself with a 127.0.0.1 host is refused (web pages on this computer cannot use it)', r.status === 403 && /host/.test(r.body), r.body);
     r = await ask(`http://127.0.0.1:${doorPort}/state?t=${rkey}`, { headers: { Host: 'evil.example.com' } });
     check('a wrong host name is refused', r.status === 403);
-    for (const [p, body] of [['/remote', { on: false }], ['/lan', { on: true }], ['/jump', { path: rec }], ['/autocontinue', { on: true }], ['/smart', { action: 'undo' }]]) {
+    for (const [p, body] of [['/jump', { path: rec }], ['/autocontinue', { on: true }], ['/smart', { action: 'undo' }]]) {
       r = await P(`${p}?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey }, body });
       check(`phone: ${p} is only for the computer itself`, r.status === 404 || (r.json && r.json.ok === false), r.status + ' ' + r.body);
     }
+    // The Wi-Fi / anywhere switches: a phone already let in may see and change them (asked 2026-11-07).
     r = await P(`/remote?t=${rkey}`);
-    check('phone: cannot even read the remote settings', r.status === 404);
+    check('phone: sees the Phone anywhere state, told it came through the tunnel', r.status === 200 && r.json && r.json.on === true && r.json.via === 'remote', r.status + ' ' + r.body);
+    r = await P(`/lan?t=${rkey}`);
+    check('phone: sees the Wi-Fi state', r.status === 200 && r.json && r.json.via === 'remote', r.status + ' ' + r.body);
+    r = await P(`/qr.png?for=remote&t=${rkey}`);
+    check('phone: the PNG QR picture stays computer-only', r.status === 404, r.status);
+    r = await P(`/links?t=${rkey}`);
+    check('phone: gets the computer\'s addresses (its own anywhere link included)', r.status === 200 && r.json && r.json.links.some((l) => l.includes(rkey)), r.body);
+    r = await P(`/remote?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey }, body: { notify: true } });
+    check('phone: may change a Phone anywhere option', r.json && r.json.ok === true, r.body);
     r = await L('/remote');
     check('the remote is still on after those tries', r.json.on === true);
     r = await P(`/follow?t=${rkey}`, { method: 'POST', body: {} });
@@ -384,7 +393,7 @@ async function pageChecks(env, startServer, door, check) {
       check('phone page: opens with the chat (through the tunnel)', /Remote demo answer|NEW LINE FOR THE PHONE|Check the remote/.test(txt), txt.slice(0, 300));
       await phone.shot('remote_3_phone');
       const menu = await phone.run(`(async () => { document.getElementById('bGear').click(); await new Promise(r => setTimeout(r, 300)); return document.body.innerText; })()`);
-      check('phone page: no "Phone anywhere" / Wi-Fi / jump controls on the phone', !/Phone anywhere|Phone over Wi-Fi/.test(menu) && !(await phone.run(`!!document.querySelector('[data-jump]')`)));
+      check('phone page: Phone anywhere and Wi-Fi items are on the phone too (asked 2026-11-07), still no jump', /Phone anywhere/.test(menu) && /Phone over Wi-Fi/.test(menu) && !(await phone.run(`!!document.querySelector('[data-jump]')`)), menu.slice(0, 300));
       await phone.shot('remote_4_phone_menu');
       const sheetSeen = await pc.run(`(async () => { await new Promise(r => setTimeout(r, 2000)); return document.getElementById('sheet').innerText; })()`);
       check('page: the computer sees "Phone connected"', /Phone connected: 203\.0\.113\.7/.test(sheetSeen), sheetSeen);

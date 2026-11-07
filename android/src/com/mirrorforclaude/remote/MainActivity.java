@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         if (got == null) return false;
         if (Store.valid(got[0])) {
             boolean changed = !got[0].trim().equals(Store.link(this));
-            Store.setLink(this, got[0]);
+            keep(got[0]);
             if (got[1] != null && got[1].matches("[A-Za-z0-9_-]{1,64}")) Store.setTopic(this, got[1]);
             // A new QR code while the alerts listen: they move to the new address at once.
             if (changed && AlertService.running) AlertService.restart(this);
@@ -93,9 +93,19 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    /** Keeps a link the person gave (QR code, paste). Same computer (a kept address has
+     *  the same key) = added to its addresses; another computer or a new key = only it. */
+    private void keep(String link) {
+        String k = Store.key(link);
+        boolean known = false;
+        for (String l : Store.links(this)) if (k != null && k.equals(Store.key(l))) known = true;
+        if (known) Store.setLink(this, link); else Store.replaceLinks(this, link);
+        Store.loggedIn(this);
+    }
+
     private void start() {
         String link = Store.link(this);
-        if (!Store.valid(link)) { setup(); return; }
+        if (Store.loggedOut(this) || !Store.valid(link)) { setup(); return; }
         onSetup = false;
         askOnce();
         AlertService.start(this);
@@ -127,6 +137,21 @@ public class MainActivity extends Activity {
                 @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                     if (r.isForMainFrame()) offline();
                 }
+                // The computer answered but refused the link (New key pressed there, or
+                // too many wrong keys): plain words and the setup screen, never the
+                // server's raw error text (seen 2026-11-08 as Chrome's "Pretty print" page).
+                @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, android.webkit.WebResourceResponse e) {
+                    if (!r.isForMainFrame()) return;
+                    int code = e.getStatusCode();
+                    if (code != 403 && code != 429) return;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || onSetup) return;
+                        if (web != null) { web.loadUrl("about:blank"); shown = ""; }
+                        setup();
+                        say(code == 429 ? "The computer stopped this phone for a while after too many wrong keys. Wait 15 minutes, or scan the QR code again."
+                            : "The computer answered, but this link's key is old (New key was pressed there). Show the QR code on the computer again and scan the new one.");
+                    });
+                }
             });
             web.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -145,11 +170,30 @@ public class MainActivity extends Activity {
         web.loadUrl(link);
     }
 
+    private boolean tryingOthers = false;
+
+    /** The page did not load: first another kept address of the computer (no scan), then the offline page. */
     private void offline() {
+        if (tryingOthers) { offlinePage(); return; }
+        tryingOthers = true;
+        final String failed = shown;
+        new Thread(() -> {
+            String other = Store.firstWorking(this, 4000);
+            runOnUiThread(() -> {
+                tryingOthers = false;
+                if (isFinishing() || web == null || onSetup) return;
+                if (other != null && !other.equals(failed)) { Store.setLink(this, other); AlertService.restart(this); open(other); }
+                else offlinePage();
+            });
+        }, "claude-remote-others").start();
+    }
+
+    private void offlinePage() {
         web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width'><body style='background:#252526;color:#ccc;font:15px sans-serif;padding:24px'>"
             + "<h3>Claude Mini Player is not reachable</h3><p>The computer may be off or asleep, or Phone anywhere is turned off. This page opens again by itself when the player is back.</p>"
             + "<p><button onclick='location.href=\"" + shown.replace("\"", "") + "\"' style='padding:10px 18px'>Try again</button> "
-            + "<button onclick='ClaudeRemoteApp.setup()' style='padding:10px 18px'>Change link</button></p></body>", "text/html", "utf-8", null);
+            + "<button onclick='ClaudeRemoteApp.setup()' style='padding:10px 18px'>Change link</button> "
+            + "<button onclick='ClaudeRemoteApp.logout()' style='padding:10px 18px'>Log out</button></p></body>", "text/html", "utf-8", null);
         web.postDelayed(() -> { if (web != null && !isFinishing()) { String l = Store.link(this); if (Store.valid(l)) open(l); } }, 15000);
     }
 
@@ -169,15 +213,51 @@ public class MainActivity extends Activity {
     /** What the page may ask the app (window.ClaudeRemoteApp). */
     final class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
-        @JavascriptInterface public String version() { return "1.0"; }
+        @JavascriptInterface public String version() { return "1.1"; }
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
+        @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
+    }
+
+    /** Log out: page and alerts stop; the computer's addresses stay for "Log in again". */
+    private void logOut() {
+        Store.logOut(this);
+        AlertService.stop(this);
+        if (web != null) { web.loadUrl("about:blank"); shown = ""; }
+        setup();
+        say("Logged out. Tap Log in again to connect without a QR code.");
+    }
+
+    /** Log in again with the kept addresses: the first that answers, no scan. */
+    private void logInAgain() {
+        say(null);
+        if (again != null) { again.setEnabled(false); again.setText("Connecting…"); }
+        new Thread(() -> {
+            String ok = Store.firstWorking(this, 6000);
+            runOnUiThread(() -> {
+                if (again != null) { again.setEnabled(true); again.setText(againLabel()); }
+                if (ok == null) {
+                    say("Cannot reach the computer. Check that it is on, the player is open there, and Phone over Wi-Fi or Phone anywhere is on. Then tap Log in again.");
+                    return;
+                }
+                Store.setLink(this, ok);
+                Store.loggedIn(this);
+                onSetup = false;
+                AlertService.restart(this);
+                start();
+            });
+        }, "claude-remote-login").start();
+    }
+
+    private String againLabel() {
+        String[] l = Store.links(this);
+        return "Log in again" + (l.length > 0 ? " (" + Uri.parse(l[0]).getHost() + ")" : "");
     }
 
     // ------------------------------------------------------------ first run / change link
     private boolean onSetup = false;
     private TextView found, problem;
-    private Button useFound, go;
+    private Button useFound, go, again;
     private EditText linkBox, topicBox;
 
     private void setup() {
@@ -188,7 +268,26 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad * 2, pad, pad);
         box.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
         box.addView(text("Claude Remote", 24, 0xFFCCCCCC));
-        box.addView(text("See and answer Claude from this phone. Two steps:", 15, 0xFFCCCCCC));
+        // Connected before (logged out, or the computer was away): one tap, no QR code.
+        again = null;
+        if (Store.links(this).length > 0) {
+            box.addView(text("This phone remembers your computer.", 15, 0xFFCCCCCC));
+            again = button(againLabel(), true);
+            again.setContentDescription("Log in again");
+            again.setOnClickListener(v -> logInAgain());
+            box.addView(again);
+            problem = text("", 14, 0xFFF48771);
+            problem.setVisibility(android.view.View.GONE);
+            box.addView(problem);
+            Button forget = button("Forget this computer", false);
+            forget.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Forget this computer?")
+                .setMessage("The next connection needs the QR code from the computer again.")
+                .setPositiveButton("Forget", (d, w) -> { Store.forget(this); AlertService.stop(this); setup(); })
+                .setNegativeButton("Cancel", null).show());
+            box.addView(forget);
+            box.addView(text("Or connect to a computer with a QR code:", 15, 0xFF9A9A9A));
+        } else box.addView(text("See and answer Claude from this phone. Two steps:", 15, 0xFFCCCCCC));
         box.addView(text("1.  On the computer, open the player's menu (the three dots) and choose Phone anywhere (any network) or Phone over Wi-Fi, then Turn on.", 15, 0xFF9A9A9A));
         box.addView(text("2.  Scan the QR code with this phone's camera, or copy the link and tap Paste below.", 15, 0xFF9A9A9A));
 
@@ -222,9 +321,11 @@ public class MainActivity extends Activity {
             check(l, topicBox.getText().toString().trim());
         });
         box.addView(go);
-        problem = text("", 14, 0xFFF48771);
-        problem.setVisibility(android.view.View.GONE);
-        box.addView(problem);
+        if (again == null) {
+            problem = text("", 14, 0xFFF48771);
+            problem.setVisibility(android.view.View.GONE);
+            box.addView(problem);
+        }
 
         box.addView(text("ntfy topic (optional): the app finds the player's new address through it after the computer restarts.", 13, 0xFF777777));
         topicBox = edit("ntfy topic", Store.topic(this));
@@ -307,7 +408,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 setBusy(false);
                 if (problemText != null) { say(problemText); return; }
-                Store.setLink(this, link); Store.setTopic(this, topic);
+                keep(link); Store.setTopic(this, topic);
                 onSetup = false;
                 AlertService.restart(this);
                 start();

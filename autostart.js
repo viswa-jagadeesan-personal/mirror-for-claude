@@ -1,6 +1,6 @@
 // "Start when this computer starts" for Phone anywhere: runs the browser
 // player's server hidden at sign-in with the remote on (no window opens):
-//   node mirror_web.js --remote --no-open --stay
+//   node mirror_web.js --no-open --stay   (it turns on again what was left on: settings remote / lan)
 // Windows: a value under HKCU\...\Run starting wscript with a small .vbs (so no
 //          console window shows); macOS: a LaunchAgent; Linux: ~/.config/autostart.
 // Turned on only by the person, from the remote sheet. Plain Node.
@@ -14,7 +14,7 @@ const { spawnSync } = require('child_process');
 const NAME = () => process.env.MIRROR_AUTOSTART_NAME || 'MirrorForClaudeRemote';
 const home = () => process.env.MIRROR_AUTOSTART_HOME || os.homedir();
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
-const args = (folder, platform = process.platform) => [(platform === 'win32' ? path.win32 : path.posix).join(folder, 'mirror_web.js'), '--remote', '--no-open', '--stay'];
+const args = (folder, platform = process.platform) => [(platform === 'win32' ? path.win32 : path.posix).join(folder, 'mirror_web.js'), '--no-open', '--stay'];
 // .desktop Exec quoting: inside "..." the characters " ` $ \ take a backslash, and
 // the file's own string rule doubles every backslash again (freedesktop spec).
 const desktopArg = (x) => `"${String(x).replace(/\\/g, '\\\\\\\\').replace(/(["`$])/g, '\\\\$1')}"`;

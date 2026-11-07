@@ -372,37 +372,60 @@ async function main() {
   });
   const clients = new Set();
   let lastClientLeft = Date.now();
+  let lastLocalAsk = 0;
   let port = 0;
 
-  // Phone over Wi-Fi (off until turned on from the page on this computer):
-  // a second listener on this computer's home-network addresses, with its own
-  // key, made new each time it is turned on and dead once it is turned off.
-  const lan = { on: false, token: '', servers: [], hosts: new Set(), urls: [], firewall: null, seen: new Set() };
+  // Phone over Wi-Fi (off until turned on): a second listener on this
+  // computer's home-network addresses, with its own key. Key and port are kept
+  // in bridge/lan.json, so a phone that connected once keeps working after the
+  // player or the computer restarts (no new QR code), until "New key". Once
+  // turned on it stays on (setting "lan"), also after a restart.
+  const lan = { on: false, token: '', port: 0, servers: [], hosts: new Set(), urls: [], firewall: null, seen: new Set() };
   const same = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   // Real Wi-Fi / network cable first, virtual adapters (WSL, Hyper-V, Docker ...) left out (lan.js).
   // MIRROR_LAN_ADDRESSES (tests): pretend these are the home-network addresses.
   const lanAddresses = () => process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : lanHelp.pickAddresses().map((a) => a.ip);
+  const lanFile = file('lan.json');
+  const lanSaved = () => readJson(lanFile) || {};
+  const lanSave = (patch) => { try { writeJson(lanFile, { ...lanSaved(), ...patch }); } catch (e) { note(`phone over Wi-Fi: could not save (${e.message})`); } };
+  const lanToken = () => { let k = lanSaved().token; if (!/^[0-9a-f]{48}$/.test(String(k || ''))) { k = crypto.randomBytes(24).toString('hex'); lanSave({ token: k }); } return k; };
   async function lanOn() {
     if (lan.on) return { ok: true };
-    lan.token = crypto.randomBytes(24).toString('hex');
+    lan.token = lanToken();
     lan.firewall = { checked: false, verdict: 'checking' };
     lanHelp.firewall((f) => { lan.firewall = f; note(`phone over Wi-Fi: firewall ${f.verdict} (network ${f.category || '?'})`); });
-    const opened = [];
-    for (const ip of lanAddresses()) {
-      const srv = http.createServer((q, s) => handle(q, s, 'lan'));
-      try { await new Promise((done, fail) => { srv.once('error', fail); srv.listen(port, ip, done); }); opened.push({ srv, ip }); } catch (e) { note(`phone over Wi-Fi: ${ip} not opened (${e.code || e.message})`); }
-    }
+    // The same door as last time; only if another program took it, a new one (saved).
+    const want = Number(process.env.MIRROR_LAN_PORT || lanSaved().port || 0);
+    const open = async (p) => {
+      const opened = [];
+      for (const ip of lanAddresses()) {
+        const srv = http.createServer((q, s) => handle(q, s, 'lan'));
+        try { await new Promise((done, fail) => { srv.once('error', fail); srv.listen(p, ip, done); }); opened.push({ srv, ip }); if (!p) p = srv.address().port; } catch (e) { note(`phone over Wi-Fi: ${ip}:${p} not opened (${e.code || e.message})`); }
+      }
+      return { opened, p };
+    };
+    let { opened, p } = await open(want);
+    if (!opened.length && want) { note(`phone over Wi-Fi: door ${want} is taken, using a new one (phones find it through the other address or a new scan)`); ({ opened, p } = await open(0)); }
     if (!opened.length) return { ok: false, error: 'No home network found (is the Wi-Fi on?).' };
-    lan.on = true; lan.servers = opened.map((o) => o.srv); lan.hosts = new Set(opened.map((o) => `${o.ip}:${port}`));
-    lan.urls = opened.map((o) => `http://${o.ip}:${port}/?t=${lan.token}`);
-    note(`phone over Wi-Fi on: ${opened.map((o) => o.ip).join(', ')}`);
+    if (p !== lanSaved().port) lanSave({ port: p });
+    lan.on = true; lan.port = p; lan.servers = opened.map((o) => o.srv); lan.hosts = new Set(opened.map((o) => `${o.ip}:${p}`));
+    lan.urls = opened.map((o) => `http://${o.ip}:${p}/?t=${lan.token}`);
+    note(`phone over Wi-Fi on: ${opened.map((o) => o.ip).join(', ')} door ${p}`);
     return { ok: true };
   }
   function lanOff() {
     for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
     for (const c of [...clients]) if (c.via === 'lan') { try { c.res.end(); } catch {} clients.delete(c); }
-    lan.on = false; lan.token = ''; lan.servers = []; lan.hosts = new Set(); lan.urls = []; lan.firewall = null; lan.seen = new Set();
+    lan.on = false; lan.token = ''; lan.port = 0; lan.servers = []; lan.hosts = new Set(); lan.urls = []; lan.firewall = null; lan.seen = new Set();
     note('phone over Wi-Fi off');
+    return { ok: true };
+  }
+  // "New key": every phone that had the Wi-Fi link is logged out (needs a new scan).
+  function lanNewKey() {
+    lanSave({ token: crypto.randomBytes(24).toString('hex') });
+    for (const c of [...clients]) if (c.via === 'lan') { try { c.res.end(); } catch {} clients.delete(c); }
+    if (lan.on) { lan.token = lanToken(); lan.urls = [...lan.hosts].map((h) => `http://${h}/?t=${lan.token}`); }
+    lan.seen = new Set(); note('phone over Wi-Fi: new key (old links stop working)');
     return { ok: true };
   }
 
@@ -523,6 +546,29 @@ async function main() {
       installed: !!tunnel.find(cfg), downloading: remote.downloading, fixed: !!String(cfg.remoteTunnelToken || '').trim(),
     };
   }
+  function lanInfo() {
+    const cfg = settings();
+    return { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')),
+      svg: lan.on && lan.urls[0] ? qrSvg(scanLink(lan.urls[0]), { ecc: 'M', margin: 4 }) : '', keep: cfg.lan === true, atLogin: atLogin() };
+  }
+  // Wi-Fi addresses first (faster at home), then the anywhere address.
+  const phoneLinks = () => [...lan.urls, ...(remote.on && remote.reach === 'yes' ? [remoteLink()] : [])];
+  // QR code as a black and white PNG (8-bit grey), `scale` pixels per square, 4 squares of margin.
+  function qrPng(text, scale) {
+    const code = require('./qr.js').qr(text, { ecc: 'M' });
+    const s = Math.max(1, Math.min(20, scale | 0)); const m = 4; const n = (code.size + m * 2) * s;
+    const raw = Buffer.alloc((n + 1) * n, 255);
+    for (let y = 0; y < n; y++) {
+      raw[y * (n + 1)] = 0;
+      const qy = Math.floor(y / s) - m;
+      for (let x = 0; x < n; x++) { const qx = Math.floor(x / s) - m; if (qy >= 0 && qx >= 0 && qy < code.size && qx < code.size && code.modules[qy][qx]) raw[y * (n + 1) + 1 + x] = 0; }
+    }
+    const crcT = []; for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcT[i] = c >>> 0; }
+    const crc = (b) => { let c = -1; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(n, 0); ihdr.writeUInt32BE(n, 4); ihdr[8] = 8; ihdr[9] = 0;
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', require('zlib').deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  }
   async function remoteChange(data) {
     if ('keep' in data) setSetting('remote', !!data.keep);
     if ('notify' in data) setSetting('remoteNotify', !!data.notify);
@@ -538,6 +584,8 @@ async function main() {
       remote.seen = new Set(); note('remote: new key (old links stop working)');
       if (remote.reach === 'yes') remoteSendLink(remote.url);
     }
+    // Turned off by the person: it stays off after a restart too ("Keep it on" only keeps it ON).
+    if ('on' in data && !data.on && settings().remote === true) setSetting('remote', false);
     if ('on' in data) return data.on ? remoteOn(data) : remoteOff('turned off');
     return { ok: true };
   }
@@ -606,6 +654,7 @@ async function main() {
     } else {
       if (local ? (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) : !(lan.on && lan.hosts.has(host))) return sendJson(403, { error: 'wrong host' });
       if (!same(key, local ? token : lan.token)) return sendJson(403, { error: 'wrong key' });
+      if (local) lastLocalAsk = Date.now();
       // Each phone noted once per switch-on, with the address it came from (proves a real Wi-Fi visit).
       if (!local && !lan.seen.has(req.socket.remoteAddress)) { lan.seen.add(req.socket.remoteAddress); note(`phone over Wi-Fi: ${String(req.socket.remoteAddress).replace(/^::ffff:/, '')} connected to ${host}`); }
     }
@@ -691,8 +740,21 @@ async function main() {
         const cur = readJson(sf) || {}; cur.autoContinue = !!data.on;
         writeJson(sf, cur); return sendJson(200, { ok: true, on: cur.autoContinue });
       }
-      // Phone over Wi-Fi: turned on and off only from this computer.
-      if (u.pathname === '/lan' && local) return sendJson(200, data.on ? await lanOn() : lanOff());
+      // Phone over Wi-Fi: from this computer, or from a phone already let in
+      // (its key gives it the player anyway). Turning it on remembers it.
+      if (u.pathname === '/lan') {
+        if (data.newKey) return sendJson(200, lanNewKey());
+        if ('atLogin' in data) {
+          const r = data.atLogin ? autostart.enable(__dirname, bridge) : autostart.disable(bridge);
+          loginCache.at = 0; note(`phone over Wi-Fi: start with the computer ${data.atLogin ? 'on' : 'off'}${r.ok ? '' : ' FAILED ' + r.error}`);
+          if (!r.ok) return sendJson(200, { ok: false, error: r.error || 'Could not change it.' });
+          if (data.atLogin && !lan.on) { const o = await lanOn(); if (o.ok) setSetting('lan', true); }
+        }
+        if (!('on' in data)) return sendJson(200, { ok: true });
+        const r = data.on ? await lanOn() : lanOff();
+        if (r.ok) setSetting('lan', !!data.on);
+        return sendJson(200, r);
+      }
       // Push notifications: each device turns its own on or off; a test goes to all.
       if (u.pathname === '/push') {
         if (data.action === 'subscribe') { const r = webpush.add(pushFile, data.sub, `${via} ${String(data.label || '').slice(0, 60)}`); note(`push: device ${r.ok ? 'added (' + via + ')' : 'refused: ' + r.error}`); return sendJson(200, r); }
@@ -704,13 +766,20 @@ async function main() {
         }
         return sendJson(400, { error: 'unknown action' });
       }
-      // Phone anywhere: switched and set up only from this computer.
-      if (u.pathname === '/remote' && local) return sendJson(200, await remoteChange(data));
+      // Phone anywhere: from this computer or from a phone already let in.
+      if (u.pathname === '/remote') { if (via !== 'local') note(`remote: changed from a phone (${via}): ${Object.keys(data).join(', ')}`); return sendJson(200, await remoteChange(data)); }
     }
-    if (req.method === 'GET' && u.pathname === '/remote' && local) return sendJson(200, remoteInfo());
-    if (req.method === 'GET' && u.pathname === '/lan' && local) {
-      return sendJson(200, { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')), svg: lan.on && lan.urls[0] ? qrSvg(scanLink(lan.urls[0]), { ecc: 'M', margin: 4 }) : '' });
+    if (req.method === 'GET' && u.pathname === '/remote') return sendJson(200, { ...remoteInfo(), via });
+    if (req.method === 'GET' && u.pathname === '/lan') return sendJson(200, { ...lanInfo(), via });
+    // A small QR picture (PNG) for the Windows window, which cannot draw SVG.
+    if (req.method === 'GET' && u.pathname === '/qr.png' && local) {
+      const link = u.searchParams.get('for') === 'remote' ? (remote.reach === 'yes' ? remoteLink() : '') : (lan.urls[0] || '');
+      if (!link) return sendJson(404, { error: 'not on' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+      return res.end(qrPng(scanLink(link), Number(u.searchParams.get('scale')) || 6));
     }
+    // Every address of this computer that a phone may use (the app keeps them all).
+    if (req.method === 'GET' && u.pathname === '/links') return sendJson(200, { links: phoneLinks() });
     sendJson(404, { error: 'not found' });
   }
 
@@ -722,7 +791,7 @@ async function main() {
       chats: (st.chats || []).map((c) => ({ id: c.id, state: c.state, title: String(c.title || '').slice(0, 120), activity: String(c.activity || '').slice(0, 120) })),
       permission: st.permission ? { id: st.permission.id, tool: st.permission.tool, words: String(st.permission.words || '').slice(0, 200) } : null,
       question: st.question ? { id: st.question.id, text: String(((st.question.questions || [])[0] || {}).question || '').slice(0, 200) } : null,
-      quiet: st.quiet || null, link: pushLink(),
+      quiet: st.quiet || null, link: pushLink(), links: phoneLinks(),
     };
   }
   function push(client) {
@@ -757,13 +826,17 @@ async function main() {
   setInterval(() => { try { pushWatch(); } catch (e) { note(`push watch: ${e.message}`); } }, Number(process.env.MIRROR_PUSH_WATCH_MS || 1000));
   setInterval(() => {
     // While Phone anywhere is on, the server stays for the phone (like a remote).
-    if (!stay && !remote.on && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
+    // Also while Phone over Wi-Fi is on, and while a window on this computer
+    // (the Windows player's phone window) asked something in the last 30 s.
+    if (!stay && !remote.on && !lan.on && !clients.size && Date.now() - Math.max(lastClientLeft, lastLocalAsk) > LINGER_MS) leave();
   }, 1000);
 
-  // Phone anywhere at start: --remote (start with the computer) or "Keep it on".
+  // Phone anywhere at start: --remote (old start-with-the-computer entries) or "Keep it on".
   if (args.includes('--remote') || settings().remote === true) {
     remoteOn().then((r) => { if (!r.ok) note(`remote not started: ${r.error}`); });
   }
+  // Phone over Wi-Fi at start: on again if it was on (same door, same key).
+  if (settings().lan === true) lanOn().then((r) => { if (!r.ok) note(`phone over Wi-Fi not started: ${r.error}`); });
 
   const leave = () => {
     remoteOff('player stopped');

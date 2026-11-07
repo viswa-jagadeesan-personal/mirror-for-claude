@@ -65,6 +65,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_usage.log" '^(FAIL|usage bar)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_usage.log"
 
+'=== phone window (Wi-Fi and anywhere switches, QR, restart keeps the link) ==='
+& "$here\tests_phone.ps1" *> "$work\data\tests_phone.log"
+& $show "$work\data\tests_phone.log" '^(FAIL|phone window)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_phone.log"
+
 '=== languages (all 9 in the window: words, clipped text, right to left, back to English) ==='
 & "$here\tests_lang.ps1" *> "$work\data\tests_lang.log"
 & $show "$work\data\tests_lang.log" '^(FAIL|languages)|RIG-ERROR|did not answer|Exception'

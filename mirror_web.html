@@ -709,9 +709,12 @@ function gearMenu(anchor) {
   openMenu(anchor, [
     { id: 'sound', label: (prefs.sound ? '✓ ' : '   ') + t('Sound and notifications'), run: () => { toggle('sound'); if (prefs.sound && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); chime('done'); } },
     { id: 'list', label: (prefs.list ? '✓ ' : '   ') + t('Chat list'), run: () => toggle('list') },
-    ...(onThisComputer ? [{ id: 'phone', label: t('   Phone over Wi-Fi (QR code)…'), run: phoneSheet },
-      { id: 'remote', label: t('   Phone anywhere (mobile data)…'), run: remoteSheet },
-      { id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + t('Continue by itself when a usage limit resets'), run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? t('Will continue by itself after a usage limit') : t('Auto-continue is off')) : r.error); } }] : []),
+    // Shown on phones too (a phone already let in may switch them; it is warned
+    // before it would cut off its own connection).
+    { id: 'phone', label: t('   Phone over Wi-Fi (QR code)…'), run: phoneSheet },
+    { id: 'remote', label: t('   Phone anywhere (mobile data)…'), run: remoteSheet },
+    ...(inApp && window.ClaudeRemoteApp.logout ? [{ id: 'logout', label: '   ' + t('Log out of this phone…'), run: logoutSheet }] : []),
+    ...(onThisComputer ? [{ id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + t('Continue by itself when a usage limit resets'), run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? t('Will continue by itself after a usage limit') : t('Auto-continue is off')) : r.error); } }] : []),
     { id: 'push', label: '   ' + t('Push notifications on this device…'), run: pushSheet },
     ...(!appMode ? [{ id: 'install', label: '   ' + t('Install as an app…'), run: installApp }] : []),
     { id: 'lang', label: '   ' + t('Language') + ': ' + LANGS[LANG] + '…', run: langSheet },
@@ -724,16 +727,20 @@ function gearMenu(anchor) {
   ]);
 }
 // Phone over Wi-Fi: the player on a phone in the same home network, by
-// scanning a QR code. Only this computer can turn it on or off.
+// scanning a QR code once: the link keeps working after restarts.
 const onThisComputer = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+// Turning off the connection this phone came through cuts it off: ask first.
+const cutsMeOff = (r, door) => r.via === door && !confirm(t('This phone is connected through it. Turning it off disconnects this phone; to come back you need this computer.'));
 async function phoneSheet() {
   let r = {}; try { r = await (await fetch('/lan?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
+  phoneSheet.last = r;
+  const login = '<label class="opt"><input type="checkbox" data-lan="atLogin"' + (r.atLogin ? ' checked' : '') + '><span><span>' + esc(t('Start when this computer starts')) + '</span><br><span class="desc">' + esc(t('Runs hidden in the background, no window opens.')) + '</span></span></label>';
   if (!r.on) {
-    sheet('<h3>' + t('Phone over Wi-Fi') + '</h3><div class="msg">' + esc(t('Open this player on your phone: scan a QR code with its camera. The phone must be on the same Wi-Fi as this computer. It gets its own secret key, which stops working when you turn this off.')) + '\n\n' + esc(t('Windows may ask once whether Node.js may use the network: tick the network type it names and press Allow.')) + '</div><div class="row"><button class="btn main" id="lanOn">' + t('Turn on') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    sheet('<h3>' + t('Phone over Wi-Fi') + '</h3><div class="msg">' + esc(t('Open this player on your phone: scan a QR code with its camera once. The phone must be on the same Wi-Fi as this computer. The link keeps working after the player or the computer restarts, until you press New key.')) + '\n\n' + esc(t('Windows may ask once whether Node.js may use the network: tick the network type it names and press Allow.')) + '</div>' + login + '<div class="row"><button class="btn main" id="lanOn">' + t('Turn on') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
     return;
   }
   const more = r.urls.slice(1).map((u) => '<div class="what mono" style="user-select:all">' + esc(u) + '</div>').join('');
-  sheet('<h3>' + t('Phone over Wi-Fi is on') + '</h3><div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera (same Wi-Fi). Or type the address:')) + '</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn" id="copyLink" data-link="' + esc(r.urls[0]) + '">' + t('Copy link') + '</button></div>' + (more ? '<div class="msg">' + esc(t('Other addresses of this computer:')) + '</div>' + more : '') + '<div class="msg" id="lanState">' + esc(lanWords(r)) + '</div><div class="row"><button class="btn danger" id="lanOff">' + t('Turn off') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  sheet('<h3>' + t('Phone over Wi-Fi is on') + '</h3><div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera (same Wi-Fi). Or type the address:')) + '</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn" id="copyLink" data-link="' + esc(r.urls[0]) + '">' + t('Copy link') + '</button></div>' + (more ? '<div class="msg">' + esc(t('Other addresses of this computer:')) + '</div>' + more : '') + '<div class="msg" id="lanState">' + esc(lanWords(r)) + '</div>' + login + '<div class="row"><button class="btn danger" id="lanOff">' + t('Turn off') + '</button><button class="btn" id="lanKey">' + t('New key') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
   // Keeps the firewall verdict and "phone connected" line fresh while the sheet is open.
   clearInterval(phoneSheet.timer);
   phoneSheet.timer = setInterval(async () => {
@@ -756,13 +763,19 @@ function lanWords(r) {
   const lines = [];
   if (fw) lines.push(fw + (kind ? '\n' + t('Network type:') + ' ' + kind : ''));
   lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
+  lines.push(t('Stays on, also after the player or the computer restarts, until you turn it off. A phone that scanned once needs no new scan.'));
   return lines.join('\n\n');
+}
+// In the Claude Remote app: log out (it keeps the computer for "Log in again", no scan).
+function logoutSheet() {
+  sheet('<h3>' + t('Log out of this phone') + '</h3><div class="msg">' + esc(t('This phone stops showing Claude and stops alerts. The app remembers this computer: Log in again needs no QR code. To make every phone scan again, use New key on the computer.')) + '</div><div class="row"><button class="btn danger" id="appLogout">' + t('Log out') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 // Phone anywhere: the player on a phone on mobile data or any Wi-Fi, like a
 // remote, through a secure Cloudflare tunnel (tunnel.js on the server).
 // Only this computer can turn it on, off or change its options.
 async function remoteSheet() {
   let r = {}; try { r = await (await fetch('/remote?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
+  remoteSheet.last = r;
   const box = (id, on, label, desc) => '<label class="opt"><input type="checkbox" data-remote="' + id + '"' + (on ? ' checked' : '') + '><span><span>' + esc(label) + '</span>' + (desc ? '<br><span class="desc">' + esc(desc) + '</span>' : '') + '</span></label>';
   const opts = box('keep', r.keep, t('Keep it on'), t('Also after this window closes or the player restarts.')) +
     box('atLogin', r.atLogin, t('Start when this computer starts'), t('Runs hidden in the background, no window opens.')) +
@@ -790,7 +803,7 @@ function remoteWords(r) {
   else if (!r.url) lines.push(t('Connecting to Cloudflare…'));
   else if (r.reach === 'checking' || !r.reach) lines.push(t('Checking that the address works from the internet…'));
   else if (r.reach === 'no') lines.push(t('The address does not answer from the internet yet. Check this computer\'s internet connection.'));
-  else lines.push(t('Works from the internet.') + (r.fixed ? '' : ' ' + t('The address changes when the player restarts; scan again then') + (r.hasNtfy && r.notify ? ' ' + t('(your phone gets the new link).') : '.')));
+  else lines.push(t('Works from the internet.') + (r.fixed ? '' : ' ' + t('The address changes when the player restarts. The Claude Remote app finds the new one by itself through Wi-Fi at home') + (r.hasNtfy && r.notify ? ' ' + t('or your ntfy topic.') : '.')));
   if (r.error) lines.push(r.error);
   lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
   if (r.blocked) lines.push(t('Blocked after wrong keys:') + ' ' + r.blocked);
@@ -1057,6 +1070,7 @@ document.addEventListener('click', async (e) => {
     const b = e.target; b.disabled = true;
     let body = b.id === 'remoteKey' ? { newKey: true } : { on: b.id === 'remoteOn' };
     if (b.id === 'remoteKey' && !confirm(t('Make a new key? Links and QR codes shown before stop working.'))) { b.disabled = false; return; }
+    if ((b.id === 'remoteOff' || b.id === 'remoteKey') && cutsMeOff(remoteSheet.last || {}, 'remote')) { b.disabled = false; return; }
     if (b.id === 'remoteOn') { b.textContent = t('Starting…'); }
     let r = await post('/remote', body);
     if (!r.ok && r.need === 'download') {
@@ -1073,6 +1087,18 @@ document.addEventListener('click', async (e) => {
     else if (k === 'atLogin') remoteSheet();   // it turns "Keep it on" on as well
     return;
   }
+  if (e.target.id === 'appLogout' && inApp && window.ClaudeRemoteApp.logout) { window.ClaudeRemoteApp.logout(); return; }
+  if (e.target.dataset && e.target.dataset.lan) {
+    const r = await post('/lan', { [e.target.dataset.lan]: e.target.checked });
+    if (!r.ok) { e.target.checked = !e.target.checked; toast(t(r.error || 'Could not change it')); return; }
+    return phoneSheet();   // starting with the computer turns Wi-Fi on as well
+  }
+  if (e.target.id === 'lanKey') {
+    if (!confirm(t('Make a new key? Links and QR codes shown before stop working.'))) return;
+    if (cutsMeOff(phoneSheet.last || {}, 'lan')) return;
+    const r = await post('/lan', { newKey: true }); toast(r.ok ? t('New key made') : t(r.error || 'Could not change it')); return phoneSheet();
+  }
+  if (e.target.id === 'lanOff' && cutsMeOff(phoneSheet.last || {}, 'lan')) return;
   if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(t(r.error || 'Could not turn it on')); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? t('Phone over Wi-Fi is on') : t('Phone over Wi-Fi is off')); return phoneSheet(); }
   const hit = e.target.closest('[data-hit]');
   if (hit) { await post('/follow', { path: hit.dataset.hit }); follow = true; convKey = ''; closeSheet(); toast(t('Following that chat')); return; }

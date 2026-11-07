@@ -35,7 +35,12 @@ import java.util.Map;
  */
 public class AlertService extends Service {
     static volatile boolean running = false;
-    private static final String CH_ALERT = "alerts";
+    // "alerts_chime" plays the app's own chime (res/raw/claude_chime.wav). The old
+    // "alerts" channel used the phone's default tone, which is silent when that
+    // tone is set to None; a channel's sound cannot be changed once made, so it
+    // is a new channel and the old one is removed.
+    private static final String CH_ALERT = "alerts_chime";
+    private static final String CH_ALERT_OLD = "alerts";
     private static final String CH_QUIET = "quiet";
     private static final String CH_SERVICE = "listening";
     private static final int ID_SERVICE = 1, ID_APPROVAL = 2;
@@ -49,6 +54,8 @@ public class AlertService extends Service {
     private String need = "";
 
     static void start(Context c) {
+        // Logged out (or never connected): no listening, also not after a phone restart.
+        if (Store.loggedOut(c) || !Store.valid(Store.link(c))) return;
         Intent i = new Intent(c, AlertService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
@@ -56,6 +63,12 @@ public class AlertService extends Service {
     static void restart(Context c) {
         c.stopService(new Intent(c, AlertService.class));
         start(c);
+    }
+
+    static void stop(Context c) {
+        c.stopService(new Intent(c, AlertService.class));
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancelAll();
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -107,6 +120,10 @@ public class AlertService extends Service {
             } catch (Exception e) {
                 if (stop) break;
                 fails++;
+                // Another kept address of the same computer (Wi-Fi at home, anywhere
+                // outside, a new quick-tunnel address): switch to it, no new scan.
+                String other = Store.firstWorking(this, 4000);
+                if (!stop && other != null && !other.equals(Store.link(this))) { follow(other); fails = 0; refused = false; continue; }
                 status(refused ? "The link's key is old: tap here, then scan the new QR code from the computer"
                     : fails < 3 ? "Connecting to Claude Mini Player…" : "Claude Mini Player is not reachable (the computer may be off)");
                 if (fails >= 2) newerLink();
@@ -142,8 +159,22 @@ public class AlertService extends Service {
 
     // ------------------------------------------------------------ what rings
     private void handle(JSONObject s) {
-        String link = s.optString("link", "");
-        if (Store.valid(link) && !link.equals(Store.link(this))) follow(link);
+        JSONArray all = s.optJSONArray("links");
+        if (all != null) {
+            // Every address the player has now: keep them; move only if the one in
+            // use is no longer among them (a quick tunnel's address changed, a new key).
+            String[] list = new String[all.length()];
+            for (int i = 0; i < list.length; i++) list[i] = all.optString(i, "");
+            Store.setAllLinks(this, list);
+            String cur = Store.link(this);
+            boolean still = false;
+            for (String l : list) if (l.equals(cur)) still = true;
+            if (!still && list.length > 0 && Store.valid(list[0])) follow(list[0]);
+        } else {
+            // An older player sends only its anywhere address.
+            String link = s.optString("link", "");
+            if (Store.valid(link) && !link.equals(Store.link(this))) follow(link);
+        }
         JSONObject quiet = s.optJSONObject("quiet");
         boolean quietNow = quiet != null && quiet.optBoolean("now", false);
         boolean quietApproval = quiet == null || quiet.optBoolean("approval", true);
@@ -179,7 +210,10 @@ public class AlertService extends Service {
             .setStyle(new Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setCategory(approval ? Notification.CATEGORY_MESSAGE : Notification.CATEGORY_STATUS);
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(quiet ? Notification.PRIORITY_LOW : Notification.PRIORITY_HIGH).setDefaults(quiet ? 0 : Notification.DEFAULT_ALL);
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setPriority(quiet ? Notification.PRIORITY_LOW : Notification.PRIORITY_HIGH).setDefaults(quiet ? 0 : Notification.DEFAULT_VIBRATE | Notification.DEFAULT_LIGHTS);
+            if (!quiet) b.setSound(chime());
+        }
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(id, b.build());
     }
@@ -202,8 +236,9 @@ public class AlertService extends Service {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
+        try { nm.deleteNotificationChannel(CH_ALERT_OLD); } catch (Exception ignored) {}
         NotificationChannel a = new NotificationChannel(CH_ALERT, "Claude needs you, stopped, finished", NotificationManager.IMPORTANCE_HIGH);
-        a.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        a.setSound(chime(), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         a.enableVibration(true); a.setVibrationPattern(new long[] { 0, 300, 120, 300 });
         a.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannel(a);
@@ -213,6 +248,8 @@ public class AlertService extends Service {
         s.setShowBadge(false);
         nm.createNotificationChannel(s);
     }
+
+    private Uri chime() { return Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.claude_chime); }
 
     private void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
 }

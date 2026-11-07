@@ -91,7 +91,7 @@ Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps
 # made-up numbers to its bridge\limits.json themselves.
 Copy-Item (Join-Path (Split-Path $Source) 'usage.ps1') (Join-Path $home2 'usage.ps1') -ErrorAction SilentlyContinue
 # Tray dot, and the scanner's own helpers (Codex chats, auto-continue).
-foreach ($f in 'tray.ps1', 'access.ps1', 'lang.ps1', 'web_i18n.json', 'agents_codex.js', 'autocontinue.js', 'qr.js', 'notify.js', 'outbox.js', 'caps.js') { Copy-Item (Join-Path (Split-Path $Source) $f) (Join-Path $home2 $f) -ErrorAction SilentlyContinue }
+foreach ($f in 'tray.ps1', 'access.ps1', 'phone.ps1', 'lang.ps1', 'web_i18n.json', 'agents_codex.js', 'autocontinue.js', 'qr.js', 'notify.js', 'outbox.js', 'caps.js') { Copy-Item (Join-Path (Split-Path $Source) $f) (Join-Path $home2 $f) -ErrorAction SilentlyContinue }
 $realLimits = (Join-Path (Split-Path $Source) 'limits.js') -replace '\\', '/'
 [System.IO.File]::WriteAllText((Join-Path $home2 'limits.js'), "const real = require('$realLimits');`nmodule.exports = { ...real, tick: () => Promise.resolve(false) };`n", (New-Object System.Text.UTF8Encoding $false))
 # The smart helpers (smart.ps1) and the engine they use.

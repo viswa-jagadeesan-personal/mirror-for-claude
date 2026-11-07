@@ -114,10 +114,10 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e)
   // ---- autostart: Mac and Linux files (written into a pretend home folder)
   const folder = 'C:\\Users\\Ann O\'Neil & Co\\mini player';   // Windows names cannot hold "
   const mac = autostart.content('darwin', '/Users/ann o/mini <player>', '/usr/local/bin/node', '/b');
-  check('autostart Mac: LaunchAgent runs at load with the remote on and no window', /<key>RunAtLoad<\/key><true\/>/.test(mac) && /<string>--remote<\/string><string>--no-open<\/string><string>--stay<\/string>/.test(mac));
+  check('autostart Mac: LaunchAgent runs at load with no window', /<key>RunAtLoad<\/key><true\/>/.test(mac) && /<string>--no-open<\/string><string>--stay<\/string>/.test(mac));
   check('autostart Mac: odd folder names escaped for XML', mac.includes('mini &lt;player&gt;') && !mac.includes('<player>'));
   const lin = autostart.content('linux', '/home/ann/my "mini" $player', '/usr/bin/node', '/b');
-  check('autostart Linux: .desktop with quoted, escaped paths (freedesktop rule)', lin.split('\n').includes(String.raw`Exec="/usr/bin/node" "/home/ann/my \\"mini\\" \\$player/mirror_web.js" --remote --no-open --stay`) && /Terminal=false/.test(lin), lin);
+  check('autostart Linux: .desktop with quoted, escaped paths (freedesktop rule)', lin.split('\n').includes(String.raw`Exec="/usr/bin/node" "/home/ann/my \\"mini\\" \\$player/mirror_web.js" --no-open --stay`) && /Terminal=false/.test(lin), lin);
   const lin2 = autostart.content('linux', '/home/a\\b', '/usr/bin/node', '/b');
   check('autostart Linux: a backslash becomes four', lin2.includes(String.raw`"/home/a\\\\b/mirror_web.js"`), lin2);
   for (const plat of ['darwin', 'linux']) {
@@ -128,7 +128,7 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e)
   }
   const win = autostart.content('win32', folder, 'C:\\Program Files\\nodejs\\node.exe', 'C:\\b');
   check('autostart Windows: .vbs runs hidden (window style 0)', /Run ".*", 0, False/.test(win.vbs), win.vbs);
-  check('autostart Windows: each path in doubled quotes inside the VBScript string', win.vbs.includes(String.raw`.Run """C:\Program Files\nodejs\node.exe"" ""C:\Users\Ann O'Neil & Co\mini player\mirror_web.js"" --remote --no-open --stay", 0, False`), win.vbs);
+  check('autostart Windows: each path in doubled quotes inside the VBScript string', win.vbs.includes(String.raw`.Run """C:\Program Files\nodejs\node.exe"" ""C:\Users\Ann O'Neil & Co\mini player\mirror_web.js"" --no-open --stay", 0, False`), win.vbs);
 
   // ---- autostart on THIS Windows: real Run value (test name), real hidden start
   if (process.platform === 'win32') {
@@ -141,7 +141,8 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e)
       check('Windows: the value starts wscript //B with the .vbs (no console window)', /wscript\.exe" \/\/B \/\/Nologo ".*MirrorForClaudeRemoteTEST\.vbs"/i.test(q2.stdout), q2.stdout);
       // Run the .vbs as sign-in would, pointed at a test folder through the environment.
       const proj = path.join(work, 'projects'); fs.mkdirSync(proj, { recursive: true });
-      const sf = path.join(work, 'settings.json'); fs.writeFileSync(sf, '{}');
+      // As "Start when this computer starts" leaves it: remote kept on (the command line no longer says --remote).
+      const sf = path.join(work, 'settings.json'); fs.writeFileSync(sf, '{"remote":true}');
       const env = { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_PROJECTS: proj, MINI_PLAYER_SETTINGS: sf, MINI_PLAYER_NO_LIMITS: '1', MIRROR_CLOUDFLARED: standin, MIRROR_REMOTE_REACH_MS: '200' };
       env.MIRROR_REMOTE_REACH_BASE = 'http://127.0.0.1:9';   // never asks the real internet
       spawnSync(path.join(process.env.SystemRoot, 'System32', 'wscript.exe'), ['//B', '//Nologo', path.join(bridge, 'MirrorForClaudeRemoteTEST.vbs')], { env, windowsHide: true, timeout: 20000 });

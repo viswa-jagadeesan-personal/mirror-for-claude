@@ -132,16 +132,21 @@ fs.writeFileSync(rec, [U('Check the player over Wi-Fi', 3), A(2, 'end_turn', 'Wi
       for (let i = 0; i < 20 && !ans; i++) { await sleep(150); try { ans = JSON.parse(fs.readFileSync(path.join(bridge, 'permission_answer.json'), 'utf8')); } catch {} }
       check('allow: touching Allow on the phone sends the answer to this computer', ans && ans.id === 'w1' && ans.action === 'allow', JSON.stringify(ans));
     }
-    // ---- what a phone may NOT do (asked from the phone itself)
+    // ---- what a phone may and may not do (asked from the phone itself)
+    // Since 2026-11-07 a phone already let in may SEE and change the Wi-Fi / anywhere
+    // switches (turning off its own connection is confirmed in the page first);
+    // jump, undo and auto-continue stay computer-only.
     const deny = await ev(`(async () => { const k = new URLSearchParams(location.search).get('t'); const P = (p, b) => fetch(p + '?t=' + k, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': k }, body: JSON.stringify(b) }).then(async (r) => r.status + ' ' + (await r.text()).slice(0, 80)); return {
-      lanGet: await fetch('/lan?t=' + k).then((r) => r.status), lanOff: await P('/lan', { on: false }), jump: await P('/jump', { path: 'x' }), undo: await P('/smart', { action: 'undo' }), autocont: await P('/autocontinue', { on: true }),
+      lanGet: await fetch('/lan?t=' + k).then((r) => r.json()), lanNoop: await P('/lan', {}), links: await fetch('/links?t=' + k).then((r) => r.json()), jump: await P('/jump', { path: 'x' }), undo: await P('/smart', { action: 'undo' }), autocont: await P('/autocontinue', { on: true }),
       noKey: await fetch('/state').then((r) => r.status), wrongKey: await fetch('/state?t=' + 'f'.repeat(48)).then((r) => r.status), localKey: await fetch('/state?t=${key}').then((r) => r.status), noHeader: await fetch('/follow?t=' + k, { method: 'POST', body: '{}' }).then((r) => r.status) }; })()`);
-    lines.push(`      refused from the phone: ${JSON.stringify(deny)}`);
-    check('phone may not read or switch the Wi-Fi setting', deny.lanGet === 404 && /^404/.test(deny.lanOff), JSON.stringify(deny));
+    lines.push(`      asked from the phone: ${JSON.stringify(deny).slice(0, 400)}`);
+    check('phone sees the Wi-Fi switch, told it came through Wi-Fi', deny.lanGet && deny.lanGet.on === true && deny.lanGet.via === 'lan', JSON.stringify(deny.lanGet).slice(0, 200));
+    check('phone may send a Wi-Fi change (an empty one here, so it keeps its connection)', /^200 \{"ok":true/.test(deny.lanNoop), deny.lanNoop);
+    check('phone gets the computer\'s addresses for the app (its own Wi-Fi link)', deny.links && Array.isArray(deny.links.links) && deny.links.links.includes(url), JSON.stringify(deny.links));
     check('phone may not jump to windows, undo files or switch auto-continue', /^404/.test(deny.jump) && /Undo works only on the computer/.test(deny.undo) && /^404/.test(deny.autocont), JSON.stringify(deny));
     check('phone: no key / a wrong key / the computer\'s own key are refused', deny.noKey === 403 && deny.wrongKey === 403 && deny.localKey === 403, JSON.stringify(deny));
     check('phone: a POST without the key header is refused', deny.noHeader === 403, deny.noHeader);
-    check('Wi-Fi is still on after the phone\'s attempts', (await getJson(`${base}/lan?t=${key}`)).on === true);
+    check('Wi-Fi is still on after the phone\'s requests', (await getJson(`${base}/lan?t=${key}`)).on === true);
     // ---- turned off from this computer: the phone is cut off
     await post(`${base}/lan?t=${key}`, { on: false }, key);
     await sleep(1500);
@@ -149,13 +154,19 @@ fs.writeFileSync(rec, [U('Check the player over Wi-Fi', 3), A(2, 'end_turn', 'Wi
     check('off: the phone can no longer reach the player', off.s === 'no connection', JSON.stringify(off));
     check('off: the phone\'s page shows it is not connected', off.dot === true, JSON.stringify(off));
     await shot('wifi_off');
-    // ---- on again: a new key; the old address is dead, the new one works
+    // ---- on again: the SAME link works again on the real Wi-Fi (scan once)
     await post(`${base}/lan?t=${key}`, { on: true }, key);
     const lan2 = await getJson(`${base}/lan?t=${key}`);
+    check('on again: the same address and key as before', lan2.urls && lan2.urls[0] === url, `${lan2.urls && lan2.urls[0]} vs ${url}`);
+    const same = await ev(`fetch('/state?t=' + new URLSearchParams(location.search).get('t')).then((r) => r.status, () => 'no connection')`);
+    check('on again: the phone\'s old link works again over the real Wi-Fi (no new scan)', same === 200, same);
+    // ---- New key from this computer: the old link dies, the new one works
+    await post(`${base}/lan?t=${key}`, { newKey: true }, key);
+    const lan3 = await getJson(`${base}/lan?t=${key}`);
     const old = await ev(`fetch('/state?t=' + new URLSearchParams(location.search).get('t')).then((r) => r.status, () => 'no connection')`);
-    check('on again: the old key is refused', old === 403, old);
-    const fresh = await ev(`fetch(${JSON.stringify(lan2.urls[0].replace('/?', '/state?'))}).then((r) => r.status, () => 'no connection')`);
-    check('on again: the new key works from the phone', fresh === 200, fresh);
+    check('New key: the old key is refused', old === 403, old);
+    const fresh = await ev(`fetch(${JSON.stringify(lan3.urls[0].replace('/?', '/state?'))}).then((r) => r.status, () => 'no connection')`);
+    check('New key: the new key works from the phone', fresh === 200, fresh);
     await post(`${base}/lan?t=${key}`, { on: false }, key);
   } catch (e) { check('Wi-Fi test ran to the end', false, e.stack); }
   finally {

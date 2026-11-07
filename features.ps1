@@ -83,7 +83,20 @@ $featLoad = {
 function Tr([string]$s) { $s }
 $featSave = {
     try {
-        $text = [pscustomobject]$script:featCfg | ConvertTo-Json -Depth 4
+        # Keep every setting this window does not know (the browser player's and the
+        # scanner's: remote, pushEvents, extraProjects, remoteTunnelToken ...): read the
+        # file as it is now and lay this window's values over it. Before 2026-11-08 a
+        # Save here wrote only $featDefaults' keys and erased all the others.
+        $all = [ordered]@{}
+        if (Test-Path $featSettingsPath) {
+            try {
+                $old = [System.IO.File]::ReadAllText($featSettingsPath) | ConvertFrom-Json
+                foreach ($p in $old.PSObject.Properties) { $all[$p.Name] = $p.Value }
+            }
+            catch { & $featNote "settings.json could not be read before saving, only known settings kept: $_" }
+        }
+        foreach ($k in $script:featCfg.Keys) { $all[$k] = $script:featCfg[$k] }
+        $text = [pscustomobject]$all | ConvertTo-Json -Depth 6
         [System.IO.File]::WriteAllText($featSettingsPath, $text, (New-Object System.Text.UTF8Encoding $false))
     }
     catch { & $featNote "settings could not be saved: $_" }
@@ -1016,6 +1029,8 @@ try { . (Join-Path $dir 'tray.ps1') } catch { & $featNote "tray.ps1 failed to lo
 # Screen-share mode and text size (access.ps1).
 $accessMenuItems = $null
 try { . (Join-Path $dir 'access.ps1') } catch { & $featNote "access.ps1 failed to load: $_" }
+# Phone over Wi-Fi / Phone anywhere window (phone.ps1).
+try { . (Join-Path $dir 'phone.ps1') } catch { & $featNote "phone.ps1 failed to load: $_" }
 # Languages (lang.ps1): loaded last, so it can walk everything the parts above built.
 $langLoad = $null
 try { . (Join-Path $dir 'lang.ps1') } catch { & $featNote "lang.ps1 failed to load: $_"; $langLoad = $null }

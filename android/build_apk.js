@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds Claude Remote (the Android app) with the Android SDK's own tools and a
 // JDK; no Gradle, no Android Studio, no Google services.
-//   node android/build_apk.js [--install] [--version 1.0.0]
+//   node android/build_apk.js [--install] [--version 1.1.0]
 // Needs: Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT / %LOCALAPPDATA%\Android\Sdk
 // / ~/Library/Android/sdk / ~/Android/Sdk) with build-tools and a platform >= 34,
 // and a JDK 17+ (JAVA_HOME, or java on PATH, or Android Studio's jbr).
@@ -17,7 +17,7 @@ const appIcon = require('../app_icon.js');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const here = __dirname; const root = path.join(here, '..');
-const version = opt('--version', '1.0.0');
+const version = opt('--version', '1.1.0');
 const code = version.split('.').reduce((a, v) => a * 100 + Number(v || 0), 0);
 const win = process.platform === 'win32';
 const say = (s) => console.log(s);
@@ -72,6 +72,9 @@ for (const [dir, size] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi',
   fs.mkdirSync(path.join(out, 'res', `drawable-${dir}`), { recursive: true });
   fs.writeFileSync(path.join(out, 'res', `drawable-${dir}`, 'ic_stat.png'), appIcon.maskPng(size / 2));
 }
+// the app's own alert sound (chime.js), so alerts ring even with the phone's tone set to None
+fs.mkdirSync(path.join(out, 'res', 'raw'), { recursive: true });
+fs.writeFileSync(path.join(out, 'res', 'raw', 'claude_chime.wav'), require('./chime').wav());
 run(exe('aapt2'), ['compile', '--dir', path.join(out, 'res'), '-o', path.join(out, 'res.zip')], 'aapt2 compile');
 const unsigned = path.join(out, 'app-unsigned.apk');
 run(exe('aapt2'), ['link', '-I', androidJar, '--manifest', path.join(here, 'AndroidManifest.xml'), '-o', unsigned, path.join(out, 'res.zip'), '--java', path.join(out, 'gen'), '--min-sdk-version', '24', '--target-sdk-version', '35', '--version-code', String(code), '--version-name', version, '--auto-add-overlay'], 'aapt2 link');

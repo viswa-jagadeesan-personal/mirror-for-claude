@@ -164,8 +164,10 @@ const AUDIT = String(function audit() {
       const t = u.querySelector('.track').getBoundingClientRect(); const f = u.querySelector('.fill').getBoundingClientRect();
       out.info.usage = document.getElementById('usagePct').textContent + ' fill ' + Math.round(f.width) + '/' + Math.round(t.width);
       if (Math.abs(f.width - t.width * 0.93) > 1.5) bad('usage fill is not 93%: ' + f.width + ' of ' + t.width);
-      const h = document.querySelector('header').getBoundingClientRect();
-      if (Math.abs(u.getBoundingClientRect().top - h.bottom) > 0.5) bad('usage bar is not right under the top bar');
+      // Right under the top bar, or under the "Open app" bar when Android shows it there.
+      const ab = document.getElementById('appBar');
+      const h = (ab && vis(ab) ? ab : document.querySelector('header')).getBoundingClientRect();
+      if (Math.abs(u.getBoundingClientRect().top - h.bottom) > 0.5) bad('usage bar is not right under the top bar' + (ab && vis(ab) ? ' (and its Open app bar)' : ''));
       const z = parseFloat(getComputedStyle(document.body).zoom) || 1;   // text size setting
       if (Math.abs(t.left - 12 * z) > 0.6 || Math.abs(W - t.right - 12 * z) > 0.6) bad('usage track is not 12 px from each side: ' + t.left + ' / ' + (W - t.right));
     }

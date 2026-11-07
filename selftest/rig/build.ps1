@@ -94,7 +94,11 @@ Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"s
 
 if (-not $NoStart) {
     $command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $home2 'mini_player.ps1')`""
-    [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command })
+    # Started hidden from the first moment, like start.ps1 does. Without it
+    # Windows gave the test copy's console to Windows Terminal, which showed
+    # a "powershell.exe" window for the whole test run (2026-11-07).
+    $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command; ProcessStartupInformation = $hidden })
     # Ready when it answers a command.
     . (Join-Path $rig 'lib.ps1')
     $ok = $false

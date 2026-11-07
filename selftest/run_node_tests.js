@@ -3,11 +3,11 @@
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js'];
+const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js', 'limits_test.js', 'web_visual.js'];
 let bad = 0;
 const started = Date.now();
 for (const t of tests) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '' } });
+  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1' } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
   const summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || '(no summary)';

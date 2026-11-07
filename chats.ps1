@@ -366,6 +366,29 @@ $chatsHeader = {
     [void]$d.Children.Add($t)
     $d
 }
+$chatsFoldButton = {
+    param([bool]$folded)
+    $b = New-Object System.Windows.Controls.Border
+    $b.Width = 18; $b.Height = 15; $b.CornerRadius = 3; $b.Margin = '2,0,0,0'; $b.Cursor = 'Hand'
+    $b.Background = & $featBrush '#00000000'; $b.VerticalAlignment = 'Center'
+    $p = New-Object System.Windows.Shapes.Path
+    $p.Data = [System.Windows.Media.Geometry]::Parse($(if ($folded) { 'M0,0 L4,4 L8,0' } else { 'M0,4 L4,0 L8,4' }))
+    $p.Stroke = & $featBrush '#FF9A9A9A'; $p.StrokeThickness = 1.4
+    $p.StrokeStartLineCap = 'Round'; $p.StrokeEndLineCap = 'Round'; $p.StrokeLineJoin = 'Round'
+    $p.HorizontalAlignment = 'Center'; $p.VerticalAlignment = 'Center'
+    $b.Child = $p
+    $b.ToolTip = if ($folded) { 'Show the chats' } else { 'Minimize the chats' }
+    $b.Add_MouseEnter({ param($s, $e) $s.Background = & $featBrush '#40808080' })
+    $b.Add_MouseLeave({ param($s, $e) $s.Background = & $featBrush '#00000000' })
+    $b.Add_MouseLeftButtonUp({
+            param($s, $e)
+            $e.Handled = $true
+            $script:featCfg.chatsFolded = -not [bool]$script:featCfg.chatsFolded
+            & $featSave
+            & $chatsRender
+        })
+    $b
+}
 $chatsLink = {
     param($text, [scriptblock]$click)
     $t = & $featText $text 10.5 '#FF4FA3E0'
@@ -394,9 +417,17 @@ $chatsRender = {
     $busy = @($script:chatsList | Where-Object { [int]$_.rank -le 1 }).Count
     $head = if ($script:chatsOpen) { "ALL CHATS ($(@($script:chatsList).Count))" } else { "CHATS - $busy busy" }
     $btns = @()
+    # Minimize / show the chats: the arrow right of "All" (Figma section 5).
+    $folded = [bool]$script:featCfg.chatsFolded
+    $btns += (& $chatsFoldButton $folded)
     if ($live.pinned) { $btns += (& $chatsLink 'Follow newest' { & $chatsFollow '' }) }
     $btns += (& $chatsLink $(if ($script:chatsOpen) { 'Close' } else { 'All' }) { $script:chatsOpen = -not $script:chatsOpen; & $chatsRender })
     [void]$chatsStack.Children.Add((& $chatsHeader $head $btns))
+    if ($folded) {
+        $chatsBox.Visibility = 'Visible'
+        & $chatsPaintTheme $chatsBox
+        return
+    }
     if (-not @($script:chatsList).Count) {
         $empty = & $featText 'No sessions  -  Run claude in a terminal or in VS Code' 12 '#FF8A8A8A'
         $empty.Margin = '20,4,0,6'
@@ -537,7 +568,7 @@ $tinyPlace = {
 $tinyWin.Add_SizeChanged({ try { & $tinyPlace } catch { } })
 $tinyRender = {
     $s = & $tinySignal
-    $key = "$($s.state)|$($s.words)|$($s.busy)"
+    $key = "$($s.state)|$($s.words)|$($s.busy)|$($script:usageTiny)"
     if ($key -eq $script:tinyKey) { return }
     $script:tinyKey = $key
     $tinyRow.Children.Clear()
@@ -556,6 +587,19 @@ $tinyRender = {
             $t = & $featText "$($s.busy)" 11 '#FFBABABA' $true
             $t.Margin = '6,0,0,1'; $t.VerticalAlignment = 'Center'
             [void]$tinyRow.Children.Add($t)
+        }
+        # The weekly usage (usage.ps1): "93%" and a small bar, as the terminal's tiny line.
+        if ($null -ne $script:usageTiny) {
+            $u = & $featText "$($script:usageTiny)%" 11 '#FF9A9A9A'
+            $u.Margin = '9,0,5,1'; $u.VerticalAlignment = 'Center'
+            [void]$tinyRow.Children.Add($u)
+            $tr = New-Object System.Windows.Controls.Border
+            $tr.Width = 24; $tr.Height = 3; $tr.CornerRadius = 1.5; $tr.Background = & $featBrush '#FF4A4A4B'; $tr.VerticalAlignment = 'Center'
+            $fi = New-Object System.Windows.Controls.Border
+            $fi.Height = 3; $fi.CornerRadius = 1.5; $fi.Background = & $featBrush '#FFD97758'; $fi.HorizontalAlignment = 'Left'
+            $fi.Width = [Math]::Max(2, [Math]::Round(24 * $script:usageTiny / 100))
+            $tr.Child = $fi
+            [void]$tinyRow.Children.Add($tr)
         }
     }
     $tinyWin.ToolTip = switch ($s.state) {

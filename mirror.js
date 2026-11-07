@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const scanner = require('./sessions_scan.js');
+const limits = require('./limits.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -71,7 +72,7 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').rep
 const { recent } = require('./record_view.js');
 
 // ---------------------------------------------------------------- state
-let chats = []; let selected = 0; let pinned = ''; let sound = true;
+let chats = []; let selected = 0; let pinned = ''; let sound = true; let folded = false;
 const lastState = new Map();
 let message = ''; let messageUntil = 0;
 const say = (s) => { message = s; messageUntil = Date.now() + 3000; };
@@ -101,6 +102,14 @@ const signal = (state) => {
   return fg(C.green, '●');
 };
 const tag = (state) => fg(C[state] || C.dim, `[${TAG[state] || state}]`);
+// The plan's weekly usage (limits.js), the used part filling from the left:
+// ━ used, ─ left, as in the design (Figma section 5).
+function usageBar(cells) {
+  const L = limits.read(bridge); const w = L && L.seven_day;
+  if (!w || cells < 4) return null;
+  const used = Math.max(w.used > 0 ? 1 : 0, Math.min(cells, Math.round(cells * w.used / 100)));
+  return { pct: `${w.used}%`, bar: fg(C.orange, '━'.repeat(used)) + fg(C.line, '─'.repeat(cells - used)) };
+}
 function picture() {
   const W = Math.max(40, width); const lines = [];
   const perm = readJson(path.join(bridge, 'permission.json'));
@@ -113,17 +122,26 @@ function picture() {
     else if (question) s += ' ' + fg(C.approval, bold('Claude asks you a question')) + fg(C.dim, '  (t for the full view)');
     else if (top) s += ' ' + fg(C.text, cut(top.title, W - 30)) + ' ' + tag(top.state) + (busy > 1 ? fg(C.dim, `  ${busy} busy`) : '');
     else s += ' ' + fg(C.dim, 'No sessions - run claude');
+    const u = !perm && !question && W - visible(s).length >= 20 ? usageBar(10) : null;
+    if (u) s += '   ' + fg(C.text, u.pct) + ' ' + u.bar;
     return [s];
   }
-  const head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  terminal')}`;
-  lines.push(head + ' '.repeat(Math.max(1, W - visible(head).length - 24)) + fg(C.dimmer, 'q quit  t tiny  s sound'));
+  // Narrow terminals: shorter words first, so the line never wraps.
+  let head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  terminal')}`;
+  if (visible(head).length + 10 > W) head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}`;
+  const keys = ['q quit  t tiny  c chats  s sound', 'q quit  t tiny  s sound', 'q t c s', ''].find((k) => visible(head).length + 1 + k.length <= W);
+  lines.push(head + ' '.repeat(Math.max(1, W - visible(head).length - keys.length)) + fg(C.dimmer, keys));
+  const label = 'Weekly (7 day) ';
+  const u = usageBar(W - label.length - 5);
+  if (u) lines.push(fg(C.dim, label) + u.bar + ' ' + fg(C.text, u.pct.padStart(4)));
   lines.push(fg(C.line, '─'.repeat(W)));
   const busy = chats.filter((c) => c.rank <= 1).length;
-  lines.push(fg(C.dim, bold(`CHATS (${chats.length})${busy ? ` - ${busy} busy` : ''}`)) + (pinned ? fg(C.blue, '   n: follow newest') : ''));
+  lines.push(fg(C.dim, bold(`CHATS (${chats.length})${busy ? ` - ${busy} busy` : ''}`)) + (pinned ? fg(C.blue, '   n: follow newest') : '') + (folded ? fg(C.dimmer, '   (c shows them)') : ''));
+  const mine = followed();
+  if (!folded) {
   if (!chats.length) lines.push('  ' + fg(C.dim, 'No sessions  -  Run claude in a terminal or in your editor'));
   const room = Math.max(3, Math.min(8, height - 16));
   const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
-  const mine = followed();
   chats.slice(start, start + room).forEach((c, k) => {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
     const t = tag(c.state); const right = visible(t).length + 2;
@@ -134,6 +152,7 @@ function picture() {
     lines.push(pick && color ? bg('#37373D', pad(row, W)) : row);
   });
   if (chats.length > room) lines.push(fg(C.dimmer, `  ... ${chats.length - room} more (Up/Down)`));
+  }
   lines.push(fg(C.line, '─'.repeat(W)));
   if (mine) {
     lines.push(bold(fg(C.text, cut(mine.title, W - 14))) + '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  (followed)') : ''));
@@ -197,6 +216,7 @@ function key(k) {
   else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(`Following: ${cut(chats[selected].title, 50)}`); } }
   else if (k === 'n') { pinned = ''; say('Following the newest chat'); }
   else if (k === 't') tiny = !tiny;
+  else if (k === 'c') { folded = !folded; say(folded ? 'Chats minimized (c shows them)' : 'Chats shown'); }
   else if (k === 's') { sound = !sound; say(sound ? 'Sound on (Claude’s bell)' : 'Sound off'); }
   else if (k === 'a') answerPermission('allow');
   else if (k === 'A') answerPermission('always');
@@ -234,4 +254,5 @@ if (process.stdin.isTTY) {
 alive();
 setInterval(() => { frame++; draw(); }, 120);           // Claude's spinner pace
 setInterval(() => { refresh(); alive(); lastPicture = ''; draw(); }, 1000);
+if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
 draw();

@@ -10,30 +10,36 @@
    (Figma, card "Player dark"), which match Claude's panel in VS Code. */
 :root {
   --bg: #252526; --bar: #303031; --list: #2A2A2B; --pick: #37373D; --box: #3C3C3C; --edge: #474747; --code: #1E1E1E; --out: #161616;
-  --text: #CCCCCC; --strong: #E7E7E7; --dim: #9A9A9A; --dimmer: #767677; --faint: #5B5B5B; --hint: #828282;
+  --text: #CCCCCC; --strong: #E7E7E7; --dim: #9A9A9A; --dimmer: #8C8C8C; --faint: #5B5B5B; --hint: #828282;
+  /* readable at 4.5:1 or more (WCAG AA) on what is behind them, checked by selftest/web_visual.js */
+  --label: #8C8C8C; --keyc: #B0B0B0; --boxdim: #B3B3B3; --ink: #D97757; --inktext: #D97757; --subpick: #A6A6A6; --riskc: #F7A08C;
   --orange: #D97757; --focus-edge: #F48771; --green: #74C991; --red: #C74E39; --blue: #0E639C; --link: #3794FF;
   --approval: #F2C14E; --working: #E8957D; --compacting: #C9A7E8; --done: #8FD9A8; --waiting: #9CC8F0; --idle: #9A9A9A;
-  --pill-working: #523F3C; --pill-approval: #4A4330; --pill-done: #394A3F; --pill-compacting: #443D4C; --pill-waiting: #34404B; --pill-idle: #3A3A3A;
-  --chip: #4A4A4A; --send: #865A51; --focus: #007FD4;
+  --pill-working: #4A3835; --pill-approval: #4A4330; --pill-done: #394A3F; --pill-compacting: #443D4C; --pill-waiting: #34404B; --pill-idle: #3A3A3A;
+  --chip: #4A4A4A; --send: #865A51; --focus: #007FD4; --track: #3C3C3C; --usage: #D97757; --listedge: #3A3A3A;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
-  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #767676; --faint: #9A9A9A; --hint: #8A8A8A;
-  --approval: #9A6700; --working: #B5502F; --compacting: #7A4FB0; --done: #1A7F37; --waiting: #0B6BB5; --idle: #6E6E6E;
+  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #6B6B6B; --faint: #9A9A9A; --hint: #8A8A8A;
+  --label: #666666; --keyc: #5E5E5E; --boxdim: #555555; --ink: #B5502F; --inktext: #9E4224; --subpick: #555555; --riskc: #B02A15;
+  --approval: #7A5100; --working: #9E4224; --compacting: #7A4FB0; --done: #146B2E; --waiting: #0B6BB5; --idle: #6E6E6E;
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
-  --green: #1A7F37; --link: #0B6BB5; --chip: #E2E2E2; --send: #D9A595;
+  --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
 } }
 :root[data-theme="light"] {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
-  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #767676; --faint: #9A9A9A; --hint: #8A8A8A;
-  --approval: #9A6700; --working: #B5502F; --compacting: #7A4FB0; --done: #1A7F37; --waiting: #0B6BB5; --idle: #6E6E6E;
+  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #6B6B6B; --faint: #9A9A9A; --hint: #8A8A8A;
+  --label: #666666; --keyc: #5E5E5E; --boxdim: #555555; --ink: #B5502F; --inktext: #9E4224; --subpick: #555555; --riskc: #B02A15;
+  --approval: #7A5100; --working: #9E4224; --compacting: #7A4FB0; --done: #146B2E; --waiting: #0B6BB5; --idle: #6E6E6E;
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
-  --green: #1A7F37; --link: #0B6BB5; --chip: #E2E2E2; --send: #D9A595;
+  --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
 }
 :root[data-theme="contrast"] {
   --bg: #000000; --bar: #000000; --list: #000000; --pick: #0F4A85; --box: #000000; --edge: #6FC3DF; --code: #000000; --out: #000000;
   --text: #FFFFFF; --strong: #FFFFFF; --dim: #FFFFFF; --dimmer: #D0D0D0; --faint: #B0B0B0; --hint: #D0D0D0; --link: #3794FF;
+  --label: #D0D0D0; --keyc: #FFFFFF; --boxdim: #FFFFFF; --ink: #FFB27A; --inktext: #FFB27A; --subpick: #FFFFFF; --riskc: #FF9C8A;
   --pill-working: #000; --pill-approval: #000; --pill-done: #000; --pill-compacting: #000; --pill-waiting: #000; --pill-idle: #000; --chip: #000; --send: #000;
+  --track: #6F6F6F; --usage: #F38518; --listedge: #6FC3DF;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -45,7 +51,7 @@ img { display: block; }
 
 /* player bar */
 header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); flex: none; min-width: 0; }
-header .logo { color: var(--orange); font-size: 16px; width: 14px; text-align: center; flex: none; }
+header .logo { color: var(--ink); font-size: 16px; width: 14px; text-align: center; flex: none; }
 header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 header .pill { flex: none; }
 header .grow { flex: 1 1 0; min-width: 0; }
@@ -54,37 +60,54 @@ header .grow { flex: 1 1 0; min-width: 0; }
 .icon[aria-pressed="false"] { color: var(--dim); }
 .gear { position: relative; width: 14px; height: 14px; }
 .gear img { position: absolute; }
-.gear .ring { left: 1px; top: 1px; width: 12px; height: 12px; }
-.gear .hole { left: 4.5px; top: 4.5px; width: 5px; height: 5px; }
+.gear .ring { left: calc(50% - 6px); top: calc(50% - 6px); width: 12px; height: 12px; }
+.gear .hole { left: calc(50% - 2.5px); top: calc(50% - 2.5px); width: 5px; height: 5px; }
 /* The design's icons are drawn light grey for the dark theme: darkened in light
    mode, chosen by hand or following the system (a light Windows on GitHub
    showed them too faint). */
 :root[data-theme="light"] .gear img, :root[data-theme="light"] .tool-ico { filter: invert(.75); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) .gear img, :root:not([data-theme="dark"]):not([data-theme="contrast"]) .tool-ico { filter: invert(.75); } }
+/* weekly usage bar (Figma section 5): right under the player bar, the used
+   part of the plan's 7-day limit filling from left to right */
+#usage { flex: none; padding: 2px 12px 8px; display: none; flex-direction: column; gap: 5px; cursor: default; }
+#usage.on { display: flex; }
+#usage .row1 { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 13px; }
+#usage .lab { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#usage .pct { color: var(--text); flex: none; font-variant-numeric: tabular-nums; }
+#usage .track { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+#usage .fill { height: 100%; border-radius: 2px; background: var(--usage); transition: width .4s; min-width: 3px; }
+body.tiny #usage { display: none !important; }
 #conn { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; display: none; }
 #conn.off { display: block; }
 
 /* chat list */
 /* 136 px as in the design (heading and three chats); more chats scroll. */
-#chats { flex: none; max-height: min(136px, 38vh); overflow-y: auto; background: var(--list); padding: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+#chats { flex: none; max-height: min(140px, 38vh); overflow-y: auto; background: var(--list); border-bottom: 1px solid var(--listedge); padding: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 #chats.hidden { display: none; }
 .listbar { display: flex; align-items: center; padding: 0 10px 2px; color: var(--dim); font-size: 11px; }
 .listbar .cap { text-transform: uppercase; } .listbar .grow { flex: 1; }
 .listbar button { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 11px; padding: 0; }
+/* minimize / show the chats: the arrow right of "All" */
+.listbar .fold { width: 18px; height: 15px; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; color: var(--dim); flex: none; }
+.listbar .fold:hover { background: var(--pick); color: var(--strong); }
+.listbar .fold svg { width: 10px; height: 6px; overflow: visible; }
+#chats.folded { padding-bottom: 5px; }
 .chat { display: flex; gap: 8px; align-items: center; padding: 3px 10px; cursor: pointer; min-width: 0; }
 .chat:hover { background: color-mix(in srgb, var(--pick) 70%, transparent); }
 .chat.mine { background: var(--pick); }
+.chat.mine .s { color: var(--subpick); }
 .chat .txt { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .chat .t { font-weight: 600; color: var(--strong); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat .s { color: var(--dim); font-size: 11px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .chat .grow { flex: 1 1 0; min-width: 0; }
-.chat .jump { font: 12px "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; color: var(--text); background: none; border: 0; padding: 0 0 0 0; cursor: pointer; flex: none; }
+.chat .jump { font: 12px "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; color: var(--text); background: none; border: 0; border-radius: 3px; padding: 1px 3px; min-height: 18px; cursor: pointer; flex: none; }
+.chat .jump:hover { background: var(--pick); }
 .chat .jump:hover { color: var(--link); }
 .sig { text-align: center; width: 14px; font-size: 14px; flex: none; }
 .pill { font-size: 11px; padding: 2px 7px; border-radius: 3px; white-space: nowrap; flex: none; line-height: normal; }
 .st-approval { color: var(--approval); } .st-working { color: var(--working); } .st-compacting { color: var(--compacting); }
 .st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-idle { color: var(--idle); }
-.sig.st-working { color: var(--orange); } .sig.st-done { color: var(--green); }
+.sig.st-working { color: var(--ink); } .sig.st-done { color: var(--green); }
 .pill.st-working { background: var(--pill-working); } .pill.st-approval { background: var(--pill-approval); } .pill.st-done { background: var(--pill-done); }
 .pill.st-compacting { background: var(--pill-compacting); } .pill.st-waiting { background: var(--pill-waiting); } .pill.st-idle { background: var(--pill-idle); }
 :root[data-theme="contrast"] .pill { border: 1px solid currentColor; }
@@ -125,37 +148,36 @@ pre:hover .copy, .copy:focus { opacity: 1; }
 .io > div { display: flex; gap: 12px; padding: 6px 8px; align-items: flex-start; }
 .io > div + div { border-top: 1px solid var(--edge); }
 .io .in { background: var(--code); } .io .out { background: var(--out); }
-.io span { color: var(--faint); font-size: 10px; width: 24px; flex: none; line-height: 15px; }
+.io span { color: var(--label); font-size: 10px; width: 24px; flex: none; line-height: 15px; }
 .io pre { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 10em; overflow: auto; flex: 1; min-width: 0; color: var(--text); }
 .io .out pre { color: var(--dim); }
 .thought { color: var(--dim); font-style: italic; font-size: 13px; }
 .note { color: var(--dim); font-size: 13px; }
-.busyword { color: var(--orange); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busyword { color: var(--inktext); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* boxes: permission, question, menus */
 .box { flex: none; margin: 6px 10px 4px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; }
 .box.risky { border: 2px solid var(--red); }
 .box h3 { margin: 0 0 6px; font-size: 13px; }
-.box .risk { color: #F48771; margin: 0 0 8px; font-size: 12.5px; }
-:root[data-theme="light"] .box .risk { color: #B02A15; }
+.box .risk { color: var(--riskc); margin: 0 0 8px; font-size: 12.5px; }
 .box .what { background: var(--out); border-radius: 4px; padding: 5px 7px; margin: 0 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; word-break: break-word; }
-.box .why { color: var(--dim); font-size: 11.5px; margin-bottom: 8px; }
+.box .why { color: var(--boxdim); font-size: 11.5px; margin-bottom: 8px; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .btn { border: 1px solid var(--edge); background: var(--bar); border-radius: 4px; padding: 4px 12px; cursor: pointer; }
 .btn:hover { filter: brightness(1.15); }
 .btn.main { background: var(--blue); border-color: var(--blue); color: #fff; }
 .btn.danger:hover { border-color: var(--red); }
 .btn:disabled { opacity: .5; cursor: default; }
-.key { color: var(--dimmer); font-size: 11px; margin-left: 4px; }
+.key { color: var(--keyc); font-size: 11px; margin-left: 4px; }
+.btn.main .key { color: rgba(255, 255, 255, .85); }
 .tabs { display: flex; gap: 2px; margin-bottom: 8px; border-bottom: 1px solid var(--edge); overflow-x: auto; }
-.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 8px; cursor: pointer; color: var(--dim); white-space: nowrap; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 8px; cursor: pointer; color: var(--boxdim); white-space: nowrap; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--blue); }
 .tabs button.answered::after { content: " ✓"; color: var(--green); }
 .opt { display: flex; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; align-items: flex-start; }
 .opt:hover { background: var(--pick); }
 .opt input { margin-top: 3px; accent-color: var(--blue); }
-.opt .desc { color: #A1A1A1; font-size: 12px; }
-:root[data-theme="light"] .opt .desc { color: var(--dim); }
+.opt .desc { color: var(--boxdim); font-size: 12px; }
 .other { width: 100%; margin-top: 4px; }
 textarea, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 4px; padding: 5px 7px; font: inherit; resize: none; }
 textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focus); }
@@ -183,7 +205,7 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
 .mbox textarea::placeholder { color: var(--hint); }
 .mbox textarea:focus { outline: none; }
 .mbox .bottom { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px 10px; min-width: 0; }
-.mbox .plus { font-size: 20px; line-height: 24px; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
+.mbox .plus { font-size: 20px; line-height: 24px; min-width: 18px; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
 .mbox .tool-ico { width: 16px; height: 16px; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
 .mbox .clock { display: flex; gap: 5px; align-items: center; font-size: 12px; flex: none; }
 .mbox .chip { background: var(--chip); border-radius: 4px; padding: 2px 8px; font-size: 12px; display: flex; gap: 4px; white-space: nowrap; min-width: 0; overflow: hidden; }
@@ -193,6 +215,14 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
 .mbox .go { background: var(--send); border: 0; border-radius: 4px; padding: 4px; cursor: pointer; flex: none; }
 .mbox .go:disabled { cursor: default; opacity: .8; }
 .mbox.ready .go { background: var(--orange); }
+/* Phones and touch screens: buttons big enough for a finger (28 px). */
+@media (pointer: coarse) {
+  .icon, .listbar .fold, .chat .jump, .mbox .plus, button.tool-ico, .mbox .go { min-width: 28px; min-height: 28px; }
+  header { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+  .mbox .bottom { gap: 6px; }
+  .listbar button { min-height: 24px; }
+  #chats { max-height: min(176px, 38vh); }
+}
 #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--bar); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; z-index: 40; }
 #toast.on { opacity: 1; }
 /* tiny view: one line */
@@ -213,8 +243,9 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <button class="icon" id="bMenu" title="Smart menu: hand-off note, search, export, weekly report, undo">☰</button>
   <button class="icon gear" id="bGear" title="Sound and theme (S, T)"><img class="ring" src="{{asset:gear_ring.png}}" alt=""><img class="hole" src="{{asset:gear_hole.svg}}" alt=""></button>
   <button class="icon" id="bTiny" title="Tiny view (M)">–</button>
-  <button class="icon" id="bClose" title="Close">✕</button>
+  <button class="icon" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button>
 </header>
+<div id="usage" role="meter" aria-label="Weekly usage" aria-valuemin="0" aria-valuemax="100"><div class="row1"><span class="lab">Weekly (7 day)</span><span class="pct" id="usagePct"></span></div><div class="track"><div class="fill" id="usageFill"></div></div></div>
 <div id="chats"></div>
 <div id="conv" tabindex="0"><div class="empty">Loading…</div></div>
 <div id="boxes"></div>
@@ -246,7 +277,7 @@ const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: 
 const store = { get(k, d) { try { const v = localStorage.getItem('mirror.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('mirror.' + k, JSON.stringify(v)); } catch {} } };
 let S = null; let frame = 0; let follow = true;
-const prefs = { list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
+const prefs = { folded: store.get('folded', false), list: store.get('list', true), sound: store.get('sound', true), theme: store.get('theme', 'system'), tiny: store.get('tiny', false) };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // "9:15 AM", as in the design and in Claude's panel.
 const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const h = d.getHours(); return (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
@@ -307,7 +338,11 @@ function drawChats() {
   if (!prefs.list) return;
   const busy = S.chats.filter((c) => c.state === 'working' || c.state === 'compacting').length;
   // As in the design: "CHATS - 1 busy".
-  let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">Chats</span>' + (busy ? ' - ' + busy + ' busy' : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">All</button>' : '') + '</div>';
+  const folded = !!prefs.folded;
+  el.classList.toggle('folded', folded);
+  let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">Chats</span>' + (busy ? ' - ' + busy + ' busy' : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">All</button>' : '') +
+    '<button class="fold" id="bFold" aria-expanded="' + !folded + '" title="' + (folded ? 'Show the chats' : 'Minimize the chats') + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
+  if (folded) { el.innerHTML = h; return; }
   if (!S.chats.length) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
@@ -315,7 +350,19 @@ function drawChats() {
       pill(c.state, c.tag) + '<button class="jump" data-follow="' + esc(c.path) + '" title="Follow this chat">&gt;_</button></div>';
   }
   el.innerHTML = h;
+  fitChats();
 }
+// The list ends on its last whole row (a row cut through the middle looked
+// broken); more rows scroll.
+function fitChats() {
+  const el = $('chats'); el.style.maxHeight = '';
+  const cap = el.clientHeight; if (el.scrollHeight <= cap + 1) return;
+  const top = el.getBoundingClientRect().top - el.scrollTop; const padB = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  let fit = 0;
+  for (const c of el.children) { const b = c.getBoundingClientRect().bottom - top + padB; if (b <= cap + 0.5) fit = b; else break; }
+  if (fit) el.style.maxHeight = Math.ceil(fit) + 'px';
+}
+addEventListener('resize', () => { if (S && prefs.list && !prefs.folded) fitChats(); });
 let convKey = '';
 function busyWord() { return WORDS[Math.floor(frame / 40) % WORDS.length] + '…'; }
 function drawConv() {
@@ -376,6 +423,23 @@ function drawSmart() {
   el.title = (s.task ? 'This task: ' + s.task.minutes + ' min, ' + s.task.steps + ' steps, ' + money(s.task.cost) + '\n' : '') + 'This chat: ' + money(s.chatCost) +
     (s.context ? '\nChat memory: ' + Math.round(s.context.share * 100) + '% of ' + Math.round(s.context.window / 1000) + 'K' : '') + '\nCosts are API-price estimates. Click for the smart menu.';
   for (const a of s.alerts || []) { if (seenAlerts.has(a.key)) continue; seenAlerts.add(a.key); toast(a.text); alertUser('approval', a.text); }
+}
+// The plan's weekly limit (limits.js on the server; null = nothing to show).
+function resetWords(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? 'today ' + t : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t;
+}
+function drawUsage() {
+  const L = S && S.limits; const w = L && L.seven_day; const el = $('usage');
+  el.classList.toggle('on', !!w);
+  if (!w) return;
+  const p = Math.max(0, Math.min(100, Math.round(w.used)));
+  $('usagePct').textContent = p + '%';
+  $('usageFill').style.width = p + '%';
+  el.setAttribute('aria-valuenow', p);
+  const five = L.five_hour ? '\n5-hour window: ' + L.five_hour.used + '% used' + (L.five_hour.resets_at ? ', resets ' + resetWords(L.five_hour.resets_at) : '') : '';
+  el.title = 'Weekly limit (7 days): ' + p + '% used, ' + (100 - p) + '% left' + (w.resets_at ? '\nResets ' + resetWords(w.resets_at) : '') + five + '\nUpdated ' + resetWords(L.time).replace(/^today /, '');
 }
 function drawMeta() {
   const m = S && S.meta;
@@ -568,7 +632,7 @@ function watchFinished() {
 // ------------------------------------------------ live updates
 function apply(next) {
   S = next;
-  drawTop(); drawChats(); drawConv(); drawBoxes(); drawBusy(); drawSmart(); drawMeta(); watchFinished();
+  drawTop(); drawUsage(); drawChats(); drawConv(); drawBoxes(); drawBusy(); drawSmart(); drawMeta(); watchFinished();
   $('send').style.display = prefs.tiny ? 'none' : 'block';
 }
 function connect() {
@@ -607,7 +671,8 @@ $('bMic').onclick = () => {
 };
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('.menu')) closeMenus();
-  const f = e.target.closest('[data-follow]');
+  if (e.target.closest('#bFold')) { toggle('folded'); return; }
+  const f =e.target.closest('[data-follow]');
   if (f) { e.stopPropagation(); await post('/follow', { path: f.dataset.follow }); follow = true; convKey = ''; return; }
   const p = e.target.closest('[data-perm]');
   if (p) { const r = await post('/permission', { action: p.dataset.perm }); toast(r.ok ? (r.action === 'deny' ? 'Denied' : r.action === 'always' ? 'Always allowed' : 'Allowed') : r.error); return; }

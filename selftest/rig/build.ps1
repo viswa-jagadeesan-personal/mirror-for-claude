@@ -86,6 +86,12 @@ Copy-Item (Join-Path (Split-Path $Source) 'chats.ps1') (Join-Path $home2 'chats.
 Copy-Item (Join-Path (Split-Path $Source) 'live_child.ps1') (Join-Path $home2 'live_child.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'sessions_scan.js') (Join-Path $home2 'sessions_scan.js') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps1') -ErrorAction SilentlyContinue
+# The weekly usage bar (usage.ps1). The test copy never asks Claude's servers:
+# its limits.js is the real one with tick() doing nothing, so the tests write
+# made-up numbers to its bridge\limits.json themselves.
+Copy-Item (Join-Path (Split-Path $Source) 'usage.ps1') (Join-Path $home2 'usage.ps1') -ErrorAction SilentlyContinue
+$realLimits = (Join-Path (Split-Path $Source) 'limits.js') -replace '\\', '/'
+[System.IO.File]::WriteAllText((Join-Path $home2 'limits.js'), "const real = require('$realLimits');`nmodule.exports = { ...real, tick: () => Promise.resolve(false) };`n", (New-Object System.Text.UTF8Encoding $false))
 # The smart helpers (smart.ps1) and the engine they use.
 Copy-Item (Join-Path (Split-Path $Source) 'smart.ps1') (Join-Path $home2 'smart.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'smart.js') (Join-Path $home2 'smart.js') -ErrorAction SilentlyContinue

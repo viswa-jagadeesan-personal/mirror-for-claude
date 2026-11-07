@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+const limits = require('./limits.js');
 const isMain = require.main === module;
 const args = isMain ? process.argv.slice(2) : [];
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -260,6 +261,8 @@ function tick() {
     // Every few seconds: a sign of life, so the player knows to start a new
     // scanner if this one has stopped.
     if (Date.now() - lastBeat > 4000) { lastBeat = Date.now(); try { fs.writeFileSync(beat, String(process.pid)); } catch {} }
+    // The plan's weekly usage for the usage bar (asks at most every 5 min).
+    if (!process.env.MINI_PLAYER_NO_LIMITS) limits.tick(bridge);
   } catch (error) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [sessions] ${error && error.message}\n`); } catch {} }
 }
 tick();

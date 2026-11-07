@@ -21,6 +21,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn, spawnSync, execFile } = require('child_process');
 const scanner = require('./sessions_scan.js');
+const limits = require('./limits.js');
 const { recent } = require('./record_view.js');
 const smart = require('./smart.js');
 
@@ -87,6 +88,7 @@ function state() {
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
     canSend: addonAlive(),
+    limits: limits.read(bridge),
     meta: mine ? metaOf(mine.path) : null,
     smart: mine ? smartOf(mine.path) : null,
   };
@@ -342,6 +344,9 @@ async function main() {
   setInterval(() => { for (const c of clients) push(c); }, 250);
   setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);
   setInterval(alive, 1000);
+  // The plan's weekly usage for the usage bar (asks at most every 5 min,
+  // shared with the other players through bridge/limits_try.txt).
+  if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
   setInterval(() => {
     if (!stay && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
   }, 1000);

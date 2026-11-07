@@ -51,6 +51,8 @@ $featSettingsPath = Join-Path $dir 'settings.json'
 $featDefaults = [ordered]@{
     sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
     alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
+    # Weekly usage bar under the top bar (usage.ps1) and the minimized chat list.
+    usageBar = $true; chatsFolded = $false
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
@@ -764,6 +766,7 @@ $featSetXaml = @'
     <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <TextBlock Text="Chat list" VerticalAlignment="Center"/><ComboBox x:Name="ChatList" Grid.Column="1"/></Grid>
     <CheckBox x:Name="ButtonLabels" Content="Show names under the buttons of the message box"/>
+    <CheckBox x:Name="UsageBar" Content="Show the weekly usage bar under the top bar"/>
     <TextBlock Text="Quick prompts (one per line; Ctrl+1 to Ctrl+9 in the player)" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <TextBox x:Name="Prompts" AcceptsReturn="True" Height="96" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
     <DockPanel Margin="0,14,0,0" LastChildFill="False">
@@ -774,7 +777,7 @@ $featSetXaml = @'
   </StackPanel></ScrollViewer>
 </Window>
 '@
-$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels'
+$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels'; UsageBar = 'usageBar'
     PhoneAnswers = 'phoneAnswers'; DangerGuard = 'dangerGuard'; GuardPush = 'guardPush'; SecretGuard = 'secretGuard'; UndoSnapshots = 'undoSnapshots'; SmartLine = 'smartLine'; SmartAlerts = 'smartAlerts'; TaskSummary = 'taskSummary' }
 $featSoundNames = [ordered]@{ claude = "Claude Code's bell (as in its terminal)"; asterisk = 'Soft chime (Windows asterisk)' }
 $featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
@@ -830,7 +833,7 @@ $featOpenSettings = {
             & $featSave
             if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
             & $featApplyView; & $featApplyTheme
-            try { & $featApplyLabels; if ($chatsRender) { & $chatsRender } } catch { & $featNote "labels / chat list: $_" }
+            try { & $featApplyLabels; if ($chatsRender) { & $chatsRender }; if ($usageApply) { & $usageApply } } catch { & $featNote "labels / chat list: $_" }
             $sw.Close()
             & $say 'Settings saved.'
         })
@@ -924,6 +927,9 @@ try { . (Join-Path $dir 'copy.ps1') } catch { & $featNote "copy.ps1 failed to lo
 # Smart helpers: info line, alerts, red risky box, undo, search, export, control room, preview, voice.
 $smartTick = $null
 try { . (Join-Path $dir 'smart.ps1') } catch { & $featNote "smart.ps1 failed to load: $_" }
+# Weekly usage bar under the top bar (limits.js writes bridgelimits.json).
+$usageApply = $null
+try { . (Join-Path $dir 'usage.ps1') } catch { & $featNote "usage.ps1 failed to load: $_" }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null

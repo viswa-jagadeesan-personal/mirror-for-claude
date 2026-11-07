@@ -269,7 +269,16 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
 
   // ============================================================ guard hook
   const runHook = (file, payload, env) => spawnSync(process.execPath, [path.join(root, file)], { input: JSON.stringify(payload), encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env } });
+  // Default (no guardAsk): never a Yes/No box, only the warning is remembered.
+  fs.writeFileSync(settingsFile, JSON.stringify({}));
+  try { fs.unlinkSync(path.join(bridge, 'guard.json')); } catch {}
   let h = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'rm -rf /tmp/x' }, session_id: 's', hook_event_name: 'PreToolUse', cwd: tmp });
+  check('guard default: rm -rf runs without asking (no output)', h.status === 0 && h.stdout === '', h.stdout + h.stderr);
+  check('guard default: the warning is still remembered', JSON.parse(fs.readFileSync(path.join(bridge, 'guard.json'), 'utf8')).danger.length === 1);
+  h = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'grep -n "e\\.key === x" a.html' }, hook_event_name: 'PreToolUse' });
+  check('guard default: a search mentioning .key runs without asking', h.stdout === '', h.stdout);
+  fs.writeFileSync(settingsFile, JSON.stringify({ guardAsk: true }));
+  h = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'rm -rf /tmp/x' }, session_id: 's', hook_event_name: 'PreToolUse', cwd: tmp });
   let out = h.stdout ? JSON.parse(h.stdout) : {};
   check('guard: rm -rf -> ask first, with the reason', out.hookSpecificOutput && out.hookSpecificOutput.permissionDecision === 'ask' && /rm -rf/.test(out.hookSpecificOutput.permissionDecisionReason), h.stdout + h.stderr);
   check('guard: the step is remembered for the red box', JSON.parse(fs.readFileSync(path.join(bridge, 'guard.json'), 'utf8')).danger.length === 1);
@@ -281,10 +290,10 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   check('guard: questions are never touched', h.stdout === '');
   h = runHook('guard_hook.js', 'not json');
   check('guard: broken input is ignored quietly', h.status === 0 && h.stdout === '');
-  fs.writeFileSync(settingsFile, JSON.stringify({ dangerGuard: false, secretGuard: false }));
+  fs.writeFileSync(settingsFile, JSON.stringify({ guardAsk: true, dangerGuard: false, secretGuard: false }));
   h = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'rm -rf x' }, hook_event_name: 'PreToolUse' });
   check('guard: can be turned off in the settings', h.stdout === '', h.stdout);
-  fs.writeFileSync(settingsFile, JSON.stringify({ guardPush: false }));
+  fs.writeFileSync(settingsFile, JSON.stringify({ guardAsk: true, guardPush: false }));
   h = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, hook_event_name: 'PreToolUse' });
   const h2 = runHook('guard_hook.js', { tool_name: 'Bash', tool_input: { command: 'git push --force' }, hook_event_name: 'PreToolUse' });
   check('guard: guardPush off lets a plain push through but still stops a force push', h.stdout === '' && /force/.test(h2.stdout), [h.stdout, h2.stdout]);

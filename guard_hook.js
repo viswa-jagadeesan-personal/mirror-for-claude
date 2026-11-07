@@ -7,7 +7,8 @@
 // passes without a word.
 //
 // Settings (the player's settings.json): dangerGuard (default on),
-// secretGuard (default on), guardPush (default on: plain "git push" asks too).
+// secretGuard (default on), guardPush (default on: plain "git push" asks too),
+// guardAsk (default OFF: only warn, never show a Yes/No box).
 // Test settings: MINI_PLAYER_BRIDGE, MINI_PLAYER_SETTINGS.
 const fs = require('fs');
 const path = require('path');
@@ -41,12 +42,15 @@ async function main() {
   if (!risks.length && !leaks.length) return;
   const reasons = [...risks, ...leaks];
   const inp = call.tool_input || {};
-  note(`${tool}: asking first (${reasons.join('; ')}): ${String(inp.command || inp.file_path || inp.notebook_path || '').replace(/\s+/g, ' ').slice(0, 140)}`);
+  note(`${tool}: ${cfg.guardAsk === true ? 'asking first' : 'warning only'} (${reasons.join('; ')}): ${String(inp.command || inp.file_path || inp.notebook_path || '').replace(/\s+/g, ' ').slice(0, 140)}`);
   // Remembered so the players can colour the question red.
   try {
     fs.mkdirSync(bridge, { recursive: true });
     fs.writeFileSync(path.join(bridge, 'guard.json'), JSON.stringify({ time: new Date().toISOString(), session: call.session_id || '', tool, input: call.tool_input || {}, danger: risks, secrets: leaks }));
   } catch {}
+  // guardAsk (default OFF since 2026-11-07, user's request: commands always
+  // run without a Yes/No box). Off = warn only (log + guard.json), let it run.
+  if (cfg.guardAsk !== true) return;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',

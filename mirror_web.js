@@ -22,7 +22,10 @@ const crypto = require('crypto');
 const { spawn, spawnSync, execFile } = require('child_process');
 const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
+const { qrSvg } = require('./qr.js');
+const autocontinue = require('./autocontinue.js');
 const { recent } = require('./record_view.js');
+const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
 
 const args = process.argv.slice(2);
@@ -70,7 +73,7 @@ function state() {
     let st = null; try { st = fs.statSync(mine.path); } catch {}
     if (st && (viewCache.path !== mine.path || viewCache.size !== st.size || viewCache.mtime !== st.mtimeMs)) {
       viewCache.path = mine.path; viewCache.size = st.size; viewCache.mtime = st.mtimeMs;
-      viewCache.items = recent(mine.path, 80, true);
+      viewCache.items = mine.agent === 'codex' ? recentCodex(mine.path, 80) : recent(mine.path, 80, true);
     }
     items = viewCache.path === mine.path ? viewCache.items : [];
   }
@@ -82,15 +85,17 @@ function state() {
   return {
     chats: chats.map((c) => {
       const now = asking(c) && c.state !== 'approval';
-      return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint };
+      return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude' };
     }),
     followed: mine ? mine.path : '', pinned, items,
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
     canSend: addonAlive(),
     limits: limits.read(bridge),
-    meta: mine ? metaOf(mine.path) : null,
-    smart: mine ? smartOf(mine.path) : null,
+    autoContinue: autocontinue.config().on,
+    // Model, cache clock and the smart line read Claude's records only.
+    meta: mine && mine.agent !== 'codex' ? metaOf(mine.path) : null,
+    smart: mine && mine.agent !== 'codex' ? smartOf(mine.path) : null,
   };
 }
 
@@ -287,15 +292,47 @@ async function main() {
   let lastClientLeft = Date.now();
   let port = 0;
 
-  const server = http.createServer(async (req, res) => {
+  // Phone over Wi-Fi (off until turned on from the page on this computer):
+  // a second listener on this computer's home-network addresses, with its own
+  // key, made new each time it is turned on and dead once it is turned off.
+  const lan = { on: false, token: '', servers: [], hosts: new Set(), urls: [] };
+  const same = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+  // MIRROR_LAN_ADDRESSES (tests): pretend these are the home-network addresses.
+  const lanAddresses = () => process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !/^169.254./.test(i.address)).map((i) => i.address);
+  async function lanOn() {
+    if (lan.on) return { ok: true };
+    lan.token = crypto.randomBytes(24).toString('hex');
+    const opened = [];
+    for (const ip of lanAddresses()) {
+      const srv = http.createServer(handle);
+      try { await new Promise((done, fail) => { srv.once('error', fail); srv.listen(port, ip, done); }); opened.push({ srv, ip }); } catch (e) { note(`phone over Wi-Fi: ${ip} not opened (${e.code || e.message})`); }
+    }
+    if (!opened.length) return { ok: false, error: 'No home network found (is the Wi-Fi on?).' };
+    lan.on = true; lan.servers = opened.map((o) => o.srv); lan.hosts = new Set(opened.map((o) => `${o.ip}:${port}`));
+    lan.urls = opened.map((o) => `http://${o.ip}:${port}/?t=${lan.token}`);
+    note(`phone over Wi-Fi on: ${opened.map((o) => o.ip).join(', ')}`);
+    return { ok: true };
+  }
+  function lanOff() {
+    for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
+    for (const c of [...clients]) if (c.lan) { try { c.res.end(); } catch {} clients.delete(c); }
+    lan.on = false; lan.token = ''; lan.servers = []; lan.hosts = new Set(); lan.urls = [];
+    note('phone over Wi-Fi off');
+    return { ok: true };
+  }
+
+  const server = http.createServer(handle);
+  async function handle(req, res) {
     const u = new URL(req.url, 'http://127.0.0.1');
     const sendJson = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
-    // Only this computer, only with the key; the Host check stops other web
-    // pages from reaching it through a renamed address.
+    // Only this computer (or, when turned on, a phone on the home network),
+    // only with the right key; the Host check stops other web pages from
+    // reaching it through a renamed address.
     const host = String(req.headers.host || '');
-    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return sendJson(403, { error: 'wrong host' });
+    const local = req.socket.localAddress === '127.0.0.1' || req.socket.localAddress === '::ffff:127.0.0.1';
+    if (local ? (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) : !(lan.on && lan.hosts.has(host))) return sendJson(403, { error: 'wrong host' });
     const key = u.searchParams.get('t') || req.headers['x-mirror-key'];
-    if (key !== token) return sendJson(403, { error: 'wrong key' });
+    if (!same(key, local ? token : lan.token)) return sendJson(403, { error: 'wrong key' });
 
     if (req.method === 'GET' && u.pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:" });
@@ -305,7 +342,7 @@ async function main() {
     if (req.method === 'GET' && u.pathname === '/state') return sendJson(200, state());
     if (req.method === 'GET' && u.pathname === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      const client = { res, last: '' };
+      const client = { res, last: '', lan: !local };
       clients.add(client); alive();
       req.on('close', () => { clients.delete(client); if (!clients.size) lastClientLeft = Date.now(); });
       return push(client);
@@ -320,10 +357,25 @@ async function main() {
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
-      if (u.pathname === '/smart') return sendJson(200, smartAction(data));
+      if (u.pathname === '/smart') {
+        // Putting files back is only done from this computer.
+        if (!local && /^undo/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
+        return sendJson(200, smartAction(data));
+      }
+      // Auto-continue after a usage limit: switched only from this computer.
+      if (u.pathname === '/autocontinue' && local) {
+        const sf = process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json');
+        const cur = readJson(sf) || {}; cur.autoContinue = !!data.on;
+        writeJson(sf, cur); return sendJson(200, { ok: true, on: cur.autoContinue });
+      }
+      // Phone over Wi-Fi: turned on and off only from this computer.
+      if (u.pathname === '/lan' && local) return sendJson(200, data.on ? await lanOn() : lanOff());
+    }
+    if (req.method === 'GET' && u.pathname === '/lan' && local) {
+      return sendJson(200, { on: lan.on, urls: lan.urls, svg: lan.on && lan.urls[0] ? qrSvg(lan.urls[0], { ecc: 'M', margin: 4 }) : '' });
     }
     sendJson(404, { error: 'not found' });
-  });
+  }
 
   function push(client) {
     let text; try { text = JSON.stringify(state()); } catch (e) { note(`state failed: ${e.message}`); return; }
@@ -347,6 +399,7 @@ async function main() {
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).
   if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
+  setInterval(() => { try { if (Date.now() - lastScan > 1500) state(); autocontinue.tick(bridge, chats); } catch (e) { note(`auto-continue: ${e.message}`); } }, 1000);
   setInterval(() => {
     if (!stay && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
   }, 1000);

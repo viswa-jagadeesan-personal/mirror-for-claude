@@ -26,16 +26,21 @@ $script:chatsRaw = ''
 $script:chatsStamp = [datetime]::MinValue
 $script:chatsOpen = $false          # the full list (all chats) is open
 $script:chatsLastStart = [datetime]::MinValue
+$script:chatsStates = @{}        # chat id -> its last state (an alert when one turns Failed)
 
 # colours for each state: tag text, tag back, signal
 $chatsLook = @{
     approval   = @{ fg = '#FFF2C14E'; bg = '#33F2C14E'; sig = '#FFF2C14E' }
+    failed     = @{ fg = '#FFF48771'; bg = '#33F14C4C'; sig = '#FFF14C4C' }
     working    = @{ fg = '#FFE8957D'; bg = '#33DA7B67'; sig = '#FFDA7B67' }
     compacting = @{ fg = '#FFC9A7E8'; bg = '#33A97BD9'; sig = '#FFA97BD9' }
     done       = @{ fg = '#FF8FD9A8'; bg = '#3374C991'; sig = '#FF74C991' }
     waiting    = @{ fg = '#FF9CC8F0'; bg = '#334FA3E0'; sig = '#FF74C991' }
     idle       = @{ fg = '#FF9A9A9A'; bg = '#22FFFFFF'; sig = '#FF5B5B5B' }
 }
+
+# The Failed tag's red reads too light on the light theme: a darker red there.
+$featThemes.light['#FFF48771'] = '#FFA1260D'
 
 # ---------------------------------------------------------------- the scanner
 $chatsStartScanner = {
@@ -271,6 +276,11 @@ $chatsSignal = {
             $t.FontWeight = 'Bold'; $t.Width = $size + 2; $t.TextAlignment = 'Center'; $t.Margin = '0,-3,0,0'
             return $t
         }
+        'failed' {
+            $t = & $featText ([string][char]0x2715) ($size + 2) $look.sig $true
+            $t.FontFamily = 'Segoe UI Symbol'; $t.Width = $size + 2; $t.TextAlignment = 'Center'; $t.Margin = '0,-2,0,0'
+            return $t
+        }
         'done' {
             $t = & $featText ([string][char]0x2713) ($size + 3) $look.sig $true
             $t.FontFamily = 'Segoe UI Symbol'; $t.Width = $size + 2; $t.TextAlignment = 'Center'; $t.Margin = '0,-3,0,0'
@@ -332,6 +342,7 @@ $chatsRow = {
     $title.TextWrapping = 'NoWrap'; $title.TextTrimming = 'CharacterEllipsis'
     [void]$words.Children.Add($title)
     $sub = "$($chat.project)"
+    if ("$($chat.agent)" -eq 'codex') { $sub += ' (Codex)' }
     if ("$($chat.activity)") { $sub = "$sub  -  $($chat.activity)" }
     $subText = & $featText $sub 10.5 '#FF8A8A8A'
     $subText.TextWrapping = 'NoWrap'; $subText.TextTrimming = 'CharacterEllipsis'
@@ -351,6 +362,9 @@ $chatsRow = {
     $g.Add_MouseLeftButtonUp({
             param($s, $e)
             $path = "$($s.Tag)"
+            # Codex chats are listed; the window player reads only Claude's records
+            # (the browser and terminal players follow Codex chats too).
+            if ($path -match '[\/].codex[\/]') { & $say 'A Codex chat: open the browser player (or mirror.js) to follow it.'; return }
             if ($live.pinned -and $live.pinned -eq $path) { & $chatsFollow '' } else { & $chatsFollow $path }
         })
     $g
@@ -465,6 +479,7 @@ $phaseNow = {
     $state = if ($mine) { "$($mine.state)" } else { '' }
     $askingHere = ($permBox.Visibility -eq 'Visible') -or ($script:question -and -not $script:answered) -or $live.asking
     if ($askingHere) { return 'approval' }
+    if ($state -eq 'failed') { return 'failed' }
     if ($state -eq 'compacting') { return 'compacting' }
     if ($live.state -eq 'working') { return 'working' }
     if ($state -in 'done', 'waiting', 'idle') { return $state }
@@ -498,7 +513,7 @@ $phaseRender = {
     if ($state -eq $script:phaseShown) { & $phaseFit; return }
     $script:phaseShown = $state
     if (-not $state) { $phaseHolder.Content = $null; $script:phaseFull = $null; return }
-    $names = @{ approval = 'Approval'; working = 'Processing'; compacting = 'Compacting'; done = 'Done'; waiting = 'Waiting'; idle = 'Idle' }
+    $names = @{ approval = 'Approval'; failed = 'Failed'; working = 'Processing'; compacting = 'Compacting'; done = 'Done'; waiting = 'Waiting'; idle = 'Idle' }
     $script:phaseFull = & $chatsTag $state $names[$state]
     # The small form: the same pill with a dot in the tag's colour.
     $look = $chatsLook[$state]; if (-not $look) { $look = $chatsLook.idle }
@@ -512,6 +527,7 @@ $phaseRender = {
     & $chatsPaintTheme $script:phaseDot
     $phaseHolder.ToolTip = "$($names[$state]): " + $(switch ($state) {
         'approval' { 'Claude needs your OK or your answer' }
+        'failed' { 'Claude stopped on an error (see the chat list for why)' }
         'working' { 'Claude is working' }
         'compacting' { 'Claude is shrinking its memory of this chat' }
         'done' { 'Claude finished. Your turn.' }
@@ -543,6 +559,7 @@ $tinySignal = {
     $phase = & $phaseNow
     $top = @($script:chatsList) | Select-Object -First 1
     $state = if ($phase -eq 'approval' -or ($top -and "$($top.state)" -eq 'approval')) { 'approval' }
+    elseif ($phase -eq 'failed' -or ($top -and "$($top.state)" -eq 'failed')) { 'failed' }
     elseif ($phase -in 'working', 'compacting') { $phase }
     elseif ($top -and "$($top.state)" -in 'working', 'compacting') { "$($top.state)" }
     elseif ($phase -eq 'done' -or ($top -and "$($top.state)" -eq 'done')) { 'done' }
@@ -553,6 +570,10 @@ $tinySignal = {
         elseif ($top -and "$($top.state)" -eq 'approval') { $words = "$($top.activity)" }
         else { $words = 'Claude asks you a question' }
         $words = & $featShort $words 46
+    }
+    if ($state -eq 'failed') {
+        $f = @($script:chatsList | Where-Object { "$($_.state)" -eq 'failed' }) | Select-Object -First 1
+        $words = & $featShort "Stopped: $(if ($f) { $f.activity } else { 'an error' })" 46
     }
     $busy = @($script:chatsList | Where-Object { "$($_.state)" -in 'working', 'compacting' }).Count
     @{ state = $state; words = $words; busy = $busy }
@@ -576,10 +597,11 @@ $tinyRender = {
     $sig.VerticalAlignment = 'Center'
     [void]$tinyRow.Children.Add($sig)
     if ($s.words) {
-        $t = & $featText $s.words 12 '#FFF2C14E' $true
+        $wordsColour = if ($s.state -eq 'failed') { '#FFF48771' } else { '#FFF2C14E' }
+        $t = & $featText $s.words 12 $wordsColour $true
         $t.TextWrapping = 'NoWrap'; $t.Margin = '7,0,0,1'; $t.VerticalAlignment = 'Center'
         [void]$tinyRow.Children.Add($t)
-        $tinyBorder.BorderBrush = & $featBrush '#FFF2C14E'
+        $tinyBorder.BorderBrush = & $featBrush $(if ($s.state -eq 'failed') { '#FFF14C4C' } else { '#FFF2C14E' })
     }
     else {
         $tinyBorder.BorderBrush = & $featBrush '#FF3A3A3A'
@@ -604,6 +626,7 @@ $tinyRender = {
     }
     $tinyWin.ToolTip = switch ($s.state) {
         'approval' { 'Claude needs you. Click or hover to open.' }
+        'failed' { 'Claude stopped on an error. Click to open.' }
         'working' { 'Claude is working. Hover to glance, click to open.' }
         'compacting' { 'Claude is compacting the chat.' }
         'done' { 'Claude finished. Hover to glance, click to open.' }
@@ -679,6 +702,15 @@ $chatsTick = {
     $script:chatsTickN++
     if ($script:chatsTickN % 25 -eq 1) { & $chatsStartScanner }
     $changed = & $chatsRead
+    if ($changed) {
+        foreach ($c in @($script:chatsList)) {
+            $was = $script:chatsStates["$($c.id)"]
+            if ("$($c.state)" -eq 'failed' -and $was -and $was -ne 'failed') {
+                try { & $featAlert 'Claude stopped on an error' "$($c.activity) - $($c.title)" } catch { & $featNote "failed alert: $_" }
+            }
+            $script:chatsStates["$($c.id)"] = "$($c.state)"
+        }
+    }
     $pathNow = "$($live.path)|$($live.pinned)"
     if ($changed -or $pathNow -ne $script:chatsPathShown) { $script:chatsPathShown = $pathNow; & $chatsRender }
     & $phaseRender

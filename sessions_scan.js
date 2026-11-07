@@ -12,6 +12,8 @@
 //
 // States, most urgent first:
 //   approval    Claude waits for your OK or your answer to a question
+//   failed      Claude stopped on an error (usage limit, overloaded, login
+//               expired ...: failure_hook.js leaves bridge/failed/<id>.json)
 //   working     Claude is processing     compacting  Claude is shrinking its memory of the chat
 //   done        finished in the last 10 minutes, your turn
 //   waiting     your turn (finished earlier)   idle   nothing for 2 hours
@@ -20,6 +22,8 @@ const path = require('path');
 const os = require('os');
 
 const limits = require('./limits.js');
+const codex = require('./agents_codex.js');
+const autocontinue = require('./autocontinue.js');
 const isMain = require.main === module;
 const args = isMain ? process.argv.slice(2) : [];
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -36,8 +40,8 @@ const HEAD = 96 * 1024;               // bytes read from the start (first messag
 const STALE_MS = 10 * 60 * 1000;      // "working" with no writes for this long = Claude is gone
 const DONE_MS = 10 * 60 * 1000;
 const IDLE_MS = 2 * 3600 * 1000;
-const RANK = { approval: 0, working: 1, compacting: 1, done: 2, waiting: 3, idle: 4 };
-const TAG = { approval: 'Approval', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
+const RANK = { approval: 0, failed: 0, working: 1, compacting: 1, done: 2, waiting: 3, idle: 4 };
+const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
 
 function readPart(file, start, length) {
   const fd = fs.openSync(file, 'r');
@@ -106,7 +110,7 @@ function readState(entries) {
       const text = typed(content);
       if (result) { s.state = 'working'; s.asking = false; s.activity = 'Thinking about the result'; }
       else if (/^\[Request interrupted/.test(text)) { s.state = 'waiting'; s.finished = at; s.interrupted = true; s.activity = 'Interrupted. Your turn.'; }
-      else if (text && !text.startsWith('<')) { s.state = 'working'; s.interrupted = false; s.lastPrompt = short(text, 160); s.activity = 'Reading your message'; }
+      else if (text && !text.startsWith('<')) { s.state = 'working'; s.interrupted = false; s.lastPrompt = short(text, 160); s.activity = 'Reading your message'; s.promptAt = at; }
       else continue;
       s.since = at || s.since;
     }
@@ -188,10 +192,14 @@ function scan() {
     const markerAt = marker ? Date.parse(marker.time) || 0 : 0;
     if (markerAt && markerAt > s.compactDone && t - markerAt < 15 * 60 * 1000) state = 'compacting';
     let why = '';
+    // Stopped on an error after your last message (a new message clears it).
+    const failed = readJson(path.join(bridge, 'failed', `${id}.json`));
+    const failedAt = failed ? Date.parse(failed.time) || 0 : 0;
+    if (failedAt && failedAt >= (s.promptAt || 0) && t - failedAt < WINDOW_MS && (state !== 'working' || (s.since || 0) <= failedAt + 1000)) { state = 'failed'; why = String(failed.words || 'Stopped on an error'); const plan = failed.error === 'rate_limit' ? autocontinue.planFor(bridge, id) : ''; if (plan) why += ` - ${plan}`; }
     if (permission && String(permission.session) === id) { state = 'approval'; why = `Allow? ${short(permission.words || permission.tool, 60)}`; }
     if (question && String((question.session || question.session_id || '')) === id) { state = 'approval'; why = why || 'Claude asks you a question'; }
     if (state === 'approval' && !why) why = 'Claude asks you a question';
-    if (state === 'waiting') state = !stopped && s.finished && t - s.finished < DONE_MS && !s.interrupted ? 'done' : (t - f.mtime > IDLE_MS ? 'idle' : 'waiting');
+    if (state === 'waiting' && !why) state = !stopped && s.finished && t - s.finished < DONE_MS && !s.interrupted ? 'done' : (t - f.mtime > IDLE_MS ? 'idle' : 'waiting');
     if (stopped) why = 'Stopped in the middle of a step';
     // A chat with no folder of its own yet borrows one from another chat of
     // the same project (the record folder's name is only a coded path).
@@ -202,7 +210,7 @@ function scan() {
       id, path: f.file, title: s.customTitle || s.aiTitle || c.head.first || project || 'Claude Code', project, cwd,
       entrypoint: s.entrypoint || c.head.entry || '', state, tag: TAG[state], rank: RANK[state],
       activity: why || (state === 'compacting' ? 'Compacting the conversation' : s.activity || ''),
-      lastPrompt: s.lastPrompt || '', changed: new Date(f.mtime).toISOString(), folder: f.folder,
+      lastPrompt: s.lastPrompt || '', error: state === 'failed' ? String(failed.error || '') : '', failedAt: state === 'failed' ? failed.time : '', changed: new Date(f.mtime).toISOString(), folder: f.folder,
       named: !!(s.customTitle || s.aiTitle || c.head.first),
     });
   }
@@ -217,8 +225,12 @@ function scan() {
   // Drop cache entries for files no longer listed.
   const keep = new Set(found.slice(0, MAX_CHATS).map((f) => f.file));
   for (const key of cache.keys()) if (!keep.has(key)) cache.delete(key);
+  // OpenAI Codex CLI chats too (agents_codex.js), unless turned off.
+  if (!process.env.MINI_PLAYER_NO_CODEX) {
+    try { for (const c of codex.scanCodex({ now: t, max: MAX_CHATS })) chats.push(c); } catch {}
+  }
   chats.sort((a, b) => a.rank - b.rank || Date.parse(b.changed) - Date.parse(a.changed));
-  return chats;
+  return chats.slice(0, MAX_CHATS + 10);
 }
 
 // Used as a building block (the terminal player, mirror.js): scan() on demand.
@@ -270,6 +282,8 @@ function tick() {
     if (Date.now() - lastBeat > 4000) { lastBeat = Date.now(); try { fs.writeFileSync(beat, String(process.pid)); } catch {} }
     // The plan's weekly usage for the usage bar (asks at most every 5 min).
     if (!process.env.MINI_PLAYER_NO_LIMITS) limits.tick(bridge);
+    // Continue by itself after a usage limit (setting autoContinue, off by default).
+    try { autocontinue.tick(bridge, chats); } catch (e) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [auto-continue] ${e.message}\n`); } catch {} }
   } catch (error) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [sessions] ${error && error.message}\n`); } catch {} }
 }
 tick();

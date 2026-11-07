@@ -39,10 +39,10 @@ const bg = (hex, s) => (color ? `\x1b[48;2;${rgb(hex).join(';')}m${s}\x1b[49m` :
 const bold = (s) => (color ? `\x1b[1m${s}\x1b[22m` : s);
 const C = {
   orange: '#D97757', spin: '#DA7B67', text: '#CCCCCC', dim: '#9A9A9A', dimmer: '#777777', line: '#474747',
-  approval: '#F2C14E', working: '#E8957D', compacting: '#C9A7E8', done: '#8FD9A8', waiting: '#9CC8F0', idle: '#9A9A9A',
+  approval: '#F2C14E', failed: '#F48771', working: '#E8957D', compacting: '#C9A7E8', done: '#8FD9A8', waiting: '#9CC8F0', idle: '#9A9A9A',
   green: '#74C991', red: '#C74E39', blue: '#4FA3E0',
 };
-const TAG = { approval: 'Approval', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
+const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
 // Claude's spinner: the same twelve shapes as its panel, one every 120 ms.
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
 let frame = 0;
@@ -87,6 +87,7 @@ function refresh() {
   for (const c of chats) {
     const before = lastState.get(c.id);
     if (sound && !once && before && (before === 'working' || before === 'compacting') && (c.state === 'done' || c.state === 'waiting')) process.stdout.write('\x07');
+    if (!once && before && before !== 'failed' && c.state === 'failed') { if (sound) process.stdout.write('\x07'); say(`Claude stopped: ${c.activity} - ${cut(c.title, 40)}`); }
     lastState.set(c.id, c.state);
   }
 }
@@ -97,6 +98,7 @@ function alive() { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFile
 const signal = (state) => {
   if (state === 'working' || state === 'compacting') return fg(C.spin, FRAMES[frame % FRAMES.length]);
   if (state === 'approval') return fg(C.approval, bold('!'));
+  if (state === 'failed') return fg(C.failed, bold('✕'));
   if (state === 'done') return fg(C.green, '✓');
   if (state === 'idle') return fg(C.dimmer, '●');
   return fg(C.green, '●');
@@ -146,7 +148,7 @@ function picture() {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
     const t = tag(c.state); const right = visible(t).length + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
-    const sub = cut(`${c.project}${c.activity ? '  -  ' + c.activity : ''}`, Math.max(5, W - right - 8 - name.length));
+    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + c.activity : ''}`, Math.max(5, W - right - 8 - name.length));
     let row = `${pick ? fg(C.blue, '›') : ' '} ${signal(c.state)} ${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
     row = pad(row, W - right) + t;
     lines.push(pick && color ? bg('#37373D', pad(row, W)) : row);
@@ -158,7 +160,7 @@ function picture() {
     lines.push(bold(fg(C.text, cut(mine.title, W - 14))) + '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  (followed)') : ''));
     const room2 = Math.max(4, height - lines.length - 6);
     const rows = [];
-    for (const it of recent(mine.path, 14)) {
+    for (const it of (mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14))) {
       if (it.kind === 'user') { rows.push(''); for (const l of wrap(it.text, W - 4, 2)) rows.push(fg(C.text, bg('#3C3C3C', ` ${pad(l, W - 4)} `))); }
       else if (it.kind === 'tool') rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${bold(fg(C.text, it.name))} ${fg(C.dim, cut(it.text, W - it.name.length - 5))}`);
       else if (it.kind === 'claude') { const w = wrap(it.text, W - 3, 4); w.forEach((l, j) => rows.push(`${j ? ' ' : fg(C.text, '●')} ${fg(C.text, l)}`)); }

@@ -66,7 +66,16 @@ $smartShow = {
         elseif ($s.estimate.how) { [void]$bits.Add("$($s.estimate.how)") }
     }
     if ($s.task -and [double]$s.task.cost -gt 0) { [void]$bits.Add("task $(& $smartMoney $s.task.cost)") }
-    if ($s.block -and $s.block.active) {
+    # The real 5-hour number from Claude (limits.js via usage.ps1) beats the
+    # API-price estimate; the estimate stays for API-key use (no real number).
+    $real5 = $null
+    try { if ($usageRead) { $u = & $usageRead; if ($u -and $u.five_hour -and $null -ne $u.five_hour.used) { $real5 = $u.five_hour } } } catch { }
+    if ($real5) {
+        $w = "5-h window $([int]$real5.used)% used"
+        if ($real5.resets_at -and $usageWhen) { $w += ", resets $((& $usageWhen $real5.resets_at) -replace '^today ', '')" }
+        [void]$bits.Add($w)
+    }
+    elseif ($s.block -and $s.block.active) {
         $w = "5-h window $(& $smartMoney $s.block.cost)"
         if ($s.block.share) { $w += " ($([int]([double]$s.block.share * 100))%)" }
         [void]$bits.Add("$w, resets $(& $smartClock $s.block.end)")
@@ -78,6 +87,7 @@ $smartShow = {
     $tip += "This chat: $(& $smartMoney $s.chatCost)"
     if ($s.context) { $tip += "Chat memory: $([int]([double]$s.context.share * 100))% of $([int]($s.context.window / 1000))K" }
     if ($s.block -and $s.block.active) { $tip += "5-hour window: $(& $smartMoney $s.block.cost), $([int]$s.block.messages) replies, $($s.block.minutesLeft) min left" }
+    if ($real5) { $tip += "5-hour window: $([int]$real5.used)% of your plan's limit used (Claude's own number)" }
     $tip += 'Costs are API-price estimates. Click for the smart menu.'
     $smartLine.ToolTip = ($tip -join "`n")
     $smartLine.Visibility = if ($smartLine.Text) { 'Visible' } else { 'Collapsed' }

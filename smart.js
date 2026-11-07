@@ -411,7 +411,8 @@ function status(file) {
   return out;
 }
 const round = (n) => Math.round(n * 1000) / 1000;
-const clock = (iso) => { const d = new Date(iso); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, '0'); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${m} ${ap}`; };
+// The computer's own clock style (9:15 AM in the US, 09:15 where 24-hour time is used).
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function summary(file) {
   const tasks = tasksOf(entriesOf(readTail(file, 3 * 1024 * 1024)));

@@ -69,7 +69,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const AUDIT = String(function audit() {
   const out = { problems: [], info: {} };
   const bad = (s) => out.problems.push(s);
-  const W = innerWidth; const H = innerHeight;
+  // Exact sizes: a phone's page is often a fraction wide (392.7 px), which innerWidth rounds.
+  const W = document.documentElement.getBoundingClientRect().width; const H = window.visualViewport ? visualViewport.height : innerHeight;
   const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0; };
   const name = (el) => el.id ? '#' + el.id : (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : el.tagName.toLowerCase()) + (el.textContent ? ' "' + el.textContent.trim().slice(0, 18) + '"' : '');
   if (document.documentElement.scrollWidth > W + 1) bad('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + W);
@@ -154,11 +155,17 @@ const AUDIT = String(function audit() {
     }
   }
   const send = document.getElementById('send');
-  if (vis(send) && send.getBoundingClientRect().bottom > H + 0.5) bad('message box is cut off at the bottom');
+  if (vis(send) && send.getBoundingClientRect().bottom > H + 1) bad('message box is cut off at the bottom: ' + send.getBoundingClientRect().bottom + ' > ' + H);
+  // The newest line of the conversation is fully in view when following.
+  const conv = document.getElementById('conv');
+  if (vis(conv) && conv.scrollHeight - conv.scrollTop - conv.clientHeight > 2 && conv.scrollHeight - conv.scrollTop - conv.clientHeight < 40) bad('the newest line is half hidden at the bottom of the conversation');
   return out;
 });
 
 async function main() {
+  // The page's own script must at least be valid (a broken string once stopped
+  // the whole page from drawing anything).
+  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { new Function(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
   const browser = smart.findBrowser();
   if (!browser) { console.log('SKIP  No Chrome or Edge found'); return 0; }
   if (typeof WebSocket === 'undefined') { console.log('SKIP  needs Node 22 or newer (built-in WebSocket)'); return 0; }
@@ -279,4 +286,5 @@ async function main() {
   setTimeout(() => { try { fs.rmSync(work, { recursive: true, force: true }); } catch {} }, 1500).unref();
   return problems ? 1 : 0;
 }
-main().then((code) => { process.exitCode = code; }).catch((e) => { console.log('web visual failed: ' + (e.stack || e.message)); process.exitCode = 1; });
+module.exports = { AUDIT, connect };
+if (require.main === module) main().then((code) => { process.exitCode = code; }).catch((e) => { console.log('web visual failed: ' + (e.stack || e.message)); process.exitCode = 1; });

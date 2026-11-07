@@ -238,6 +238,7 @@ async function pageTest(url) {
     if (/class="chat mine"/.test(dom) && /class="copy"/.test(dom)) break;
   }
   check('page: the browser drew it', /id="conv"/.test(dom), (dump.stderr || '').slice(0, 300));
+  if (!/class="chat mine"/.test(dom)) { const f = path.join(require('os').tmpdir(), 'mirror_web_test_dom.html'); fs.writeFileSync(f, dom); console.log(`      page as drawn kept in ${f}`); }
   check('page: the chat is in the list', /class="chat mine"/.test(dom) && /class="s">site /.test(dom), dom.slice(0, 300));
   check('page: your message is shown', /Build the page/.test(dom));
   check('page: steps with their names', /<span class="n">Bash<\/span> <span class="d">Build the site<\/span>/.test(dom));

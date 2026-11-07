@@ -275,10 +275,11 @@ async function send(text) {
   const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   // The chat's folder lets the VS Code window that has it open take the message.
   const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
-  writeJson(file('request.json'), { id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 60, pasteDelayMs: 60 });
+  // 30 / 30 ms: the waits proven on the Windows player (15 of 15 messages arrived, 2026-10-12).
+  writeJson(file('request.json'), { id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30 });
   const started = Date.now();
   while (Date.now() - started < 8000) {
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 15));
     const ack = readJson(file('ack.json'));
     if (ack && ack.id === id) return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not take the message.' };
   }
@@ -510,11 +511,13 @@ async function main() {
   }
   let loginCache = { at: 0, on: false };
   const atLogin = () => { if (Date.now() - loginCache.at > 10000) loginCache = { at: Date.now(), on: autostart.isOn() }; return loginCache.on; };
+  // What a QR code holds: /open instead of /, so a scan connects the app by itself (see the /open route).
+  const scanLink = (l) => String(l).replace(/\/\?t=/, '/open?t=');
   function remoteInfo() {
     const cfg = settings(); const link = remoteLink();
     return {
       on: remote.on, state: remote.state, error: remote.error, reach: remote.reach, url: link, host: remote.host,
-      svg: remote.on && link ? qrSvg(link, { ecc: 'M', margin: 4 }) : '',
+      svg: remote.on && link ? qrSvg(scanLink(link), { ecc: 'M', margin: 4 }) : '',
       phones: [...remote.seen], blocked: [...remote.fails.values()].filter((f) => f.until > Date.now()).length,
       keep: cfg.remote === true, atLogin: atLogin(), notify: cfg.remoteNotify !== false, hasNtfy: !!String(cfg.ntfy || '').trim(),
       installed: !!tunnel.find(cfg), downloading: remote.downloading, fixed: !!String(cfg.remoteTunnelToken || '').trim(),
@@ -629,6 +632,17 @@ async function main() {
     if (req.method === 'GET' && icon) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.png(Number(icon[1]))); }
     if (req.method === 'GET' && u.pathname === '/push') return sendJson(200, { publicKey: webpush.keys(pushFile).publicKey, count: webpush.list(pushFile).length });
     if (req.method === 'GET' && u.pathname === '/ping') return sendJson(200, { ok: true, pid: process.pid });
+    // What a QR code opens. On Android the scanner hands it to the browser, which
+    // follows this redirect into the Claude Remote app with the link filled in and
+    // connects (no paste); without the app, or on any other phone, the player page.
+    if (req.method === 'GET' && u.pathname === '/open') {
+      const player = `${via === 'remote' ? 'https' : 'http'}://${host}/?t=${encodeURIComponent(String(key))}`;
+      const to = /Android/i.test(String(req.headers['user-agent'] || ''))
+        ? `intent://open?u=${encodeURIComponent(player)}#Intent;scheme=clauderemote;package=com.mirrorforclaude.remote;S.browser_fallback_url=${encodeURIComponent(player)};end`
+        : player;
+      res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      return res.end();
+    }
     // The Claude Remote app itself (android/build_apk.js puts it in dist/), so a
     // phone without it installs it straight from this player ("Open app" bar).
     if (req.method === 'GET' && u.pathname === '/claude-remote.apk') {
@@ -695,7 +709,7 @@ async function main() {
     }
     if (req.method === 'GET' && u.pathname === '/remote' && local) return sendJson(200, remoteInfo());
     if (req.method === 'GET' && u.pathname === '/lan' && local) {
-      return sendJson(200, { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')), svg: lan.on && lan.urls[0] ? qrSvg(lan.urls[0], { ecc: 'M', margin: 4 }) : '' });
+      return sendJson(200, { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')), svg: lan.on && lan.urls[0] ? qrSvg(scanLink(lan.urls[0]), { ecc: 'M', margin: 4 }) : '' });
     }
     sendJson(404, { error: 'not found' });
   }

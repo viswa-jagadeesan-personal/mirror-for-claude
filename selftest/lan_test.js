@@ -44,7 +44,8 @@ const json = (r) => { try { return JSON.parse(r.body); } catch { return {}; } };
     const info = json(r); const phoneUrl = info.urls && info.urls[0];
     const lanKey = phoneUrl ? new URL(phoneUrl).searchParams.get('t') : '';
     check('the phone address is on the home network with its own key', /^http:\/\/127\.0\.0\.2:\d+\/\?t=[0-9a-f]{48}$/.test(phoneUrl || '') && lanKey !== key, phoneUrl);
-    check('the QR code holds exactly that address', info.svg && info.svg === qrSvg(phoneUrl, { ecc: 'M', margin: 4 }) && info.svg.startsWith('<svg'));
+    // The QR holds /open (a scan goes straight into the Claude Remote app on Android); the text shows the plain address.
+    check('the QR code holds that address\'s /open link', info.svg && info.svg === qrSvg(phoneUrl.replace('/?t=', '/open?t='), { ecc: 'M', margin: 4 }) && info.svg.startsWith('<svg'));
     // ---- what the phone can do
     r = await ask('127.0.0.2', port, `/?t=${lanKey}`);
     check('phone: the page opens with its key', r.status === 200 && /Claude Mini Player/.test(r.body), r.status);

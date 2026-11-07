@@ -2,7 +2,8 @@
 # player (mirror_web.js), whose own window is in front at that moment.
 #   -Raise <title part> -Exe <program name>   bring that VS Code window forward
 #   -Enter                                     press Enter in the window in front
-param([string]$Raise = '', [string]$Exe = 'Code', [switch]$Enter)
+#   -Serve                                     stay running, take orders on stdin (fast path)
+param([string]$Raise = '', [string]$Exe = 'Code', [switch]$Enter, [switch]$Serve)
 # Compiled once into a small file: compiling takes about 2 s, loading 0.1 s.
 $dll = Join-Path $env:TEMP 'mirror_keys_v2.dll'
 if (-not (Test-Path $dll)) {
@@ -36,23 +37,42 @@ public static class Native {
 '@
 }
 Add-Type -Path $dll
-if ($Raise) {
+function Do-Raise([string]$part, [string]$exe) {
     $pids = New-Object 'System.Collections.Generic.HashSet[uint32]'
-    foreach ($p in @(Get-Process -Name $Exe -ErrorAction SilentlyContinue)) { [void]$pids.Add([uint32]$p.Id) }
-    $h = [MirrorKeys.Native]::Find($pids, $Raise.ToLowerInvariant())
-    if ($h -eq [IntPtr]::Zero) { Write-Output 'not found'; exit 2 }
+    foreach ($p in @(Get-Process -Name $exe -ErrorAction SilentlyContinue)) { [void]$pids.Add([uint32]$p.Id) }
+    $h = [MirrorKeys.Native]::Find($pids, $part.ToLowerInvariant())
+    if ($h -eq [IntPtr]::Zero) { return 'not found' }
     if ([MirrorKeys.Native]::IsIconic($h)) { [void][MirrorKeys.Native]::ShowWindow($h, 9) }
     # Windows lets a background program take the front only right after a key
     # press; a lone Alt press is the usual way (as in chats.ps1).
     [MirrorKeys.Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
     $ok = [MirrorKeys.Native]::SetForegroundWindow($h)
     [MirrorKeys.Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-    Write-Output ("raised " + $ok)
+    return ("raised " + $ok)
 }
-if ($Enter) {
+function Do-Enter {
     [MirrorKeys.Native]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero)
     [MirrorKeys.Native]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
-    Write-Output 'enter'
+    return 'enter'
 }
+# -Serve: stays running for the add-on and takes one order a line
+# ("enter", or "raise<TAB>title part<TAB>program"), answering one line each.
+# Starting PowerShell for every message cost 0.46 to 0.84 s here; an order
+# to this helper takes a few ms.
+if ($Serve) {
+    [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
+    while ($null -ne ($line = [Console]::In.ReadLine())) {
+        $f = $line.Split("`t")
+        $reply = switch ($f[0]) { 'enter' { Do-Enter } 'raise' { Do-Raise $f[1] $f[2] } 'ping' { 'pong' } default { 'unknown' } }
+        [Console]::Out.WriteLine($reply); [Console]::Out.Flush()
+    }
+    exit 0
+}
+if ($Raise) {
+    $r = Do-Raise $Raise $Exe
+    Write-Output $r
+    if ($r -eq 'not found') { exit 2 }
+}
+if ($Enter) { Write-Output (Do-Enter) }
 # (Plain exit: [Environment]::Exit takes about 2.5 s here.)
 exit 0

@@ -66,11 +66,53 @@ function appName() {
   const exe = path.basename(process.execPath).replace(/\.exe$/i, '');
   return vscode.env.appName && process.platform === 'darwin' ? vscode.env.appName : exe;
 }
+// Windows: one hidden helper (keys_windows.ps1 -Serve) kept running, so a key
+// press costs a few ms instead of starting PowerShell (0.46 to 0.84 s each).
+// It is started ahead of time; if it is gone, the old way is used once and it
+// is started again.
+const keyHelper = { child: null, ready: false, waiting: [], buf: '' };
+function startKeyHelper() {
+  if (process.platform !== 'win32' || keyHelper.child) return;
+  let child;
+  try {
+    child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), '-Serve'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  } catch { return; }
+  keyHelper.child = child; keyHelper.ready = false; keyHelper.buf = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (d) => {
+    keyHelper.buf += d;
+    let i;
+    while ((i = keyHelper.buf.indexOf('\n')) >= 0) {
+      const line = keyHelper.buf.slice(0, i).trim(); keyHelper.buf = keyHelper.buf.slice(i + 1);
+      if (line === 'ready') { keyHelper.ready = true; continue; }
+      const w = keyHelper.waiting.shift(); if (w) w(line);
+    }
+  });
+  const gone = () => { if (keyHelper.child !== child) return; keyHelper.child = null; keyHelper.ready = false; for (const w of keyHelper.waiting.splice(0)) w(null); };
+  child.on('exit', gone); child.on('error', gone);
+  child.stdin.on('error', () => {});
+  // Never keeps VS Code's add-on host (or a test) alive by itself.
+  try { child.unref(); child.stdin.unref(); child.stdout.unref(); } catch {}
+}
+function stopKeyHelper() { const c = keyHelper.child; keyHelper.child = null; if (c) { try { c.stdin.end(); c.kill(); } catch {} } }
+async function keyOrder(order, fallbackArgs) {
+  if (keyHelper.child && keyHelper.ready) {
+    const reply = await Promise.race([
+      new Promise((resolve) => { keyHelper.waiting.push(resolve); keyHelper.child.stdin.write(order + '\n'); }),
+      sleep(3000).then(() => null),
+    ]);
+    if (reply !== null) return { ok: reply !== 'not found' && reply !== 'unknown', out: reply + ' (helper)', err: reply };
+    stopKeyHelper();
+  }
+  startKeyHelper();   // for the next message
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), ...fallbackArgs]);
+}
 // Bring this VS Code window to the front (its title holds the workspace name).
 async function raiseWindow() {
   const title = vscode.workspace.name || '';
   if (process.platform === 'win32') {
-    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), '-Raise', title || appName(), '-Exe', appName()]);
+    const part = (title || appName()).replace(/[\t\r\n]/g, ' ');
+    return keyOrder(`raise\t${part}\t${appName()}`, ['-Raise', part, '-Exe', appName()]);
   }
   if (process.platform === 'darwin') {
     const app = vscode.env.appName || 'Visual Studio Code';
@@ -82,7 +124,7 @@ async function raiseWindow() {
   return run('xdotool', ['search', '--onlyvisible', '--name', title ? `${title}.*${vscode.env.appName || 'Visual Studio Code'}` : (vscode.env.appName || 'Visual Studio Code'), 'windowactivate', '--sync']);
 }
 async function pressEnter() {
-  if (process.platform === 'win32') return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keys_windows.ps1'), '-Enter']);
+  if (process.platform === 'win32') return keyOrder('enter', ['-Enter']);
   if (process.platform === 'darwin') return run('osascript', ['-e', 'tell application "System Events" to key code 36']);
   return run('xdotool', ['key', 'Return']);
 }
@@ -284,6 +326,8 @@ function openPlayer() {
 }
 
 function activate(context) {
+  // The key helper is ready before the first message from a phone or window player.
+  const warm = setTimeout(startKeyHelper, 3000); if (warm.unref) warm.unref();
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.openTerminal', () => {
     const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
@@ -358,6 +402,6 @@ function activate(context) {
   });
 }
 
-function deactivate() {}
+function deactivate() { stopKeyHelper(); }
 
-module.exports = { activate, deactivate, _test: { deliver, ownsFolder, chosenPlayer, findPlayerDir, checkForRequest } };
+module.exports = { activate, deactivate, _test: { deliver, keyOrder, startKeyHelper, stopKeyHelper, keyHelper, ownsFolder, chosenPlayer, findPlayerDir, checkForRequest } };

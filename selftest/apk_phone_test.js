@@ -57,6 +57,46 @@ const find = (xml, re) => nodes(xml).find((n) => re.test(n.raw));
 const tap = (n) => sh(`input tap ${n.x} ${n.y}`);
 const hasText = (xml, s) => xml.includes(s);
 
+// PNG -> { w, h, px(x, y) -> [r, g, b] } (8-bit RGB / RGBA, not interlaced: screencap and Chrome both write that).
+function decodePng(buf) {
+  const zlib = require('zlib');
+  const w = buf.readUInt32BE(16); const h = buf.readUInt32BE(20); const type = buf[25];
+  const bpp = type === 6 ? 4 : 3; const idat = [];
+  for (let o = 8; o < buf.length;) { const len = buf.readUInt32BE(o); const t = buf.toString('latin1', o + 4, o + 8); if (t === 'IDAT') idat.push(buf.subarray(o + 8, o + 8 + len)); o += 12 + len; }
+  const raw = zlib.inflateSync(Buffer.concat(idat)); const stride = w * bpp; const out = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]; const src = y * (stride + 1) + 1; const dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[dst + x - bpp] : 0; const b = y ? out[dst - stride + x] : 0; const c = x >= bpp && y ? out[dst - stride + x - bpp] : 0;
+      const v = raw[src + x];
+      const p = a + b - c; const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c);
+      out[dst + x] = (f === 0 ? v : f === 1 ? v + a : f === 2 ? v + b : f === 3 ? v + ((a + b) >> 1) : v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+    }
+  }
+  return { w, h, px: (x, y) => { const o = y * stride + x * bpp; return [out[o], out[o + 1], out[o + 2]]; } };
+}
+
+// The page's size and where its clock texts are (12 / 24-hour follows each
+// browser's own language, so those boxes are left out of the comparison).
+const CLOCKS = `(() => { const dpr = devicePixelRatio; const boxes = [];
+  for (const e of document.querySelectorAll('body *')) { if (e.children.length) continue; if (!/^\\s*\\d{1,2}:\\d{2}(\\s?[ap]\\.?m\\.?)?\\s*$/i.test(e.textContent)) continue;
+    const r = e.getBoundingClientRect(); if (r.width) boxes.push([Math.floor(r.left * dpr) - 4, Math.floor(r.top * dpr) - 4, Math.ceil(r.right * dpr) + 4, Math.ceil(r.bottom * dpr) + 4]); }
+  return { w: Math.round(innerWidth * dpr), h: Math.round(innerHeight * dpr), dpr, boxes }; })()`;
+
+// A picture of the page once it holds still: the clock and the spinner may still
+// move, so "still" = two pictures in a row with the message box area unchanged,
+// or the fifth try. (A picture 1.5 s after opening caught the page mid-way.)
+async function stillShot(cdp) {
+  let last = null;
+  for (let i = 0; i < 5; i++) {
+    await sleep(700);
+    const png = Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+    if (last) { const a = decodePng(last); const b = decodePng(png); let same = true; for (let y = a.h - 400; y < a.h && same; y += 3) for (let x = 0; x < a.w; x += 3) { if (a.px(x, y).join() !== b.px(x, y).join()) { same = false; break; } } if (same) return png; }
+    last = png;
+  }
+  return last;
+}
+
 // ---------------------------------------------------------------- made-up chats
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'apk-phone-'));
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
@@ -281,11 +321,106 @@ function relay(target) {
       }, 20000, 400);
       check('Chrome: one tap on "Open app" -> the app opens straight on the player (no link typing)', !!moved, front());
       note(`tap -> player in the app ${Date.now() - t} ms`);
+      // The app's page through its own inspector (the app allows it only on a USB-cable player):
+      // the page's exact pixels, never the phone's own bars.
+      await sleep(1500);
+      globalThis.appView = null;
+      try {
+        const pid = sh(`pidof ${PKG}`).trim(); const wvPort = devPort + 1;
+        run(['forward', `tcp:${wvPort}`, `localabstract:webview_devtools_remote_${pid}`]);
+        const list = await new Promise((res, rej) => http.get(`http://127.0.0.1:${wvPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on('error', rej));
+        const wpage = list.find((p) => p.url.startsWith('http://127.0.0.1'));
+        const w = await connect(wpage.webSocketDebuggerUrl);
+        const wev = async (e) => (await w.send('Runtime.evaluate', { expression: e, returnByValue: true })).result.value;
+        const info = await wev(CLOCKS);
+        await stillShot(w);   // waits until the page holds still
+        // What the eye sees: the real screen, from the page's top edge down (never the status bar above it).
+        const full = decodePng(spawnSync(adb, ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }).stdout);
+        const wvBox = find(screen(), /class="android\.webkit\.WebView"/);
+        const top0 = wvBox ? wvBox.y1 : full.h - info.h;   // the page's top edge on the screen
+        const shot = { w: full.w, h: Math.min(info.h + 2, full.h - top0), px: (x, y) => full.px(x, top0 + y) };
+        Object.assign(info, { w: full.w, h: shot.h });
+        globalThis.appView = { shot, info };
+        w.close(); run(['forward', '--remove', `tcp:${wvPort}`]);
+      } catch (e) { note('app page not reachable through its inspector: ' + e.message); }
       sh('input keyevent KEYCODE_HOME'); await sleep(600);
       sh(`am start -a android.intent.action.VIEW -d '${url}' com.android.chrome`); await sleep(1500);
       await ev(`document.getElementById('appNo').click(); true`); await ev('location.reload(); true'); await sleep(2000);
       check('Chrome: the bar\'s cross hides it for good on that phone', await ev(`document.getElementById('appBar').hidden`));
+
+      // ---- same design: the app's page against Chrome's, pixel by pixel (bar hidden, same phone, same moment)
+      const av = globalThis.appView;
+      if (check('design: the app\'s page was captured', !!av)) {
+        const ci = await ev(CLOCKS);
+        const cs = decodePng(await stillShot(cdp));
+        const vp = { w: ci.w / ci.dpr, h: ci.h / ci.dpr, dpr: ci.dpr };
+        Object.assign(av, { w: av.info.w, h: av.info.h, x: 0, y: 0 });
+        const inClock = (boxes, x, y) => boxes.some((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
+        // The two views differ in height (the app has no address bar), so what is
+        // pinned to the top is compared from the top, the message box from the bottom.
+        const W = Math.min(av.w, cs.w); const H = Math.min(av.h, ci.h); const B = Math.round(160 * vp.dpr);
+        const part = (rows, appY, chromeY) => {
+          let same = 0; let close = 0; let total = 0; const bad = new Map();
+          for (let i = 0; i < rows; i++) for (let x = 0; x < W; x++) {
+            if (inClock(av.info.boxes, x, appY(i)) || inClock(ci.boxes, x, chromeY(i))) continue;
+            const a = av.shot.px(x, appY(i)); const b = cs.px(x, chromeY(i));
+            const d = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+            total++; if (d === 0) same++; if (d <= 8) close++; else bad.set(Math.floor(appY(i) / 40), (bad.get(Math.floor(appY(i) / 40)) || 0) + 1);
+          }
+          return { same: same / total, close: close / total, bands: [...bad.entries()].sort((p, q) => q[1] - p[1]).slice(0, 4).map(([b, n]) => `${b * 40}px: ${n}`).join(', ') };
+        };
+        if (process.env.APK_TEST_PICS) {   // both pages as pictures (page area only), to look at differences
+          const zlib = require('zlib');
+          const save = (file, w, h, px) => {
+            const raw = Buffer.alloc((w * 3 + 1) * h);
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = px(x, y); raw.set(p, y * (w * 3 + 1) + 1 + x * 3); }
+            const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const c = Buffer.alloc(4); c.writeUInt32BE(require('zlib').crc32 ? zlib.crc32(Buffer.concat([Buffer.from(t), d])) : 0); return Buffer.concat([l, Buffer.from(t), d, c]); };
+            const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+            fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+          };
+          fs.mkdirSync(process.env.APK_TEST_PICS, { recursive: true });
+          save(path.join(process.env.APK_TEST_PICS, 'app_page.png'), av.w, av.h, (x, y) => av.shot.px(av.x + x, av.y + y));
+          save(path.join(process.env.APK_TEST_PICS, 'chrome_page.png'), cs.w, cs.h, cs.px);
+        }
+        const top = part(H - B, (i) => i, (i) => i);
+        // Each page's bottom edge falls on a fractional pixel: try the few rows it can be on.
+        let bottom = null; let shift = 0;
+        for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) {
+          if (av.h - B + a < 0 || av.h + a > av.shot.h || ci.h + c > cs.h) continue;
+          const p = part(B, (i) => av.h - B + a + i, (i) => ci.h - B + c + i);
+          if (!bottom || p.close > bottom.close) { bottom = p; shift = `${a}/${c}`; }
+        }
+        note(`message box lined up at row offsets app/Chrome ${shift}`);
+        note(`app page ${av.w}x${av.h} vs Chrome page ${ci.w}x${ci.h} px at ${vp.dpr}x (clock texts left out: ${av.info.boxes.length} + ${ci.boxes.length})`);
+        note(`top ${H - B} rows: identical ${(100 * top.same).toFixed(2)}%, within 8 levels ${(100 * top.close).toFixed(2)}%${top.bands ? ' (differences at ' + top.bands + ')' : ''}`);
+        note(`bottom ${B} rows (message box): identical ${(100 * bottom.same).toFixed(2)}%, within 8 levels ${(100 * bottom.close).toFixed(2)}%${bottom.bands ? ' (differences at ' + bottom.bands + ')' : ''}`);
+        check('design: same width in the app and in Chrome (no reflow)', av.w === cs.w, `${av.w} vs ${cs.w}`);
+        check('design: top of the page (bar, weekly bar, chats, steps) same as Chrome, pixel by pixel (>= 99%)', top.close >= 0.99, (100 * top.close).toFixed(2) + '%');
+        check('design: message box same as Chrome, pixel by pixel (>= 99%)', bottom.close >= 0.99, (100 * bottom.close).toFixed(2) + '%');
+      }
       await ev(`localStorage.removeItem('mirror.appBar'); true`);
+      sh('input keyevent KEYCODE_HOME'); await sleep(600);
+
+      // ---- scan to connect: a scanner hands /open to the browser, the app opens connected (no paste)
+      let rr = await request(port, `/open?t=${key}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0)' } });
+      check('/open: other phones and computers go to the player page', rr.status === 302 && rr.headers.location === `http://127.0.0.1:${port}/?t=${key}`, rr.headers.location);
+      rr = await request(port, `/open?t=${key}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12) Chrome/120' } });
+      check('/open: Android goes into the app, falling back to the page', rr.status === 302 && /^intent:\/\/open\?u=.*scheme=clauderemote;package=com\.mirrorforclaude\.remote;S\.browser_fallback_url=http/.test(rr.headers.location), rr.headers.location);
+      rr = await request(port, `/open?t=${'3'.repeat(36)}`);
+      check('/open: not without the key', rr.status === 403, rr.status);
+      sh(`pm clear ${PKG}`);   // a phone that has the app but never connected
+      run(['reverse', `tcp:${port}`, `tcp:${port}`]);   // /open names the server's own address (the relay renames it)
+      t = Date.now();
+      sh(`am start -a android.intent.action.VIEW -d 'http://127.0.0.1:${rl.port}/open?t=${key}' com.android.chrome`);
+      const scanned = await waitFor(() => {
+        if (!resumed()) return false;
+        const x = screen();
+        if (hasText(x, 'One more switch on this phone')) { tap(find(x, /text="(Later|LATER)"/)); return false; }
+        return /Make the phone app ring/.test(x);
+      }, 25000, 400);
+      check('scan: the QR link opens the app already connected (no paste, no tap)', !!scanned, front());
+      note(`QR link -> player in the app ${Date.now() - t} ms`);
+      check('scan: ... and its alerts listen', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
       sh('input keyevent KEYCODE_HOME');
     }
   } catch (e) {
@@ -295,6 +430,7 @@ function relay(target) {
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`);   // the app stays installed, with no test link kept
     sh(`dumpsys deviceidle whitelist -${PKG}`);
     if (rl) run(['reverse', '--remove', `tcp:${rl.port}`]);
+    if (port) run(['reverse', '--remove', `tcp:${port}`]);
     if (fakePort) run(['reverse', '--remove', `tcp:${fakePort}`]);
     run(['forward', '--remove', `tcp:${devPort}`]);
     if (fake) fake.close();

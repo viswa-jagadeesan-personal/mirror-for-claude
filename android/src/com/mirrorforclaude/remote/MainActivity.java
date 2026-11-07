@@ -113,6 +113,9 @@ public class MainActivity extends Activity {
             s.setDomStorageEnabled(true);
             s.setMediaPlaybackRequiresUserGesture(false);
             s.setUserAgentString(s.getUserAgentString() + " ClaudeRemote/1.0");
+            // The design's own sizes, as in Chrome and VS Code: Android's WebView would
+            // otherwise shrink or grow the page's text with the phone's font size.
+            s.setTextZoom(100);
             web.addJavascriptInterface(new Bridge(), "ClaudeRemoteApp");
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -134,7 +137,10 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        if (web.getParent() == null) setContentView(web);
+        if (web.getParent() == null) show(web);
+        // Chrome's inspector may look into the page only while it is a player on this
+        // phone's USB cable (adb reverse to 127.0.0.1): for the design tests. Never on a real link.
+        WebView.setWebContentsDebuggingEnabled("127.0.0.1".equals(Uri.parse(link).getHost()));
         shown = link;
         web.loadUrl(link);
     }
@@ -227,8 +233,31 @@ public class MainActivity extends Activity {
         sv.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
         sv.addView(box);
         if (web != null && web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
-        setContentView(sv);
+        show(sv);
         offerClip();
+    }
+
+    /**
+     * Shows a view inside the visible part of the screen only: below the status bar,
+     * above the navigation bar (and the keyboard). Measured on a Redmi 9 Power: without
+     * this the page ran 120 px under the navigation bar and hid the message box's buttons.
+     */
+    private void show(android.view.View v) {
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setFitsSystemWindows(true);
+        frame.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
+        frame.addView(v, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // MIUI does not report its navigation bar as an inset (the page still ran
+        // under it), so what is really visible is measured and the rest left empty.
+        frame.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            android.graphics.Rect seen = new android.graphics.Rect();
+            frame.getWindowVisibleDisplayFrame(seen);
+            int[] at = new int[2];
+            frame.getLocationOnScreen(at);
+            int hidden = Math.max(0, at[1] + frame.getHeight() - seen.bottom);
+            if (frame.getPaddingBottom() != hidden) frame.setPadding(0, 0, 0, hidden);
+        });
+        setContentView(frame);
     }
 
     /** Android lets an app read the clipboard only while it has the focus. */

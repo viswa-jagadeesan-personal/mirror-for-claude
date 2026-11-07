@@ -339,13 +339,13 @@ $chatsRow = {
     $words = New-Object System.Windows.Controls.StackPanel
     $words.Margin = '2,2,6,2'
     $title = & $featText "$($chat.title)" 12 '#FFCCCCCC' $mine
-    $title.TextWrapping = 'NoWrap'; $title.TextTrimming = 'CharacterEllipsis'
+    $title.TextWrapping = 'NoWrap'; $title.TextTrimming = 'CharacterEllipsis'; $title.Name = 'LangSkip'
     [void]$words.Children.Add($title)
     $sub = "$($chat.project)"
     if ("$($chat.agent)" -eq 'codex') { $sub += ' (Codex)' }
-    if ("$($chat.activity)") { $sub = "$sub  -  $($chat.activity)" }
+    if ("$($chat.activity)") { $sub = "$sub  -  $(Tr "$($chat.activity)")" }
     $subText = & $featText $sub 10.5 '#FF8A8A8A'
-    $subText.TextWrapping = 'NoWrap'; $subText.TextTrimming = 'CharacterEllipsis'
+    $subText.TextWrapping = 'NoWrap'; $subText.TextTrimming = 'CharacterEllipsis'; $subText.Name = 'LangSkip'
     [void]$words.Children.Add($subText)
     [System.Windows.Controls.Grid]::SetColumn($words, 1); [void]$g.Children.Add($words)
     $tag = & $chatsTag "$($chat.state)" "$($chat.tag)"
@@ -355,16 +355,16 @@ $chatsRow = {
     try { $jump.Style = $window.FindResource('IconButton') } catch { }
     $jump.Content = '>_'; $jump.FontFamily = 'Consolas'; $jump.FontSize = 11; $jump.Foreground = & $featBrush '#FFCCCCCC'
     $jump.Margin = '4,0,0,0'; $jump.Padding = '3,0,3,0'; $jump.Tag = $chat
-    $jump.ToolTip = "Bring this chat's window to the front ($($chat.project))"
+    $jump.ToolTip = Tr "Bring this chat's window to the front ($($chat.project))"
     $jump.Add_Click({ param($s, $e) $e.Handled = $true; try { & $chatsJump $s.Tag } catch { & $featNote "jump: $_" } })
     [System.Windows.Controls.Grid]::SetColumn($jump, 3); [void]$g.Children.Add($jump)
-    $g.ToolTip = "$($chat.title)`n$($chat.cwd)`n$($chat.tag): $($chat.activity)"
+    $g.ToolTip = "$($chat.title)`n$($chat.cwd)`n$(Tr "$($chat.tag)"): $(Tr "$($chat.activity)")"
     # Helper agents and background commands still running: counted on the
     # line, named in the tooltip.
     $helpers = @($chat.helpers | Where-Object { $_ })
     if ($helpers.Count) {
-        $subText.Text = "$($subText.Text)  -  $($helpers.Count) helper$(if ($helpers.Count -gt 1) { 's' }) running"
-        $g.ToolTip = "$($g.ToolTip)`n" + (($helpers | ForEach-Object { "  -> $(if ($_.kind -eq 'agent') { 'Agent' } else { 'Background' }): $($_.text)" }) -join "`n")
+        $subText.Text = "$($subText.Text)  -  " + (Tr "$($helpers.Count) helper$(if ($helpers.Count -gt 1) { 's' }) running")
+        $g.ToolTip = "$($g.ToolTip)`n" + (($helpers | ForEach-Object { "  -> $(if ($_.kind -eq 'agent') { Tr 'Agent' } else { Tr 'Background' }): $($_.text)" }) -join "`n")
     }
     $g.Add_MouseLeftButtonUp({
             param($s, $e)
@@ -436,7 +436,7 @@ $chatsRender = {
     $show = @(& $chatsWanted)
     if (-not $script:chatsOpen -and -not $show.Count) { $chatsBox.Visibility = 'Collapsed'; return }
     $busy = @($script:chatsList | Where-Object { [int]$_.rank -le 1 }).Count
-    $head = if ($script:chatsOpen) { "ALL CHATS ($(@($script:chatsList).Count))" } else { "CHATS - $busy busy" }
+    $head = Tr $(if ($script:chatsOpen) { "ALL CHATS ($(@($script:chatsList).Count))" } else { "CHATS - $busy busy" })
     $btns = @()
     # Minimize / show the chats: the arrow right of "All" (Figma section 5).
     $folded = [bool]$script:featCfg.chatsFolded
@@ -532,14 +532,14 @@ $phaseRender = {
     $phaseHolder.Content = if ($script:phaseCompact) { $script:phaseDot } else { $script:phaseFull }
     & $chatsPaintTheme $script:phaseFull
     & $chatsPaintTheme $script:phaseDot
-    $phaseHolder.ToolTip = "$($names[$state]): " + $(switch ($state) {
+    $phaseHolder.ToolTip = "$(Tr "$($names[$state])"): " + (Tr $(switch ($state) {
         'approval' { 'Claude needs your OK or your answer' }
         'failed' { 'Claude stopped on an error (see the chat list for why)' }
         'working' { 'Claude is working' }
         'compacting' { 'Claude is shrinking its memory of this chat' }
         'done' { 'Claude finished. Your turn.' }
         default { 'Your turn' }
-    })
+    }))
 }
 
 # ---------------------------------------------------------------- the tiny closed bar
@@ -580,7 +580,7 @@ $tinySignal = {
     }
     if ($state -eq 'failed') {
         $f = @($script:chatsList | Where-Object { "$($_.state)" -eq 'failed' }) | Select-Object -First 1
-        $words = & $featShort "Stopped: $(if ($f) { $f.activity } else { 'an error' })" 46
+        $words = & $featShort ((Tr 'Stopped: {x}').Replace('{x}', $(if ($f) { Tr "$($f.activity)" } else { Tr 'an error' }))) 46
     }
     $busy = @($script:chatsList | Where-Object { "$($_.state)" -in 'working', 'compacting' }).Count
     @{ state = $state; words = $words; busy = $busy }
@@ -631,14 +631,14 @@ $tinyRender = {
             [void]$tinyRow.Children.Add($tr)
         }
     }
-    $tinyWin.ToolTip = switch ($s.state) {
+    $tinyWin.ToolTip = Tr $(switch ($s.state) {
         'approval' { 'Claude needs you. Click or hover to open.' }
         'failed' { 'Claude stopped on an error. Click to open.' }
         'working' { 'Claude is working. Hover to glance, click to open.' }
         'compacting' { 'Claude is compacting the chat.' }
         'done' { 'Claude finished. Hover to glance, click to open.' }
         default { 'Your turn. Hover to glance, click to open.' }
-    }
+    })
 }
 $tinyOpen = {
     param([bool]$glance)

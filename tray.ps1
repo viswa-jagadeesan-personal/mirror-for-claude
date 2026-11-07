@@ -47,11 +47,11 @@ $trayState = {
     $asking = ($permBox -and $permBox.Visibility -eq 'Visible') -or ($script:question -and -not $script:answered)
     $colour = if ($need.Count -or $asking) { 'red' } elseif ($busy.Count) { 'blue' } elseif ($done.Count) { 'green' } else { 'grey' }
     $words = @()
-    if ($need.Count -or $asking) { $words += "$([Math]::Max($need.Count, [int]$asking)) need$(if ($need.Count -le 1) { 's' }) you" }
-    if ($busy.Count) { $words += "$($busy.Count) working" }
-    if ($done.Count) { $words += "$($done.Count) just finished" }
-    if ($script:usageTiny -ne $null) { $words += "week $($script:usageTiny)%" }
-    $text = 'Claude: ' + $(if ($words.Count) { $words -join ', ' } else { 'nothing going on' })
+    if ($need.Count -or $asking) { $nNeed = [Math]::Max($need.Count, [int]$asking); $words += (Tr $(if ($nNeed -le 1) { '{n} needs you' } else { '{n} need you' })).Replace('{n}', "$nNeed") }
+    if ($busy.Count) { $words += (Tr '{n} working').Replace('{n}', "$($busy.Count)") }
+    if ($done.Count) { $words += (Tr '{n} just finished').Replace('{n}', "$($done.Count)") }
+    if ($script:usageTiny -ne $null) { $words += (Tr 'week {n}%').Replace('{n}', "$($script:usageTiny)") }
+    $text = 'Claude: ' + $(if ($words.Count) { $words -join ', ' } else { Tr 'nothing going on' })
     @{ colour = $colour; text = $text; need = $need }
 }
 $trayMenu = New-Object System.Windows.Forms.ContextMenuStrip
@@ -73,13 +73,13 @@ $trayRender = {
     # A tray tooltip holds at most 63 characters.
     $tray.Text = if ($s.text.Length -gt 63) { $s.text.Substring(0, 60) + '...' } else { $s.text }
     $trayMenu.Items.Clear()
-    [void]$trayMenu.Items.Add('Open the player', $null, { & $featShowPlayer })
+    [void]$trayMenu.Items.Add((Tr 'Open the player'), $null, { & $featShowPlayer })
     foreach ($c in @($s.need | Select-Object -First 5)) {
-        $item = $trayMenu.Items.Add("$(& $featShort "$($c.title)" 40) - $(& $featShort "$($c.activity)" 30)", $null, { param($sender, $e) & $featShowPlayer; & $chatsFollow "$($sender.Tag)" })
+        $item = $trayMenu.Items.Add("$(& $featShort "$($c.title)" 40) - $(& $featShort (Tr "$($c.activity)") 30)", $null, { param($sender, $e) & $featShowPlayer; & $chatsFollow "$($sender.Tag)" })
         $item.Tag = "$($c.path)"
     }
     [void]$trayMenu.Items.Add('-')
-    [void]$trayMenu.Items.Add('Hide this dot (Settings turns it on again)', $null, { $script:featCfg.trayIcon = $false; & $featSave; & $trayRender })
+    [void]$trayMenu.Items.Add((Tr 'Hide this dot (Settings turns it on again)'), $null, { $script:featCfg.trayIcon = $false; & $featSave; & $trayRender })
     $tray.ContextMenuStrip = $trayMenu
     $tray.Visible = $true
 }

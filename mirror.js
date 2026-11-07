@@ -20,6 +20,7 @@ const path = require('path');
 const os = require('os');
 const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
+const lang = require('./lang.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -30,6 +31,10 @@ let tiny = args.includes('--tiny');
 let width = Number(opt('--width', 0)) || process.stdout.columns || 80;
 let height = Number(opt('--height', 0)) || process.stdout.rows || 24;
 scanner.configure({ projects, bridge });
+// Language: --lang xx, settings.json "language", the terminal's LANG, the system's (lang.js).
+const settingsFile = process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json');
+let LANG = lang.choose({ arg: opt('--lang', ''), setting: (() => { try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^\uFEFF/, '')).language; } catch { return ''; } })() });
+let t = lang.translator(LANG);
 
 // ---------------------------------------------------------------- colours (Claude's panel, Visual Studio Dark)
 const color = !args.includes('--no-color') && (once || process.stdout.isTTY) && !process.env.NO_COLOR;
@@ -42,30 +47,17 @@ const C = {
   approval: '#F2C14E', failed: '#F48771', working: '#E8957D', compacting: '#C9A7E8', done: '#8FD9A8', waiting: '#9CC8F0', idle: '#9A9A9A',
   green: '#74C991', red: '#C74E39', blue: '#4FA3E0',
 };
-const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
+const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };   // English keys, shown through t()
 // Claude's spinner: the same twelve shapes as its panel, one every 120 ms.
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
 let frame = 0;
 
 // ---------------------------------------------------------------- text helpers
-const visible = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
-const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, Math.max(0, n - 3))}...` : s; };
-const pad = (s, n) => { const v = visible(s).length; return v >= n ? s : s + ' '.repeat(n - v); };
-function wrap(text, n, maxLines) {
-  const out = [];
-  for (const para of String(text || '').split('\n')) {
-    let line = '';
-    for (const word of para.split(/\s+/)) {
-      if (!word) continue;
-      if ((line + ' ' + word).trim().length > n) { if (line) out.push(line); line = word.length > n ? word.slice(0, n) : word; } else line = (line + ' ' + word).trim();
-    }
-    out.push(line);
-    if (out.length >= maxLines) break;
-  }
-  while (out.length && !out[out.length - 1]) out.pop();
-  if (out.length > maxLines) out.length = maxLines;
-  return out;
-}
+// Measured in terminal columns (wide Japanese / Chinese letters = 2, Hindi marks = 0).
+const cols = lang.cols;
+const cut = (s, n) => lang.cutCols(s, n);
+const pad = (s, n) => { const v = cols(s); return v >= n ? s : s + ' '.repeat(n - v); };
+const wrap = (text, n, maxLines) => lang.wrapCols(text, n, maxLines);
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 
 // ---------------------------------------------------------------- the chosen chat's latest steps
@@ -87,7 +79,7 @@ function refresh() {
   for (const c of chats) {
     const before = lastState.get(c.id);
     if (sound && !once && before && (before === 'working' || before === 'compacting') && (c.state === 'done' || c.state === 'waiting')) process.stdout.write('\x07');
-    if (!once && before && before !== 'failed' && c.state === 'failed') { if (sound) process.stdout.write('\x07'); say(`Claude stopped: ${c.activity} - ${cut(c.title, 40)}`); }
+    if (!once && before && before !== 'failed' && c.state === 'failed') { if (sound) process.stdout.write('\x07'); say(t('Claude stopped: {why} - {title}', { why: t(c.activity), title: cut(c.title, 40) })); }
     lastState.set(c.id, c.state);
   }
 }
@@ -103,7 +95,7 @@ const signal = (state) => {
   if (state === 'idle') return fg(C.dimmer, '●');
   return fg(C.green, '●');
 };
-const tag = (state) => fg(C[state] || C.dim, `[${TAG[state] || state}]`);
+const tag = (state) => fg(C[state] || C.dim, `[${TAG[state] ? t(TAG[state]) : state}]`);
 // The plan's weekly usage (limits.js), the used part filling from the left:
 // ━ used, ─ left, as in the design (Figma section 5).
 function usageBar(cells) {
@@ -120,68 +112,70 @@ function picture() {
     const top = chats[0];
     const busy = chats.filter((c) => c.state === 'working' || c.state === 'compacting').length;
     let s = top ? signal(perm || question ? 'approval' : top.state) : fg(C.dimmer, '●');
-    if (perm) s += ' ' + fg(C.approval, bold(cut(`Allow? ${perm.words || perm.tool}`, W - 30))) + fg(C.dim, '  a allow  A always  d deny');
-    else if (question) s += ' ' + fg(C.approval, bold('Claude asks you a question')) + fg(C.dim, '  (t for the full view)');
-    else if (top) s += ' ' + fg(C.text, cut(top.title, W - 30)) + ' ' + tag(top.state) + (busy > 1 ? fg(C.dim, `  ${busy} busy`) : '');
-    else s += ' ' + fg(C.dim, 'No sessions - run claude');
-    const u = !perm && !question && W - visible(s).length >= 20 ? usageBar(10) : null;
+    if (perm) s += ' ' + fg(C.approval, bold(cut(`${t('Allow?')} ${perm.words || perm.tool}`, W - 30))) + fg(C.dim, '  ' + t('a allow  A always  d deny'));
+    else if (question) s += ' ' + fg(C.approval, bold(t('Claude asks you a question'))) + fg(C.dim, '  ' + t('(t for the full view)'));
+    else if (top) s += ' ' + fg(C.text, cut(top.title, W - 30)) + ' ' + tag(top.state) + (busy > 1 ? fg(C.dim, '  ' + t('{n} busy', { n: busy })) : '');
+    else s += ' ' + fg(C.dim, t('No sessions - run claude'));
+    const u = !perm && !question && W - cols(s) >= 20 ? usageBar(10) : null;
     if (u) s += '   ' + fg(C.text, u.pct) + ' ' + u.bar;
     return [s];
   }
   // Narrow terminals: shorter words first, so the line never wraps.
-  let head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  terminal')}`;
-  if (visible(head).length + 10 > W) head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}`;
-  const keys = ['q quit  t tiny  c chats  s sound', 'q quit  t tiny  s sound', 'q t c s', ''].find((k) => visible(head).length + 1 + k.length <= W);
-  lines.push(head + ' '.repeat(Math.max(1, W - visible(head).length - keys.length)) + fg(C.dimmer, keys));
-  const label = 'Weekly (7 day) ';
-  const u = usageBar(W - label.length - 5);
+  let head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  ' + t('terminal'))}`;
+  if (cols(head) + 10 > W) head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}`;
+  const keys = [t('q quit  t tiny  c chats  s sound'), t('q quit  t tiny  s sound'), 'q t c s', ''].find((k) => cols(head) + 1 + cols(k) <= W);
+  lines.push(head + ' '.repeat(Math.max(1, W - cols(head) - cols(keys))) + fg(C.dimmer, keys));
+  const label = t('Weekly (7 day)') + ' ';
+  const u = usageBar(W - cols(label) - 5);
   if (u) lines.push(fg(C.dim, label) + u.bar + ' ' + fg(C.text, u.pct.padStart(4)));
   lines.push(fg(C.line, '─'.repeat(W)));
   const busy = chats.filter((c) => c.rank <= 1).length;
-  lines.push(fg(C.dim, bold(`CHATS (${chats.length})${busy ? ` - ${busy} busy` : ''}`)) + (pinned ? fg(C.blue, '   n: follow newest') : '') + (folded ? fg(C.dimmer, '   (c shows them)') : ''));
+  lines.push(fg(C.dim, bold(t('CHATS ({n})', { n: chats.length }) + (busy ? ' - ' + t('{n} busy', { n: busy }) : ''))) + (pinned ? fg(C.blue, '   ' + t('n: follow newest')) : '') + (folded ? fg(C.dimmer, '   ' + t('(c shows them)')) : ''));
   const mine = followed();
   if (!folded) {
-  if (!chats.length) lines.push('  ' + fg(C.dim, 'No sessions  -  Run claude in a terminal or in your editor'));
+  if (!chats.length) lines.push('  ' + fg(C.dim, t('No sessions  -  Run claude in a terminal or in your editor')));
   const room = Math.max(3, Math.min(8, height - 16));
   const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
   chats.slice(start, start + room).forEach((c, k) => {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
-    const t = tag(c.state); const right = visible(t).length + 2;
+    const tg = tag(c.state); const right = cols(tg) + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
-    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + c.activity : ''}`, Math.max(5, W - right - 8 - name.length));
+    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 8 - cols(name)));
     let row = `${pick ? fg(C.blue, '›') : ' '} ${signal(c.state)} ${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
-    row = pad(row, W - right) + t;
+    row = pad(row, W - right) + tg;
     lines.push(pick && color ? bg('#37373D', pad(row, W)) : row);
     // Helper agents and background commands still running, as a small tree.
-    for (const hp of (c.helpers || []).slice(0, 3)) lines.push(fg(C.dimmer, cut(`      ↳ ${hp.kind === 'agent' ? 'Agent' : 'Background'}: ${hp.text}`, W)));
+    for (const hp of (c.helpers || []).slice(0, 3)) lines.push(fg(C.dimmer, cut(`      ↳ ${hp.kind === 'agent' ? t('Agent') : t('Background')}: ${hp.text}`, W)));
   });
-  if (chats.length > room) lines.push(fg(C.dimmer, `  ... ${chats.length - room} more (Up/Down)`));
+  if (chats.length > room) lines.push(fg(C.dimmer, '  ' + t('... {n} more (Up/Down)', { n: chats.length - room })));
   }
   lines.push(fg(C.line, '─'.repeat(W)));
   if (mine) {
-    lines.push(bold(fg(C.text, cut(mine.title, W - 14))) + '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  (followed)') : ''));
+    // Room for the tag and "(followed)" measured in the chosen language (Arabic's tag is 14 columns).
+    const after = '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  ' + t('(followed)')) : '');
+    lines.push(bold(fg(C.text, cut(mine.title, Math.max(8, W - cols(after))))) + after);
     const room2 = Math.max(4, height - lines.length - 6);
     const rows = [];
     for (const it of (mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14))) {
       if (it.kind === 'user') { rows.push(''); for (const l of wrap(it.text, W - 4, 2)) rows.push(fg(C.text, bg('#3C3C3C', ` ${pad(l, W - 4)} `))); }
-      else if (it.kind === 'tool') rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${bold(fg(C.text, it.name))} ${fg(C.dim, cut(it.text, W - it.name.length - 5))}`);
+      else if (it.kind === 'tool') rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${bold(fg(C.text, it.name))} ${fg(C.dim, cut(it.text, W - cols(it.name) - 5))}`);
       else if (it.kind === 'claude') { const w = wrap(it.text, W - 3, 4); w.forEach((l, j) => rows.push(`${j ? ' ' : fg(C.text, '●')} ${fg(C.text, l)}`)); }
-      else if (it.kind === 'thought') rows.push(`${fg(C.dimmer, '●')} ${fg(C.dim, 'Thinking...')}`);
-      else rows.push(fg(C.dim, `  ${it.text}`));
+      else if (it.kind === 'thought') rows.push(`${fg(C.dimmer, '●')} ${fg(C.dim, t('Thinking...'))}`);
+      else rows.push(fg(C.dim, `  ${t(it.text)}`));
     }
     for (const r of rows.slice(-room2)) lines.push(r);
-    if (mine.state === 'working' || mine.state === 'compacting') lines.push(`${fg(C.spin, FRAMES[frame % FRAMES.length])} ${bold(fg('#BABABA', mine.state === 'compacting' ? 'Compacting conversation...' : `${cut(mine.activity || 'Working', W - 10)}...`))}`);
+    if (mine.state === 'working' || mine.state === 'compacting') lines.push(`${fg(C.spin, FRAMES[frame % FRAMES.length])} ${bold(fg('#BABABA', mine.state === 'compacting' ? t('Compacting conversation...') : `${cut(t(mine.activity || 'Working'), W - 10)}...`))}`);
   }
   // Claude asks for an OK or a choice: the box with its keys.
   if (perm) {
     // A risky step (guard_hook.js / smart.js): red line and the reason.
     const risks = [...(perm.danger || []), ...(perm.secrets || [])];
     lines.push(fg(risks.length ? C.red : C.approval, '─'.repeat(W)));
-    lines.push(fg(risks.length ? C.red : C.dim, risks.length ? 'Careful - allow this?' : 'Allow this?') + '  ' + bold(fg(C.text, cut(perm.words || perm.tool, W - 24))));
-    if (risks.length) lines.push(fg(C.red, '  Risky: this step ' + cut(risks.join('; '), W - 22)));
+    lines.push(fg(risks.length ? C.red : C.dim, t(risks.length ? 'Careful - allow this?' : 'Allow this?')) + '  ' + bold(fg(C.text, cut(perm.words || perm.tool, W - 24))));
+    if (risks.length) lines.push(fg(C.red, '  ' + t('Risky: this step') + ' ' + cut(risks.join('; '), W - 22)));
     const what = perm.input && (perm.input.command || perm.input.file_path || perm.input.url);
     if (what) lines.push(fg(C.dimmer, '  ' + cut(what, W - 4)));
-    lines.push(`  ${fg(C.blue, bold('a'))} Allow   ${perm.canAlways ? `${fg(C.blue, bold('A'))} Always allow   ` : ''}${fg(C.blue, bold('d'))} Deny`);
+    lines.push(`  ${fg(C.blue, bold('a'))} ${t('Allow')}   ${perm.canAlways ? `${fg(C.blue, bold('A'))} ${t('Always allow')}   ` : ''}${fg(C.blue, bold('d'))} ${t('Deny')}`);
   } else if (question && question.input && Array.isArray(question.input.questions) && question.input.questions[0]) {
     const q = question.input.questions[0];
     lines.push(fg(C.approval, '─'.repeat(W)));
@@ -189,7 +183,7 @@ function picture() {
     (q.options || []).slice(0, 9).forEach((o, i) => lines.push(`  ${fg(C.blue, bold(String(i + 1)))} ${fg(C.text, cut(o.label, 40))}  ${fg(C.dim, cut(o.description, W - 48))}`));
   }
   if (message && Date.now() < messageUntil) lines.push(fg(C.dim, message));
-  return lines.map((l) => (visible(l).length > W ? l : l));
+  return lines;
 }
 
 // ---------------------------------------------------------------- answers
@@ -199,7 +193,7 @@ function answerPermission(action) {
   if (action === 'always' && !perm.canAlways) action = 'allow';
   const file = path.join(bridge, 'permission_answer.json');
   fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id: perm.id, action })); fs.renameSync(`${file}.tmp`, file);
-  say(action === 'deny' ? 'Denied.' : action === 'always' ? 'Allowed, and Claude will not ask again for this.' : 'Allowed.');
+  say(t(action === 'deny' ? 'Denied.' : action === 'always' ? 'Allowed, and Claude will not ask again for this.' : 'Allowed.'));
   return true;
 }
 function answerQuestion(n) {
@@ -209,7 +203,7 @@ function answerQuestion(n) {
   const answers = {}; answers[q.question] = q.options[n].label;
   const file = path.join(bridge, 'answer.json');
   fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id: question.id, action: 'answer', answers })); fs.renameSync(`${file}.tmp`, file);
-  say(`Answered: ${q.options[n].label}`);
+  say(t('Answered: {x}', { x: q.options[n].label }));
   return true;
 }
 
@@ -217,11 +211,12 @@ function answerQuestion(n) {
 function key(k) {
   if (k === '\x1b[A' || k === 'k') selected = Math.max(0, selected - 1);
   else if (k === '\x1b[B' || k === 'j') selected = Math.min(chats.length - 1, selected + 1);
-  else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(`Following: ${cut(chats[selected].title, 50)}`); } }
-  else if (k === 'n') { pinned = ''; say('Following the newest chat'); }
+  else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(t('Following: {x}', { x: cut(chats[selected].title, 50) })); } }
+  else if (k === 'n') { pinned = ''; say(t('Following the newest chat')); }
   else if (k === 't') tiny = !tiny;
-  else if (k === 'c') { folded = !folded; say(folded ? 'Chats minimized (c shows them)' : 'Chats shown'); }
-  else if (k === 's') { sound = !sound; say(sound ? 'Sound on (Claude’s bell)' : 'Sound off'); }
+  else if (k === 'c') { folded = !folded; say(t(folded ? 'Chats minimized (c shows them)' : 'Chats shown')); }
+  else if (k === 'L') { const all = Object.keys(lang.LANGS).filter((x) => x === 'en' || lang.words()[x]); LANG = all[(all.indexOf(LANG) + 1) % all.length]; t = lang.translator(LANG); say(lang.LANGS[LANG]); }
+  else if (k === 's') { sound = !sound; say(t(sound ? 'Sound on (Claude’s bell)' : 'Sound off')); }
   else if (k === 'a') answerPermission('allow');
   else if (k === 'A') answerPermission('always');
   else if (k === 'd') answerPermission('deny');

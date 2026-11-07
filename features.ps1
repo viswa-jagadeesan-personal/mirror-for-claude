@@ -59,6 +59,8 @@ $featDefaults = [ordered]@{
     capWeekly = 0; capFiveHour = 0; capDaily = 0; capAction = 'ask'
     # Screen-share mode (blur) and text size (access.ps1).
     shareMode = $false; textScale = 1
+    # Language of the window (lang.ps1): auto = Windows' display language, or en / es / pt / fr / de / ja / zh / hi / ar.
+    language = 'auto'
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
@@ -77,6 +79,8 @@ $featLoad = {
         catch { & $featNote "settings.json could not be read, defaults used: $_" }
     }
 }
+# Words in the chosen language: lang.ps1 replaces this plain stand-in.
+function Tr([string]$s) { $s }
 $featSave = {
     try {
         $text = [pscustomobject]$script:featCfg | ConvertTo-Json -Depth 4
@@ -166,6 +170,8 @@ $featAlert = {
     # Quiet hours: nothing (no flash, sound, voice or phone), except "Claude
     # needs you" when quietAllowApproval is on (the default).
     if (-not $Test -and (& $featQuiet) -and -not ($cfg.quietAllowApproval -ne $false -and "$title" -match 'question|needs you|Allow|allow')) { return }
+    # Shown and spoken in the chosen language (checked above in English).
+    $title = Tr "$title"; $text = Tr "$text"
     $front = $false
     try { $front = $window.IsVisible -and [MiniPlayerFeat.Flash]::IsFront((& $featHandle)) } catch { }
     if ($cfg.flash -and -not $front) { try { [MiniPlayerFeat.Flash]::Start((& $featHandle)) } catch { } }
@@ -317,7 +323,11 @@ $permRender = {
     $script:featPermWords = "$($req.words)"
     $head = & $featText 'Allow this?' 11 '#FFA1A1A1'
     [void]$permStack.Children.Add($head)
-    $words = & $featText "$($req.words)" 13 '#FFCCCCCC' $true
+    # The hook's own wording (Edit, Write, Read, web ...) in the chosen language; a command's
+    # description is Claude's own words and stays as written (LangSkip keeps the walker off).
+    $shownWords = if ("$($req.tool)" -in 'Bash', 'PowerShell') { "$($req.words)" } else { Tr "$($req.words)" }
+    $words = & $featText $shownWords 13 '#FFCCCCCC' $true
+    $words.Name = 'LangSkip'
     $words.Margin = '0,2,0,6'
     [void]$permStack.Children.Add($words)
     $detail = & $permDetail "$($req.tool)" $req.input
@@ -378,7 +388,7 @@ $featNextView = {
     $i = [Array]::IndexOf($order, "$($script:featCfg.view)")
     $script:featCfg.view = $order[($i + 1) % $order.Count]
     & $featApplyView; & $featSave
-    & $say "View: $($script:featCfg.view)"
+    & $say ((Tr 'View: {x}').Replace('{x}', (Tr "$($featViewNames["$($script:featCfg.view)"])")))
 }
 
 # ---------------------------------------------------------------- themes
@@ -577,7 +587,7 @@ $featGitRefresh = {
 $featPush = {
     $g = $script:featGit; $cwd = $script:featGitFor
     if (-not $g -or -not $cwd) { return }
-    $ask = [System.Windows.MessageBox]::Show("Push $($g.ahead) commit(s) of $(Split-Path -Leaf $cwd) ($($g.branch)) to GitHub now?", 'Push to GitHub', 'YesNo', 'Question')
+    $ask = [System.Windows.MessageBox]::Show((Tr "Push $($g.ahead) commit(s) of $(Split-Path -Leaf $cwd) ($($g.branch)) to GitHub now?"), (Tr 'Push to GitHub'), 'YesNo', 'Question')
     if ("$ask" -ne 'Yes') { return }
     $script:featPushNote = 'Pushing...'; $script:featDashDirty = $true
     & $featRun {
@@ -597,13 +607,14 @@ $featDashRow = {
     $b = New-Object System.Windows.Controls.Border
     $b.Padding = '6,4,6,4'; $b.Margin = '0,0,0,2'; $b.CornerRadius = 4; $b.Background = & $featBrush '#FF2D2D2E'
     $s = New-Object System.Windows.Controls.StackPanel
-    [void]$s.Children.Add((& $featText $text 12.5 $color))
-    if ($sub) { [void]$s.Children.Add((& $featText $sub 11 '#FF828282')) }
+    # Fixed words in the chosen language here (Tr allows the short {name} keys); the walker stays off.
+    $one = & $featText (Tr "$text") 12.5 $color; $one.Name = 'LangSkip'; [void]$s.Children.Add($one)
+    if ($sub) { $two = & $featText (Tr "$sub") 11 '#FF828282'; $two.Name = 'LangSkip'; [void]$s.Children.Add($two) }
     $b.Child = $s
     if ($click) { $b.Cursor = 'Hand'; $b.Tag = $tag; $b.Add_MouseLeftButtonUp($click) }
     $b
 }
-$featDashHeading = { param($text) $t = & $featText $text 13 '#FFCCCCCC' $true; $t.Margin = '0,10,0,4'; $t }
+$featDashHeading = { param($text) $t = & $featText (Tr "$text") 13 '#FFCCCCCC' $true; $t.Name = 'LangSkip'; $t.Margin = '0,10,0,4'; $t }
 $featRenderDash = {
     $d = $script:featDash
     if (-not $d -or -not $d.win.IsVisible) { return }
@@ -675,7 +686,7 @@ $featRenderDash = {
             }
             $btn.Margin = '0,12,0,0'; $btn.HorizontalAlignment = 'Left'
             & $add $btn
-            $d.foot.Text = "Counted $(([datetime]$script:featUsageAt).ToString('HH:mm:ss')). Tokens are counted from your own Claude records on this laptop."
+            $d.foot.Text = Tr "Counted $(([datetime]$script:featUsageAt).ToString('HH:mm:ss')). Tokens are counted from your own Claude records on this laptop."
         }
         'sessions' {
             $u = $script:featUsage
@@ -687,7 +698,7 @@ $featRenderDash = {
                 $title = if ("$($s.title)") { "$($s.title)" } else { 'Untitled chat' }
                 & $add (& $featDashRow $title $sub '#FFCCCCCC' {
                         param($src, $e)
-                        try { [System.Windows.Clipboard]::SetText("claude --resume $($src.Tag)"); $script:featDash.foot.Text = "Copied: claude --resume $($src.Tag)  (paste it in a terminal to go back to that chat)" } catch { }
+                        try { [System.Windows.Clipboard]::SetText("claude --resume $($src.Tag)"); $script:featDash.foot.Text = Tr "Copied: claude --resume $($src.Tag)  (paste it in a terminal to go back to that chat)" } catch { }
                     } "$($s.id)")
             }
             $d.foot.Text = 'Click a chat to copy the command that reopens it.'
@@ -700,7 +711,7 @@ $featRenderDash = {
             $g = $script:featGit
             if ($script:featGitFor -ne $cwd -or -not $g) { & $add (& $featText 'Checking git...' 12 '#FF828282'); break }
             if (-not $g.inside) { & $add (& $featText 'This folder is not a git repository.' 12 '#FF828282'); break }
-            $pushLine = if (-not $g.remote) { 'No GitHub link (remote) set yet.' } elseif (-not $g.upstream) { "Branch $($g.branch) has never been pushed." } elseif ($g.ahead -gt 0) { "$($g.ahead) commit(s) not pushed yet." } else { 'Everything is pushed.' }
+            $pushLine = Tr $(if (-not $g.remote) { 'No GitHub link (remote) set yet.' } elseif (-not $g.upstream) { "Branch $($g.branch) has never been pushed." } elseif ($g.ahead -gt 0) { "$($g.ahead) commit(s) not pushed yet." } else { 'Everything is pushed.' })
             & $add (& $featDashRow "Branch $($g.branch)" "$pushLine  -  $($g.changed) file(s) changed and not committed" $(if ($g.ahead -gt 0 -or -not $g.upstream) { '#FFE2C08D' } else { '#FF74C991' }))
             if ($g.remote) { & $add (& $featText "$($g.remote)" 11 '#FF828282') }
             if ($g.remote -and ($g.ahead -gt 0 -or -not $g.upstream)) {
@@ -711,7 +722,7 @@ $featRenderDash = {
             if ($script:featPushNote) { & $add (& $featText $script:featPushNote 12 '#FFE2C08D') }
             & $add (& $featDashHeading 'Latest commits')
             foreach ($c in @($g.log)) { & $add (& $featText $c 11.5 '#FFBABABA') }
-            $d.foot.Text = "Checked $(([datetime]$script:featGitAt).ToString('HH:mm:ss'))."
+            $d.foot.Text = Tr "Checked $(([datetime]$script:featGitAt).ToString('HH:mm:ss'))."
         }
     }
 }
@@ -747,10 +758,12 @@ $featOpenDash = {
 # ---------------------------------------------------------------- settings window
 $featSetXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Mini Player Settings" Width="420" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
+        Title="Mini Player Settings" Width="440" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen" MaxHeight="820">
   <Window.Resources>
-    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="FontSize" Value="12.5"/></Style>
+    <!-- Words wrap (German, French ... are longer than English); the walker translates Content, the template shows it. -->
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></Setter.Value></Setter></Style>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="FontSize" Value="12.5"/></Style>
     <Style TargetType="TextBox"><Setter Property="Background" Value="#FF3C3C3C"/><Setter Property="Foreground" Value="#FFCCCCCC"/><Setter Property="BorderBrush" Value="#FF474747"/><Setter Property="Padding" Value="4,3"/></Style>
   </Window.Resources>
@@ -774,7 +787,7 @@ $featSetXaml = @'
     <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <TextBlock Text="Quiet hours from" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox x:Name="QuietFrom" Grid.Column="1"/>
       <TextBlock Text="to" Grid.Column="2" VerticalAlignment="Center" Margin="6,0"/><TextBox x:Name="QuietTo" Grid.Column="3"/>
-      <TextBlock Text="(22:00 and 07:00; empty = off)" Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#FFA1A1A1" FontSize="11.5"/></Grid>
+      <TextBlock TextWrapping="Wrap" Text="(22:00 and 07:00; empty = off)" Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#FFA1A1A1" FontSize="11.5"/></Grid>
     <CheckBox x:Name="QuietAllowApproval" Content="In quiet hours, still alert me when Claude needs my OK or answer"/>
     <TextBlock Text="Spending caps, in % of your plan's limits (empty or 0 = off). At 80% of a cap you are warned; at the cap Claude must ask before each step." Margin="0,8,0,3" TextWrapping="Wrap" Foreground="#FFA1A1A1" FontSize="11.5"/>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
@@ -790,17 +803,19 @@ $featSetXaml = @'
     <CheckBox x:Name="SmartLine" Content="Show time left, task cost and the 5-hour window under the chat"/>
     <CheckBox x:Name="SmartAlerts" Content="Alert me when a step is stuck, Claude goes the wrong way or memory is nearly full"/>
     <CheckBox x:Name="TaskSummary" Content="Show what a finished task changed (files, commits, tests)"/>
-    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="50"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
       <TextBlock Text="Stuck after (minutes)" VerticalAlignment="Center"/><TextBox x:Name="StuckMinutes" Grid.Column="1" Margin="6,0,0,0"/>
-      <TextBlock Text="5-hour limit in $ (0 = none)" Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0"/><TextBox x:Name="BlockBudget" Grid.Column="3" Margin="6,0,0,0"/></Grid>
+      <TextBlock Text="5-hour limit in $ (0 = none)" Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/><TextBox x:Name="BlockBudget" Grid.Column="3" Margin="6,0,0,0"/></Grid>
     <TextBlock Text="Player" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <CheckBox x:Name="PermissionBox" Content="Show Allow / Deny for Claude's steps in the player"/>
     <CheckBox x:Name="Hotkeys" Content="Keyboard shortcuts anywhere (Ctrl+Alt+M, D, S, P, Q, V)"/>
-    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/><ColumnDefinition Width="50"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <TextBlock Text="Theme" VerticalAlignment="Center"/><ComboBox x:Name="Theme" Grid.Column="1"/>
-      <TextBlock Text="View" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"/><ComboBox x:Name="View" Grid.Column="3"/></Grid>
-    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <TextBlock Text="Chat list" VerticalAlignment="Center"/><ComboBox x:Name="ChatList" Grid.Column="1"/></Grid>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="60"/><ColumnDefinition/><ColumnDefinition Width="Auto" MinWidth="50"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Theme" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"/><ComboBox x:Name="Theme" Grid.Column="1"/>
+      <TextBlock Text="View" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/><ComboBox x:Name="View" Grid.Column="3"/></Grid>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Chat list" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="ChatList" Grid.Column="1"/></Grid>
+    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Language" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="Language" Grid.Column="1"/></Grid>
     <CheckBox x:Name="ButtonLabels" Content="Show names under the buttons of the message box"/>
     <CheckBox x:Name="UsageBar" Content="Show the weekly usage bar under the top bar"/>
     <CheckBox x:Name="TrayIcon" Content="Coloured dot in the notification area (red: needs you, blue: working, green: done)"/>
@@ -820,6 +835,25 @@ $featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nud
     PhoneAnswers = 'phoneAnswers'; DangerGuard = 'dangerGuard'; GuardPush = 'guardPush'; SecretGuard = 'secretGuard'; UndoSnapshots = 'undoSnapshots'; SmartLine = 'smartLine'; SmartAlerts = 'smartAlerts'; TaskSummary = 'taskSummary' }
 $featSoundNames = [ordered]@{ claude = "Claude Code's bell (as in its terminal)"; asterisk = 'Soft chime (Windows asterisk)' }
 $featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
+$featThemeNames = [ordered]@{ dark = 'Dark'; light = 'Light'; contrast = 'High contrast' }
+$featViewNames = [ordered]@{ normal = 'Normal'; chat = 'Chat only'; compact = 'Compact' }
+$featTrimTemplate = [Windows.Markup.XamlReader]::Parse('<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate>')
+# A drop-down whose items show translated words and carry the setting's key in Tag.
+$featFillChoice = {
+    param($box, $names, $current, [switch]$Raw)
+    $box.Items.Clear()
+    foreach ($k in $names.Keys) {
+        $item = New-Object System.Windows.Controls.ComboBoxItem
+        $item.Content = if ($Raw) { "$($names[$k])" } else { Tr "$($names[$k])" }; $item.Tag = $k
+        # Long words (Spanish, German ...) end in "..." in the closed box; the tooltip has them whole.
+        $item.ContentTemplate = $featTrimTemplate; $item.ToolTip = $item.Content
+        if ($Raw) { $item.Name = 'LangSkip' }
+        [void]$box.Items.Add($item)
+        if ($k -eq $current) { $box.SelectedItem = $item }
+    }
+    if (-not $box.SelectedItem) { $box.SelectedIndex = 0 }
+}
+$featChoiceKey = { param($box) if ($box.SelectedItem) { "$($box.SelectedItem.Tag)" } else { '' } }
 $featOpenSettings = {
     $w = [Windows.Markup.XamlReader]::Parse($featSetXaml)
     $script:featSetWin = $w
@@ -831,20 +865,18 @@ $featOpenSettings = {
     $w.FindName('CapStop').IsChecked = ("$($script:featCfg.capAction)" -eq 'stop')
     $w.FindName('StuckMinutes').Text = "$($script:featCfg.stuckMinutes)"
     $w.FindName('BlockBudget').Text = "$($script:featCfg.blockBudgetUsd)"
-    foreach ($t in 'dark', 'light', 'contrast') { [void]$w.FindName('Theme').Items.Add($t) }
-    foreach ($v in 'normal', 'chat', 'compact') { [void]$w.FindName('View').Items.Add($v) }
-    $w.FindName('Theme').SelectedItem = "$($script:featCfg.theme)"
-    $w.FindName('View').SelectedItem = "$($script:featCfg.view)"
-    foreach ($v in $featSoundNames.Values) { [void]$w.FindName('SoundKind').Items.Add($v) }
-    $w.FindName('SoundKind').SelectedItem = $featSoundNames["$($script:featCfg.soundKind)"]
-    if (-not $w.FindName('SoundKind').SelectedItem) { $w.FindName('SoundKind').SelectedIndex = 0 }
+    # Drop-downs show words in the chosen language; the setting keeps its English key.
+    & $featFillChoice $w.FindName('Theme') $featThemeNames "$($script:featCfg.theme)"
+    & $featFillChoice $w.FindName('View') $featViewNames "$($script:featCfg.view)"
+    & $featFillChoice $w.FindName('SoundKind') $featSoundNames "$($script:featCfg.soundKind)"
     $w.FindName('SoundTest').Add_Click({
-            $pick = "$($script:featSetWin.FindName('SoundKind').SelectedItem)"
-            if ($pick -eq $featSoundNames.asterisk) { [System.Media.SystemSounds]::Asterisk.Play() } else { [System.Media.SystemSounds]::Hand.Play() }
+            $pick = & $featChoiceKey $script:featSetWin.FindName('SoundKind')
+            if ($pick -eq 'asterisk') { [System.Media.SystemSounds]::Asterisk.Play() } else { [System.Media.SystemSounds]::Hand.Play() }
         })
-    foreach ($v in $featChatListNames.Values) { [void]$w.FindName('ChatList').Items.Add($v) }
-    $w.FindName('ChatList').SelectedItem = $featChatListNames["$($script:featCfg.chatList)"]
-    if (-not $w.FindName('ChatList').SelectedItem) { $w.FindName('ChatList').SelectedIndex = 0 }
+    & $featFillChoice $w.FindName('ChatList') $featChatListNames "$($script:featCfg.chatList)"
+    $langChoices = [ordered]@{}
+    foreach ($k in $script:langNames.Keys) { $langChoices[$k] = if ($k -eq 'auto') { "$(Tr 'Automatic') ($($script:langNames[$(if ($script:langNow) { $script:langNow } else { 'en' })]))" } else { $script:langNames[$k] } }
+    & $featFillChoice $w.FindName('Language') $langChoices "$(if ($script:featCfg.language) { $script:featCfg.language } else { 'auto' })" -Raw
     $w.FindName('Prompts').Text = (@($script:featCfg.prompts) -join "`r`n")
     $w.FindName('Cancel').Add_Click({ $script:featSetWin.Close() })
     $w.FindName('Plugins').Add_Click({
@@ -871,17 +903,16 @@ $featOpenSettings = {
             $script:featCfg.capAction = if ($sw.FindName('CapStop').IsChecked) { 'stop' } else { 'ask' }
             $n = 0; if ([int]::TryParse($sw.FindName('StuckMinutes').Text.Trim(), [ref]$n) -and $n -ge 1) { $script:featCfg.stuckMinutes = $n }
             $d = 0.0; if ([double]::TryParse($sw.FindName('BlockBudget').Text.Trim().TrimStart('$'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d) -and $d -ge 0) { $script:featCfg.blockBudgetUsd = $d }
-            $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"
-            $script:featCfg.view = "$($sw.FindName('View').SelectedItem)"
-            $sound = "$($sw.FindName('SoundKind').SelectedItem)"
-            foreach ($k in $featSoundNames.Keys) { if ($featSoundNames[$k] -eq $sound) { $script:featCfg.soundKind = $k } }
-            $pick = "$($sw.FindName('ChatList').SelectedItem)"
-            foreach ($k in $featChatListNames.Keys) { if ($featChatListNames[$k] -eq $pick) { $script:featCfg.chatList = $k } }
+            foreach ($pair in @(@('Theme', 'theme'), @('View', 'view'), @('SoundKind', 'soundKind'), @('ChatList', 'chatList'), @('Language', 'language'))) {
+                $k = & $featChoiceKey $sw.FindName($pair[0]); if ($k) { $script:featCfg[$pair[1]] = $k }
+            }
+            $langBefore = $script:langNow
             $script:featCfg.prompts = @($sw.FindName('Prompts').Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             & $featSave
             if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
             & $featApplyView; & $featApplyTheme
             try { & $featApplyLabels; if ($chatsRender) { & $chatsRender }; if ($usageApply) { & $usageApply } } catch { & $featNote "labels / chat list: $_" }
+            if ($langLoad) { try { & $langLoad } catch { & $featNote "languages: $_" } }
             $sw.Close()
             & $say 'Settings saved.'
         })
@@ -961,10 +992,12 @@ $featLabels = New-Object System.Windows.Controls.TextBlock
 $featLabels.FontSize = 10.5; $featLabels.Foreground = & $featBrush '#FF8A8A8A'; $featLabels.TextWrapping = 'Wrap'
 $featLabels.Margin = '4,5,4,0'; $featLabels.Visibility = 'Collapsed'
 $featDot = "  $([char]0x00B7)  "
-$featLabels.Text = "+ add a file or picture$featDot/ commands$featDot$([char]0x26A1) quick prompts$featDot$([char]0x2702) snip the screen$featDot" +
-"clock: minutes of saved context left$featDot$([char]0x26A1) on the right: Claude's mode (click to change)"
+# Built again when the language changes (lang.ps1 calls $featApplyLabels).
+$featLabels.Name = 'LangSkip'   # built in the chosen language below
+$featLabelsBuild = { $featLabels.Text = @(('+ ' + (Tr 'add a file or picture')), ('/ ' + (Tr 'commands')), ("$([char]0x26A1) " + (Tr 'quick prompts')), ("$([char]0x2702) " + (Tr 'snip the screen')), (Tr 'clock: minutes of saved context left'), ("$([char]0x26A1) " + (Tr "on the right: Claude's mode (click to change)"))) -join $featDot }
+& $featLabelsBuild
 try { $featLabelsAt = $ui.InputBorder.Parent; $featLabelsAt.Children.Insert($featLabelsAt.Children.IndexOf($ui.InputBorder) + 1, $featLabels) } catch { & $featNote "button names: $_" }
-$featApplyLabels = { $featLabels.Visibility = if ($script:featCfg.buttonLabels) { 'Visible' } else { 'Collapsed' } }
+$featApplyLabels = { & $featLabelsBuild; $featLabels.Visibility = if ($script:featCfg.buttonLabels) { 'Visible' } else { 'Collapsed' } }
 & $featApplyLabels
 
 # ---------------------------------------------------------------- chats, phase tag, tiny bar
@@ -983,6 +1016,9 @@ try { . (Join-Path $dir 'tray.ps1') } catch { & $featNote "tray.ps1 failed to lo
 # Screen-share mode and text size (access.ps1).
 $accessMenuItems = $null
 try { . (Join-Path $dir 'access.ps1') } catch { & $featNote "access.ps1 failed to load: $_" }
+# Languages (lang.ps1): loaded last, so it can walk everything the parts above built.
+$langLoad = $null
+try { . (Join-Path $dir 'lang.ps1') } catch { & $featNote "lang.ps1 failed to load: $_"; $langLoad = $null }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null
@@ -992,6 +1028,9 @@ $script:featTickN = 0
 $featTimer.Add_Tick({
         $script:featTickN++
         try { & $permCheck } catch { & $featNote "permission box: $_" }
+        # Labels the player's code set since the last look, in the chosen language (lang.ps1; nothing in English).
+        if ($script:featTickN % 3 -eq 0 -and $langLoad) { try { [void][MiniPlayerLang.Words]::Tick($false) } catch { & $featNote "languages: $_" } }
+        if ($script:featTickN % 25 -eq 0 -and $script:langNow -eq 'harvest') { try { [System.IO.File]::WriteAllLines((Join-Path $dir 'bridge\lang_missing.txt'), [string[]]@([MiniPlayerLang.Words]::Missing), (New-Object System.Text.UTF8Encoding $false)) } catch { } }
         try {
             $hit = 0
             while ($script:featKeys -and $script:featKeys.Hits.TryDequeue([ref]$hit)) { & $featHotkeyHit $hit }

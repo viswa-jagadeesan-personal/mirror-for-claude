@@ -111,12 +111,12 @@ and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
 - **Send later**: a message sent when a chat finishes, or at a time.
 - **Changes of the last task**, file by file, with Keep or Put back.
 - **Helpers**: agents and background commands shown as a tree under their chat.
-- **Phone over Wi-Fi**: open the player on your phone by scanning a QR code (off by default, its own key).
+- **Phone over Wi-Fi**: open the player on your phone by scanning a QR code (off by default, its own key). It picks the real Wi-Fi address (not WSL's or Hyper-V's virtual one) and tells you if Windows' firewall blocks the phone, and how to fix it.
 - **Alerts** to your phone (ntfy), Slack, Discord, Teams or any web hook, with **quiet hours**.
 - **Spending caps** on the real weekly, daily and 5-hour use: warned at 80%, asked (or stopped) at the cap.
 - **Codex CLI** chats in the list too; chats in **WSL**, and extra folders (SSH mounts, dev containers).
 - **Tray dot** (Windows): red when Claude needs you, blue while it works, green when it finished.
-- **Screen-share mode** hides paths, e-mails and keys; **text size**; 9 languages in the browser player (English, Español, Português, Français, Deutsch, 日本語, 中文, हिन्दी, العربية).
+- **Screen-share mode** hides paths, e-mails and keys; **text size**; 9 languages (English, Español, Português, Français, Deutsch, 日本語, 中文, हिन्दी, العربية) in all three players: the browser page, the Windows window (Settings > Language; Arabic reads right to left) and the terminal (`--lang de`, the `language` setting or your `LANG`). Your and Claude's own words are never translated.
 - **Weekly usage bar** right under the top bar: how much of your plan's 7-day
   limit is used, filling from left to right, with the reset time on hover. The
   real number from Claude (the one `/usage` shows), asked at most every 5

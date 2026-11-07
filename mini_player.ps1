@@ -19,6 +19,8 @@ $startMark = { param($what) $script:startMarks.Add("$what=$($script:startClock.E
 # fingerprint = compiled afresh. Any trouble with the cache falls back to
 # plain Add-Type. Same arguments as Add-Type, plus a short name first.
 $script:typeCache = Join-Path $PSScriptRoot 'cache'
+# Words in the chosen language: lang.ps1 (loaded with the extras) replaces this plain stand-in.
+function Tr([string]$s) { $s }
 function Add-TypeCached {
     param([string]$Tag, [string]$TypeDefinition, [string]$Namespace, [string]$Name, [string]$MemberDefinition, [string[]]$ReferencedAssemblies)
     $spec = @{}
@@ -761,7 +763,7 @@ try {
         $count = if ($script:details) { 12 } else { 0 }
         $lines = $script:recent | Select-Object -First $count | ForEach-Object { [string][char]0x2713 + " $_" }
         $ui.RecentText.Text = if ($lines) { $lines -join "`n" }
-        elseif ($script:details) { 'No earlier steps yet. Finished steps will be listed here.' } else { '' }
+        elseif ($script:details) { Tr 'No earlier steps yet. Finished steps will be listed here.' } else { '' }
     }
 
     $window.Add_MouseLeftButtonDown({
@@ -998,7 +1000,7 @@ try {
         $top.LastChildFill = $false
         $cross = New-Object System.Windows.Controls.TextBlock
         $cross.Text = [string][char]0x2715; $cross.FontSize = 13; $cross.Foreground = '#FFA1A1A1'; $cross.Cursor = 'Hand'
-        $cross.Padding = & $pad 8 4 2 4; $cross.VerticalAlignment = 'Center'; $cross.ToolTip = 'Cancel the question'
+        $cross.Padding = & $pad 8 4 2 4; $cross.VerticalAlignment = 'Center'; $cross.ToolTip = Tr 'Cancel the question'
         $cross.Add_MouseLeftButtonUp({ & $cancelQuestion })
         $script:qCross = $cross
         [System.Windows.Controls.DockPanel]::SetDock($cross, 'Right')
@@ -1073,7 +1075,7 @@ try {
                 $words = New-Object System.Windows.Controls.StackPanel
                 $name = New-Object System.Windows.Controls.TextBlock
                 $name.TextWrapping = 'Wrap'; $name.FontSize = 11.7; $name.FontWeight = 'SemiBold'; $name.Foreground = '#FFCCCCCC'
-                $name.Text = if ($isOther) { 'Other' } else { "$($options[$k].label)" }
+                $name.Text = if ($isOther) { Tr 'Other' } else { "$($options[$k].label)" }
                 [void]$words.Children.Add($name)
                 if (-not $isOther -and "$($options[$k].description)") {
                     $about = New-Object System.Windows.Controls.TextBlock
@@ -1086,7 +1088,7 @@ try {
                     $typed.Text = "$($state.other[$state.index])"; $typed.FontSize = 11.7; $typed.AcceptsReturn = $false; $typed.TextWrapping = 'Wrap'
                     $typed.Background = '#FF2B2B2B'; $typed.Foreground = '#FFCCCCCC'; $typed.BorderBrush = '#FF5A5A5A'
                     $typed.CaretBrush = '#FFCCCCCC'; $typed.Padding = & $pad 6 5 6 5; $typed.Margin = & $pad 0 6 0 2
-                    $typed.ToolTip = 'Type your answer'
+                    $typed.ToolTip = Tr 'Type your answer'
                     $typed.Add_TextChanged({ param($s, $e) $script:qState.other[$script:qState.index] = $s.Text; & $paintSubmit })
                     $typed.Add_KeyDown({
                             param($s, $e)
@@ -1123,7 +1125,7 @@ try {
             $submitLine = New-Object System.Windows.Controls.TextBlock
             $submitLine.FontSize = 13; $submitLine.FontWeight = 'SemiBold'
             $num = New-Object System.Windows.Documents.Run('1')
-            $label = New-Object System.Windows.Documents.Run('  Submit answers')
+            $label = New-Object System.Windows.Documents.Run("  $(Tr 'Submit answers')")
             [void]$submitLine.Inlines.Add($num); [void]$submitLine.Inlines.Add($label)
             $submit.Child = $submitLine
             $submit.Add_MouseLeftButtonUp({ & $submitQuestion })
@@ -1132,7 +1134,7 @@ try {
             [void]$body.Children.Add($submit)
 
             $hint = New-Object System.Windows.Controls.TextBlock
-            $hint.Text = 'Esc to cancel'; $hint.Foreground = '#FFA1A1A1'; $hint.FontSize = 11.05; $hint.Margin = & $pad 1 8 0 0
+            $hint.Text = Tr 'Esc to cancel'; $hint.Foreground = '#FFA1A1A1'; $hint.FontSize = 11.05; $hint.Margin = & $pad 1 8 0 0
             [void]$body.Children.Add($hint)
         }
         [void]$ui.QuestionPanel.Children.Add($card)
@@ -1977,7 +1979,7 @@ try {
         }
         if ($item.kind -eq 'interrupted') {
             $block = [System.Windows.Controls.TextBlock]::new()
-            $block.Text = 'Interrupted'; $block.FontStyle = 'Italic'; $block.Foreground = $look.time; $block.FontSize = 13
+            $block.Text = Tr 'Interrupted'; $block.FontStyle = 'Italic'; $block.Foreground = $look.time; $block.FontSize = 13
             $block.Margin = [System.Windows.Thickness]::new(0, 10, 0, 6)
             $script:builtRow = $block
             return
@@ -2135,7 +2137,7 @@ try {
                 # In VS Code this moves the command to the background; from
                 # the player it takes you to Claude's panel to press it there.
                 $link = [System.Windows.Controls.TextBlock]::new()
-                $link.Text = 'Run in background'; $link.Foreground = $look.note; $link.FontSize = 11.5
+                $link.Text = Tr 'Run in background'; $link.Foreground = $look.note; $link.FontSize = 11.5
                 $link.Margin = [System.Windows.Thickness]::new(0, 8, 0, 0); $link.Cursor = [System.Windows.Input.Cursors]::Hand; $link.HorizontalAlignment = 'Left'
                 $link.Add_PreviewMouseLeftButtonDown({ param($source, $e) $e.Handled = $true; & $focusClaude })
                 [void]$stack.Children.Add($link)
@@ -2185,7 +2187,7 @@ try {
         }
         if (-not $script:builtRow) {
             $broken = [System.Windows.Controls.TextBlock]::new()
-            $broken.Text = '(this step could not be shown here; see VS Code)'; $broken.Foreground = $look.thought; $broken.FontSize = 12; $broken.TextWrapping = 'Wrap'
+            $broken.Text = Tr '(this step could not be shown here; see VS Code)'; $broken.Foreground = $look.thought; $broken.FontSize = 12; $broken.TextWrapping = 'Wrap'
             $broken.Margin = [System.Windows.Thickness]::new(23, 8, 0, 8)
             $script:builtRow = $broken
         }
@@ -3123,7 +3125,7 @@ try {
                 $newest = if ($script:chat.Count) { $script:chat[$script:chat.Count - 1] } else { $null }
                 if ($newest -and $newest.kind -eq 'user') { $newest.early = $true; $script:pending.item = $newest }
                 $script:pending.shown = 'chat'
-                $live.state = 'working'; $live.activity = 'Reading your message'; $live.toolPending = $false
+                $live.state = 'working'; $live.activity = Tr 'Reading your message'; $live.toolPending = $false
                 $script:pending.madeBusy = $true
             }
             $live.turnTokens = @{}; $live.lastTokens = 0
@@ -3287,7 +3289,7 @@ try {
                         [MiniPlayer.Native]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
                         $order = @('Manual', 'Edit automatically', 'Plan', 'Auto')
                         $at = [Array]::IndexOf($order, "$($live.mode)")
-                        if ($at -ge 0) { $live.mode = $order[($at + 1) % $order.Count]; $ui.ModeText.Text = $live.mode }
+                        if ($at -ge 0) { $live.mode = $order[($at + 1) % $order.Count]; $ui.ModeText.Text = Tr $live.mode }
                         try { Add-Content -Path (Join-Path $bridgeDir 'log.txt') -Value "$((Get-Date).ToUniversalTime().ToString('o')) [player] mode key pressed, now showing $($live.mode)" } catch { }
                         & $say ''
                     }
@@ -3448,7 +3450,7 @@ try {
         })
 
     $colors = @{ working = '#C15BEB'; waiting = '#FFB020'; done = '#2CC069' }
-    $labels = @{ working = 'Claude is working'; waiting = 'Waiting for you'; done = 'Done' }
+    $labels = @{ working = (Tr 'Claude is working'); waiting = (Tr 'Waiting for you'); done = (Tr 'Done') }
 
     # Put the player back above every other window, including other
     # "always on top" windows, without taking the keyboard away from you.
@@ -3502,24 +3504,24 @@ try {
     $describeTool = {
         param($name, $in)
         if ($name -eq 'Bash' -or $name -eq 'PowerShell') {
-            if ("$($in.description)") { return "$($in.description)" } else { return 'Running a command' }
+            if ("$($in.description)") { return "$($in.description)" } else { return (Tr 'Running a command') }
         }
         if ($name -eq 'Read') { return 'Reading ' + (& $leafOf $in.file_path) }
         if ($name -eq 'Edit') { return 'Editing ' + (& $leafOf $in.file_path) }
         if ($name -eq 'Write') { return 'Writing ' + (& $leafOf $in.file_path) }
         if ($name -eq 'Grep') { return 'Searching the code for "' + (& $shorten $in.pattern 40) + '"' }
-        if ($name -eq 'Glob') { return 'Looking for files' }
-        if ($name -eq 'Agent') { return 'Helper agent: ' + (& $shorten $in.description 60) }
-        if ($name -eq 'AskUserQuestion') { return 'Asking you a question in VS Code' }
-        if ($name -eq 'ToolSearch') { return 'Loading a tool' }
-        if ($name -eq 'Skill') { return 'Using the skill ' + "$($in.skill)" }
+        if ($name -eq 'Glob') { return (Tr 'Looking for files') }
+        if ($name -eq 'Agent') { return (Tr 'Helper agent:') + ' ' + (& $shorten $in.description 60) }
+        if ($name -eq 'AskUserQuestion') { return (Tr 'Asking you a question in VS Code') }
+        if ($name -eq 'ToolSearch') { return (Tr 'Loading a tool') }
+        if ($name -eq 'Skill') { return (Tr 'Using the skill {x}').Replace('{x}', "$($in.skill)") }
         if ($name -like 'mcp__*') {
             $parts = $name -split '__'
             $server = ($parts[1] -replace '^claude_ai_', '') -replace '_', ' '
             $what = if ("$($in.description)") { & $shorten $in.description 70 } else { $parts[2] -replace '_', ' ' }
             return "${server}: $what"
         }
-        return "Using $name"
+        return (Tr 'Using {x}').Replace('{x}', "$name")
     }
 
     $addStep = {
@@ -3561,7 +3563,7 @@ try {
         if ($line.Length -gt 12000000) {
             # An entry this large is only ever a result with several pictures.
             if ($line.Contains('"tool_result"')) {
-                $live.state = 'working'; $live.activity = 'Thinking about the result'; $live.toolPending = $false; $live.asking = $false
+                $live.state = 'working'; $live.activity = Tr 'Thinking about the result'; $live.toolPending = $false; $live.asking = $false
                 # Its step is finished all the same (the dot turns green).
                 foreach ($m in [regex]::Matches($line.Substring(0, 4000), '"tool_use_id":"([^"]+)"')) { & $finishTool $m.Groups[1].Value '(large result, shown in VS Code)'; & $releaseHeld $m.Groups[1].Value }
             }
@@ -3672,7 +3674,7 @@ try {
                     # "Thought for 4s": the time since the entry before it.
                     $took = 0
                     if ($before -and $stamp) { $took = [int][Math]::Round(($stamp - $before).TotalSeconds) }
-                    $label = if ($took -lt 3600) { "Thought for $([Math]::Max(1, $took))s" } else { 'Thought' }
+                    $label = if ($took -lt 3600) { (Tr 'Thought for {n}s').Replace('{n}', "$([Math]::Max(1, $took))") } else { Tr 'Thought' }
                     [void]$script:chat.Add(@{ kind = 'thought'; text = $label }); & $trimChat; & $touchRow ($script:chat.Count - 1)
                 }
                 elseif ($block.type -eq 'tool_use') {
@@ -3731,7 +3733,7 @@ try {
             # name "<synthetic>" and the stop reason "stop_sequence". Without
             # them the player kept showing "working" with nothing running.
             if ($entry.message.stop_reason -in 'end_turn', 'stop_sequence' -or "$($entry.message.model)" -eq '<synthetic>') {
-                $live.state = 'waiting'; $live.activity = 'Finished. Your turn.'; $live.asking = $false
+                $live.state = 'waiting'; $live.activity = Tr 'Finished. Your turn.'; $live.asking = $false
                 # Nothing can still be waiting in Claude's record once the turn
                 # is over: a waiting message starts the next turn at once.
                 if ($script:waitingInRecord) { $script:waitingInRecord = 0; & $renderQueue }
@@ -3764,11 +3766,11 @@ try {
             # such a note; it used to hide the whole message.)
             $text = & $typedText $text
             if ($hasResult) {
-                $live.state = 'working'; $live.activity = 'Thinking about the result'; $live.toolPending = $false; $live.asking = $false
+                $live.state = 'working'; $live.activity = Tr 'Thinking about the result'; $live.toolPending = $false; $live.asking = $false
             }
             elseif ($text.Trim() -match '^\[Request interrupted') {
                 [void]$script:chat.Add(@{ kind = 'interrupted'; text = 'Interrupted' }); & $trimChat; & $touchRow ($script:chat.Count - 1)
-                $live.state = 'waiting'; $live.activity = 'Interrupted. Your turn.'; $live.toolPending = $false; $live.asking = $false
+                $live.state = 'waiting'; $live.activity = Tr 'Interrupted. Your turn.'; $live.toolPending = $false; $live.asking = $false
             }
             elseif (($text.Trim() -and -not $text.TrimStart().StartsWith('<')) -or (-not $text.Trim() -and $pictures)) {
                 $live.user = & $shorten $text 300
@@ -3776,7 +3778,7 @@ try {
                 # player showed when you sent it, and shortened after that.
                 & $addChat 'user' $text.Trim() $clock $pictures
                 $live.turnTokens = @{}; $live.lastTokens = 0
-                $live.state = 'working'; $live.activity = 'Reading your message'; $live.toolPending = $false; $live.asking = $false
+                $live.state = 'working'; $live.activity = Tr 'Reading your message'; $live.toolPending = $false; $live.asking = $false
             }
         }
     }
@@ -4572,7 +4574,7 @@ namespace MiniPlayerLive {
         $script:toolRunning = [bool]$live.toolPending
         & $joinLine
         # As in Claude's panel: a different hint and a stop square while it works.
-        $ui.MessageHint.Text = if ($script:working) { 'Queue another message' + [char]0x2026 } else { 'ctrl esc to focus or unfocus Claude' }
+        $ui.MessageHint.Text = if ($script:working) { (Tr 'Queue another message') + [char]0x2026 } else { Tr 'ctrl esc to focus or unfocus Claude' }
         # (The same two colours each time, not new ones: a new colour makes
         # Windows paint the window again at every refresh.)
         if (-not $script:hintBusy) { $script:hintBusy = & $brushOf '#FFA6A6A6' }
@@ -4637,7 +4639,7 @@ namespace MiniPlayerLive {
         if (-not $live.mode -and -not $script:modeLoaded) { $script:modeLoaded = $true; try { $live.mode = (Get-Content (Join-Path $dir 'last_mode.txt') -Raw -ErrorAction Stop).Trim() } catch { } }
         if ($live.mode) {
             if ($script:savedMode -ne $live.mode) { $script:savedMode = $live.mode; try { Set-Content -Path (Join-Path $dir 'last_mode.txt') -Value $live.mode -Encoding ascii } catch { } }
-            $ui.ModeText.Text = $live.mode; $ui.ModeRow.Visibility = 'Visible'
+            $ui.ModeText.Text = Tr $live.mode; $ui.ModeRow.Visibility = 'Visible'
         }
         # The bottom row is fitted again whenever something in it changed
         # size: the mode's name, the time, or the ring appearing.

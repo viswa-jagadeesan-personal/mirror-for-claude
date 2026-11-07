@@ -900,7 +900,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'qCancel') { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
   if (e.target.closest('[data-sheet="close"]') || e.target.id === 'sheet') return closeSheet();
   if (e.target.id === 'sgo') return runSearch();
-  if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(r.error || 'Could not turn it on'); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? t('Phone over Wi-Fi is on') : t('Phone over Wi-Fi is off')); return phoneSheet(); }
+  if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(t(r.error || 'Could not turn it on')); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? t('Phone over Wi-Fi is on') : t('Phone over Wi-Fi is off')); return phoneSheet(); }
   const hit = e.target.closest('[data-hit]');
   if (hit) { await post('/follow', { path: hit.dataset.hit }); follow = true; convKey = ''; closeSheet(); toast(t('Following that chat')); return; }
   const keep = e.target.closest('[data-keep]');

@@ -3,7 +3,7 @@
 # (never Claude's real ones), cannot press keys, cannot bring VS Code forward
 # and makes no sound. A small timer inside it runs commands the tests leave
 # in a file, so the tests can look at and drive the real window from inside.
-param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [switch]$NoStart, [switch]$Activated)
+param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [switch]$NoStart, [switch]$Activated, [string]$Language = 'en')
 
 $rig = $PSScriptRoot
 $work = Join-Path $env:TEMP 'mini_player_rig'
@@ -91,13 +91,13 @@ Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps
 # made-up numbers to its bridge\limits.json themselves.
 Copy-Item (Join-Path (Split-Path $Source) 'usage.ps1') (Join-Path $home2 'usage.ps1') -ErrorAction SilentlyContinue
 # Tray dot, and the scanner's own helpers (Codex chats, auto-continue).
-foreach ($f in 'tray.ps1', 'access.ps1', 'agents_codex.js', 'autocontinue.js', 'qr.js', 'notify.js', 'outbox.js', 'caps.js') { Copy-Item (Join-Path (Split-Path $Source) $f) (Join-Path $home2 $f) -ErrorAction SilentlyContinue }
+foreach ($f in 'tray.ps1', 'access.ps1', 'lang.ps1', 'web_i18n.json', 'agents_codex.js', 'autocontinue.js', 'qr.js', 'notify.js', 'outbox.js', 'caps.js') { Copy-Item (Join-Path (Split-Path $Source) $f) (Join-Path $home2 $f) -ErrorAction SilentlyContinue }
 $realLimits = (Join-Path (Split-Path $Source) 'limits.js') -replace '\\', '/'
 [System.IO.File]::WriteAllText((Join-Path $home2 'limits.js'), "const real = require('$realLimits');`nmodule.exports = { ...real, tick: () => Promise.resolve(false) };`n", (New-Object System.Text.UTF8Encoding $false))
 # The smart helpers (smart.ps1) and the engine they use.
 Copy-Item (Join-Path (Split-Path $Source) 'smart.ps1') (Join-Path $home2 'smart.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'smart.js') (Join-Path $home2 'smart.js') -ErrorAction SilentlyContinue
-Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value '{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false}'
+Set-Content -Path (Join-Path $home2 'settings.json') -Encoding ascii -Value ('{"sound":true,"toast":false,"flash":false,"nudge":false,"speak":false,"ntfy":"","hotkeys":false,"language":"' + $Language + '"}')
 # An empty conversation record for it to follow.
 [System.IO.File]::WriteAllText((Join-Path $projects 'test-project\rig-session.jsonl'), '')
 

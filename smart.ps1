@@ -83,7 +83,8 @@ $smartShow = {
         [void]$bits.Add("$w, resets $(& $smartClock $s.block.end)")
     }
     if ($script:smartSummaryText -and ((Get-Date) - $script:smartSummaryAt).TotalMinutes -lt 10 -and -not $s.working) { $bits.Insert(0, $script:smartSummaryText) }
-    $smartLine.Text = ($bits -join $dot)
+    # Each piece in the chosen language (keys such as 'about {n} min left').
+    $smartLine.Text = (($bits | ForEach-Object { Tr "$_" }) -join $dot)
     $tip = @()
     if ($s.task) { $tip += "This task: $($s.task.minutes) min, $($s.task.steps) steps, $([int]$s.task.tokens) tokens, $(& $smartMoney $s.task.cost)" }
     $tip += "This chat: $(& $smartMoney $s.chatCost)"
@@ -186,7 +187,8 @@ $featTick = {
         param($out)
         $s = & $smartParse $out
         if (-not ($s -is [System.Collections.IDictionary]) -or -not $s.lines) { return }
-        $script:smartSummaryText = "Done in $($s.minutes) min: " + (@($s.lines) -join ' | ')
+        # Each piece in the chosen language (smart.js writes English; keys such as 'Steps: {n}, commands: {c}').
+        $script:smartSummaryText = (Tr 'Done in {m} min:').Replace('{m}', "$($s.minutes)") + ' ' + ((@($s.lines) | ForEach-Object { Tr "$_" }) -join ' | ')
         $script:smartSummaryAt = Get-Date
         $script:smartLastSummary = $s
         & $featNote "task summary: $script:smartSummaryText"
@@ -207,7 +209,8 @@ $smartButtonStyle = { param($b) $b.Padding = '10,3'; $b.Margin = '0,0,6,0'; $b.B
 
 # ---------- undo
 # Asks Yes / No (a test may put its own answer here).
-$smartConfirm = { param($text, $title) [System.Windows.MessageBox]::Show($text, $title, 'YesNo', 'Warning') -eq 'Yes' }
+# Each line in the chosen language (lines such as 'Put back as before (3): a, b' match a {name} key).
+$smartConfirm = { param($text, $title) [System.Windows.MessageBox]::Show((("$text" -split "`n" | ForEach-Object { Tr $_ }) -join "`n"), (Tr "$title"), 'YesNo', 'Warning') -eq 'Yes' }
 $smartOpenUndo = {
     $cwd = "$script:featCwd"
     if (-not $cwd) { & $say 'Undo: no project folder is known for this chat yet.'; return }
@@ -436,14 +439,14 @@ $smartShoot = {
         param($r)
         $script:smartShooting = $false
         $file = "$r".Trim()
-        if (-not (Test-Path $file)) { $script:smartPreviewNote.Text = "No picture: $file"; return }
+        if (-not (Test-Path $file)) { $script:smartPreviewNote.Text = Tr "No picture: $file"; return }
         try {
             $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
             $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.CreateOptions = 'IgnoreImageCache'; $bmp.UriSource = New-Object System.Uri $file; $bmp.EndInit(); $bmp.Freeze()
             $script:smartPreviewImage.Source = $bmp
-            $script:smartPreviewNote.Text = "Updated $(Get-Date -Format 'h:mm:ss tt'). Click the picture to open the page."
+            $script:smartPreviewNote.Text = Tr "Updated $(Get-Date -Format 'h:mm:ss tt'). Click the picture to open the page."
         }
-        catch { $script:smartPreviewNote.Text = "Picture could not be shown: $_" }
+        catch { $script:smartPreviewNote.Text = Tr "Picture could not be shown: $_" }
     }
 }
 $smartOpenPreview = {
@@ -564,7 +567,7 @@ $smartQueue = {
     $at = ''
     if ($when -eq 'time') {
         Add-Type -AssemblyName Microsoft.VisualBasic
-        $t = [Microsoft.VisualBasic.Interaction]::InputBox('Send at what time? (for example 02:05 or 14:30)', 'Send later', '')
+        $t = [Microsoft.VisualBasic.Interaction]::InputBox((Tr 'Send at what time? (for example 02:05 or 14:30)'), (Tr 'Send later'), '')
         if (-not $t) { return }
         if ($t.Trim() -notmatch '^([01]?\d|2[0-3]):([0-5]\d)$') { & $say 'Write the time as 02:05 or 14:30.'; return }
         $d = (Get-Date).Date.AddHours([int]$Matches[1]).AddMinutes([int]$Matches[2])
@@ -616,7 +619,7 @@ $smartOpenMenu = {
         [void]$smartMenu.Items.Add((New-Object System.Windows.Controls.Separator))
         $s = $script:smartLastSummary
         $info = New-Object System.Windows.Controls.MenuItem; $info.IsEnabled = $false
-        $info.Header = "Last task ($($s.minutes) min): " + (@($s.lines) -join ' | ')
+        $info.Header = (Tr "Last task ($($s.minutes) min):") + ' ' + ((@($s.lines) | ForEach-Object { Tr "$_" }) -join ' | ')
         [void]$smartMenu.Items.Add($info)
     }
     $smartMenu.PlacementTarget = $target; $smartMenu.Placement = 'Bottom'; $smartMenu.IsOpen = $true

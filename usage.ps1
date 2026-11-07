@@ -108,7 +108,7 @@ $usageApply = {
     $usagePct.Text = "$p%"
     & $usageSize
     $tip = "Weekly limit (7 days): $p% used, $(100 - $p)% left"
-    if ($d.seven_day.resets_at) { $tip += "`nResets $(& $usageWhen $d.seven_day.resets_at)" }
+    if ($d.seven_day.resets_at) { $tip += "`n" + (Tr 'Resets {t}').Replace('{t}', "$(& $usageWhen $d.seven_day.resets_at)") }
     if ($d.five_hour) { $tip += "`n5-hour window: $($d.five_hour.used)% used"; if ($d.five_hour.resets_at) { $tip += ", resets $(& $usageWhen $d.five_hour.resets_at)" } }
     # Spending caps (caps.js via the scanner's bridge\caps.json): amber near a
     # cap, red at it, the reason in the tooltip.

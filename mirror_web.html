@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#252526">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Claude Player">
 <title>Claude Mini Player</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='1' y='14' font-size='15' fill='%23D97757'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E">
 <style>
@@ -320,6 +324,22 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 <script>
 'use strict';
 const key = new URLSearchParams(location.search).get('t');
+// The player as an app: manifest (install to the home screen) and the
+// background helper (push notifications). Both carry this page's key.
+(() => {
+  const k = encodeURIComponent(key || '');
+  const m = document.createElement('link'); m.rel = 'manifest'; m.href = '/manifest.json?t=' + k; document.head.appendChild(m);
+  const a = document.createElement('link'); a.rel = 'apple-touch-icon'; a.href = '/icon-192.png?t=' + k; document.head.appendChild(a);
+})();
+// Inside the Claude Remote app (android/): it rings by itself (AlertService).
+const inApp = !!(window.ClaudeRemoteApp && window.ClaudeRemoteApp.isApp && window.ClaudeRemoteApp.isApp());
+const appMode = inApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installAsk = null;   // Chrome's "install this app" offer, kept for the menu
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installAsk = e; });
+addEventListener('appinstalled', () => { installAsk = null; toast(t('Installed: open Claude Player from the home screen')); });
+const swReady = (isSecureContext && 'serviceWorker' in navigator)
+  ? navigator.serviceWorker.register('/sw.js?t=' + encodeURIComponent(key || ''), { scope: '/' }).catch(() => null)
+  : Promise.resolve(null);
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
 const WORDS = ['Pondering', 'Working', 'Thinking', 'Considering', 'Crafting', 'Mulling'];   // Claude's own words, kept in English
@@ -673,7 +693,10 @@ function gearMenu(anchor) {
     { id: 'sound', label: (prefs.sound ? '✓ ' : '   ') + t('Sound and notifications'), run: () => { toggle('sound'); if (prefs.sound && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); chime('done'); } },
     { id: 'list', label: (prefs.list ? '✓ ' : '   ') + t('Chat list'), run: () => toggle('list') },
     ...(onThisComputer ? [{ id: 'phone', label: t('   Phone over Wi-Fi (QR code)…'), run: phoneSheet },
+      { id: 'remote', label: t('   Phone anywhere (mobile data)…'), run: remoteSheet },
       { id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + t('Continue by itself when a usage limit resets'), run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? t('Will continue by itself after a usage limit') : t('Auto-continue is off')) : r.error); } }] : []),
+    { id: 'push', label: '   ' + t('Push notifications on this device…'), run: pushSheet },
+    ...(!appMode ? [{ id: 'install', label: '   ' + t('Install as an app…'), run: installApp }] : []),
     { id: 'lang', label: '   ' + t('Language') + ': ' + LANGS[LANG] + '…', run: langSheet },
     { id: 'share', label: (prefs.share ? '✓ ' : '   ') + t('Screen-share mode (hide paths, emails, keys)'), run: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); } },
     '-',
@@ -717,6 +740,100 @@ function lanWords(r) {
   if (fw) lines.push(fw + (kind ? '\n' + t('Network type:') + ' ' + kind : ''));
   lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
   return lines.join('\n\n');
+}
+// Phone anywhere: the player on a phone on mobile data or any Wi-Fi, like a
+// remote, through a secure Cloudflare tunnel (tunnel.js on the server).
+// Only this computer can turn it on, off or change its options.
+async function remoteSheet() {
+  let r = {}; try { r = await (await fetch('/remote?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
+  const box = (id, on, label, desc) => '<label class="opt"><input type="checkbox" data-remote="' + id + '"' + (on ? ' checked' : '') + '><span><span>' + esc(label) + '</span>' + (desc ? '<br><span class="desc">' + esc(desc) + '</span>' : '') + '</span></label>';
+  const opts = box('keep', r.keep, t('Keep it on'), t('Also after this window closes or the player restarts.')) +
+    box('atLogin', r.atLogin, t('Start when this computer starts'), t('Runs hidden in the background, no window opens.')) +
+    (r.hasNtfy ? box('notify', r.notify, t('Send the link to my phone'), t('Through your ntfy topic, each time the address changes.')) : '');
+  clearInterval(remoteSheet.timer);
+  if (!r.on) {
+    const install = r.installed ? '' : '\n\n' + t('This needs cloudflared, a free program from Cloudflare (about 40 MB). It is downloaded once from Cloudflare\'s GitHub page when you turn this on.');
+    sheet('<h3>' + t('Phone anywhere') + '</h3><div class="msg">' + esc(t('Use this player on your phone from anywhere: mobile data or any Wi-Fi. The phone does not need to be on the same network. A secure https address is made through Cloudflare, with a long secret key in it; only someone with the link or QR code can open it.') + install) + '</div>' + opts + '<div class="row"><button class="btn main" id="remoteOn">' + esc(r.downloading ? t('Downloading…') : t('Turn on')) + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    if (r.downloading) { $('remoteOn').disabled = true; remoteSheet.timer = setTimeout(remoteSheet, 1500); }
+    return;
+  }
+  const ready = r.url && r.reach === 'yes';
+  sheet('<h3>' + t('Phone anywhere is on') + '</h3>' + (ready ? '<div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera. It works on mobile data and any Wi-Fi. Or open this address:')) + '</div><div class="what mono" style="user-select:all;word-break:break-all">' + esc(r.url) + '</div>' : '') + '<div class="msg" id="remoteState">' + esc(remoteWords(r)) + '</div>' + opts + '<div class="row"><button class="btn danger" id="remoteOff">' + t('Turn off') + '</button><button class="btn" id="remoteKey">' + t('New key') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  // Fresh state while the sheet is open; redrawn when the QR code becomes ready.
+  remoteSheet.timer = setInterval(async () => {
+    const el = $('remoteState'); if (!el) return clearInterval(remoteSheet.timer);
+    let s = {}; try { s = await (await fetch('/remote?t=' + encodeURIComponent(key))).json(); } catch { return; }
+    if (!s.on || (s.url && s.reach === 'yes') !== ready || (ready && s.url !== r.url)) return remoteSheet();
+    const w = remoteWords(s); if (el.textContent !== w) el.textContent = w;
+  }, 1500);
+}
+function remoteWords(r) {
+  const lines = [];
+  if (r.state === 'reconnecting') lines.push(t('The connection dropped; connecting again…'));
+  else if (!r.url) lines.push(t('Connecting to Cloudflare…'));
+  else if (r.reach === 'checking' || !r.reach) lines.push(t('Checking that the address works from the internet…'));
+  else if (r.reach === 'no') lines.push(t('The address does not answer from the internet yet. Check this computer\'s internet connection.'));
+  else lines.push(t('Works from the internet.') + (r.fixed ? '' : ' ' + t('The address changes when the player restarts; scan again then') + (r.hasNtfy && r.notify ? ' ' + t('(your phone gets the new link).') : '.')));
+  if (r.error) lines.push(r.error);
+  lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
+  if (r.blocked) lines.push(t('Blocked after wrong keys:') + ' ' + r.blocked);
+  lines.push(t('Keeps working after you close this window, until you turn it off.'));
+  return lines.join('\n\n');
+}
+// Push notifications on this device: rings and vibrates when Claude needs you,
+// stops on an error or finishes, even with this page closed (webpush.js).
+const b64ToBytes = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushSub() { const reg = await swReady; return reg && reg.pushManager ? reg.pushManager.getSubscription() : null; }
+async function pushSheet() {
+  if (inApp) {
+    sheet('<h3>' + t('Push notifications') + '</h3><div class="msg">' + esc(t('Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone\'s settings for Claude Remote.')) + '</div><div class="row"><button class="btn" id="appSetup">' + t('Change link') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    return;
+  }
+  const ok = isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!ok) {
+    const why = !isSecureContext ? t('Push notifications need a secure (https) address. Open the player through Phone anywhere (mobile data) instead of Phone over Wi-Fi.') : /iPhone|iPad/.test(navigator.userAgent) ? t('On iPhone, first add the player to the Home Screen (Share > Add to Home Screen), then open it from there and turn this on.') : t('This browser cannot receive push notifications.');
+    sheet('<h3>' + t('Push notifications') + '</h3><div class="msg">' + esc(why) + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    return;
+  }
+  const sub = await pushSub().catch(() => null);
+  const denied = Notification.permission === 'denied';
+  const on = !!sub && Notification.permission === 'granted';
+  sheet('<h3>' + (on ? t('Push notifications are on') : t('Push notifications')) + '</h3><div class="msg">' + esc(on
+    ? t('This device rings and vibrates when Claude needs your OK or an answer, stops on an error, or finishes, also when the player is closed.')
+    : denied ? t('Notifications are blocked for this player. Allow them in the browser\'s site settings (the lock or tune icon next to the address), then come back here.')
+    : t('Get a notification with sound when Claude needs your OK or an answer, stops on an error, or finishes, also when the player is closed. Works like an app: the phone may stay locked.')) +
+    '</div><div class="row">' + (on ? '<button class="btn main" id="pushTest">' + t('Send a test') + '</button><button class="btn danger" id="pushOff">' + t('Turn off') + '</button>' : '<button class="btn main" id="pushOn"' + (denied ? ' disabled' : '') + '>' + t('Turn on') + '</button>') + '<button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+}
+async function pushTurnOn() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    // "default" straight back = Chrome's quiet prompts (no box shown): say how to allow by hand.
+    sheet('<h3>' + t('Push notifications') + '</h3><div class="msg">' + esc(perm === 'denied'
+      ? t('Notifications are blocked for this player. Allow them in the browser\'s site settings (the lock or tune icon next to the address), then come back here.')
+      : t('The browser did not show its Allow box (it hides it for people who often block notifications). Tap the lock or tune icon next to the address, or the small bell there, choose Notifications > Allow, then tap Turn on again.')) +
+      '</div><div class="row"><button class="btn main" id="pushOn">' + t('Turn on') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    return null;
+  }
+  const reg = await swReady; if (!reg) { toast(t('Could not start the background helper')); return false; }
+  const r = await (await fetch('/push?t=' + encodeURIComponent(key))).json();
+  let sub = await reg.pushManager.getSubscription();
+  // A sign-up made with another key (the player's push.json was made anew) would be
+  // refused by the push service: replaced.
+  const want = b64ToBytes(r.publicKey);
+  const have = sub && sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+  if (sub && (!have || have.length !== want.length || have.some((v, i) => v !== want[i]))) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+  const label = (navigator.userAgentData && navigator.userAgentData.platform) || (navigator.userAgent.match(/\(([^;)]+)/) || [])[1] || '';
+  const s = await post('/push', { action: 'subscribe', sub: sub.toJSON(), label });
+  if (!s.ok) { toast(t(s.error || 'Could not turn it on')); return false; }
+  return true;
+}
+async function installApp() {
+  if (installAsk) { installAsk.prompt(); const c = await installAsk.userChoice.catch(() => ({})); installAsk = null; if (c.outcome === 'accepted') toast(t('Installed: open Claude Player from the home screen')); return; }
+  const how = /iPhone|iPad/.test(navigator.userAgent) ? t('In Safari: tap Share, then "Add to Home Screen".')
+    : !isSecureContext ? t('Installing needs a secure (https) address: open the player through Phone anywhere (mobile data).')
+    : t('Open the browser menu (⋮) and choose "Install app" or "Add to Home screen".');
+  sheet('<h3>' + t('Install as an app') + '</h3><div class="msg">' + esc(t('The player gets its own icon on the home screen and opens full screen, like an app.') + '\n\n' + how) + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 // Language: Automatic (the browser's) or one of the page's languages.
 function langSheet() {
@@ -900,6 +1017,36 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'qCancel') { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
   if (e.target.closest('[data-sheet="close"]') || e.target.id === 'sheet') return closeSheet();
   if (e.target.id === 'sgo') return runSearch();
+  if (e.target.id === 'appSetup' && inApp) { window.ClaudeRemoteApp.setup(); return; }
+  if (e.target.id === 'pushOn' || e.target.id === 'pushOff' || e.target.id === 'pushTest') {
+    const b = e.target; b.disabled = true;
+    try {
+      if (b.id === 'pushOn') { const r = await pushTurnOn(); if (r === null) return; if (r) toast(t('Push notifications are on')); }
+      else if (b.id === 'pushOff') { const s = await pushSub(); if (s) { await post('/push', { action: 'unsubscribe', endpoint: s.endpoint }); await s.unsubscribe(); } toast(t('Push notifications are off')); }
+      else { const r = await post('/push', { action: 'test' }); toast(r.ok ? t('Test sent: it should ring in a moment') : t(r.error || 'Could not send')); }
+    } catch (err) { toast(String(err && err.message || err)); }
+    return pushSheet();
+  }
+  if (e.target.id === 'remoteOn' || e.target.id === 'remoteOff' || e.target.id === 'remoteKey') {
+    const b = e.target; b.disabled = true;
+    let body = b.id === 'remoteKey' ? { newKey: true } : { on: b.id === 'remoteOn' };
+    if (b.id === 'remoteKey' && !confirm(t('Make a new key? Links and QR codes shown before stop working.'))) { b.disabled = false; return; }
+    if (b.id === 'remoteOn') { b.textContent = t('Starting…'); }
+    let r = await post('/remote', body);
+    if (!r.ok && r.need === 'download') {
+      if (!confirm(t('cloudflared is not installed. Download it now from Cloudflare (about 40 MB)?'))) { b.disabled = false; b.textContent = t('Turn on'); return; }
+      b.textContent = t('Downloading…'); r = await post('/remote', { on: true, download: true });
+    }
+    if (!r.ok) { toast(t(r.error || 'Could not turn it on')); }
+    else toast(b.id === 'remoteOn' ? t('Phone anywhere is on') : b.id === 'remoteOff' ? t('Phone anywhere is off') : t('New key made'));
+    return remoteSheet();
+  }
+  if (e.target.dataset && e.target.dataset.remote) {
+    const k = e.target.dataset.remote; const r = await post('/remote', { [k]: e.target.checked });
+    if (!r.ok) { e.target.checked = !e.target.checked; toast(t(r.error || 'Could not change it')); }
+    else if (k === 'atLogin') remoteSheet();   // it turns "Keep it on" on as well
+    return;
+  }
   if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(t(r.error || 'Could not turn it on')); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? t('Phone over Wi-Fi is on') : t('Phone over Wi-Fi is off')); return phoneSheet(); }
   const hit = e.target.closest('[data-hit]');
   if (hit) { await post('/follow', { path: hit.dataset.hit }); follow = true; convKey = ''; closeSheet(); toast(t('Following that chat')); return; }

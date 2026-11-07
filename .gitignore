@@ -22,3 +22,8 @@ search_index/
 reports/
 # Compiled C# parts kept between starts (made again when their code changes)
 cache/
+# cloudflared downloaded by Phone anywhere (tunnel.js), about 40 MB
+tools/
+# Android signing keys (build_apk.js keeps them in ~/.mirror-for-claude, never here)
+*.jks
+*.keystore

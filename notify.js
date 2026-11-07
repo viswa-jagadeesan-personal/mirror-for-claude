@@ -74,4 +74,4 @@ async function notify(event, title, text, opts = {}) {
   return { sent, skipped: false };
 }
 
-module.exports = { notify, quietNow, allowed, hookBody, config };
+module.exports = { notify, quietNow, allowed, hookBody, config, postJson };

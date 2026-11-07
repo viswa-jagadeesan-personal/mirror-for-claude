@@ -8,6 +8,9 @@
 //   node mirror_web.js              open the window (reuses one already open)
 //   node mirror_web.js --no-open    only start the server and print its address
 //   node mirror_web.js --stay       keep running when the window is closed
+//   node mirror_web.js --remote     also turn on "Phone anywhere" (tunnel.js):
+//                                   the player at a public https address, for a
+//                                   phone on mobile data; it keeps running while on
 //
 // Like the other players it reads Claude Code's own records
 // (~/.claude/projects) and answers permission requests and questions through
@@ -30,6 +33,10 @@ const outbox = require('./outbox.js');
 const { recent } = require('./record_view.js');
 const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
+const tunnel = require('./tunnel.js');
+const autostart = require('./autostart.js');
+const webpush = require('./webpush.js');
+const appIcon = require('./app_icon.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -337,6 +344,13 @@ async function main() {
       req.on('error', () => done(false)); req.on('timeout', () => { req.destroy(); done(false); });
     });
     if (ok) {
+      // --remote (start at sign-in) asks the running copy to turn the remote on.
+      if (args.includes('--remote')) {
+        await new Promise((done) => {
+          const req = http.request(`${old.url.split('?')[0].replace(/\/$/, '')}/remote?t=${old.token}`, { method: 'POST', timeout: 5000, headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': old.token } }, (res) => { res.resume(); res.on('end', done); });
+          req.on('error', done); req.on('timeout', () => { req.destroy(); done(); }); req.end(JSON.stringify({ on: true }));
+        });
+      }
       console.log(`MIRROR_WEB_URL ${old.url}`);
       if (!noOpen) openWindow(old.url);
       return;
@@ -374,7 +388,7 @@ async function main() {
     lanHelp.firewall((f) => { lan.firewall = f; note(`phone over Wi-Fi: firewall ${f.verdict} (network ${f.category || '?'})`); });
     const opened = [];
     for (const ip of lanAddresses()) {
-      const srv = http.createServer(handle);
+      const srv = http.createServer((q, s) => handle(q, s, 'lan'));
       try { await new Promise((done, fail) => { srv.once('error', fail); srv.listen(port, ip, done); }); opened.push({ srv, ip }); } catch (e) { note(`phone over Wi-Fi: ${ip} not opened (${e.code || e.message})`); }
     }
     if (!opened.length) return { ok: false, error: 'No home network found (is the Wi-Fi on?).' };
@@ -385,36 +399,242 @@ async function main() {
   }
   function lanOff() {
     for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
-    for (const c of [...clients]) if (c.lan) { try { c.res.end(); } catch {} clients.delete(c); }
+    for (const c of [...clients]) if (c.via === 'lan') { try { c.res.end(); } catch {} clients.delete(c); }
     lan.on = false; lan.token = ''; lan.servers = []; lan.hosts = new Set(); lan.urls = []; lan.firewall = null; lan.seen = new Set();
     note('phone over Wi-Fi off');
     return { ok: true };
   }
 
-  const server = http.createServer(handle);
-  async function handle(req, res) {
+  // Phone anywhere (mobile data or any network): a third listener, on
+  // 127.0.0.1 but reached only through the Cloudflare tunnel (tunnel.js), so
+  // nothing from it ever counts as "this computer". Its own long key, kept in
+  // bridge/remote.json so a phone's saved link keeps working after a restart
+  // (with a fixed address), until "New key". Wrong keys block that address.
+  const settingsFile = process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json');
+  const settings = () => readJson(settingsFile) || {};
+  const setSetting = (k, v) => { const cur = settings(); cur[k] = v; writeJson(settingsFile, cur); };
+  const remoteFile = file('remote.json');
+  const remoteSaved = () => readJson(remoteFile) || {};
+  const remoteSave = (patch) => { try { writeJson(remoteFile, { ...remoteSaved(), ...patch }); } catch (e) { note(`remote: could not save (${e.message})`); } };
+  const remote = { on: false, srv: null, port: 0, tun: null, url: '', host: '', state: 'off', error: '', reach: '', seen: new Set(), fails: new Map(), downloading: false, startedAt: 0 };
+  const remoteToken = () => { let k = remoteSaved().token; if (!/^[0-9a-f]{64}$/.test(String(k || ''))) { k = crypto.randomBytes(32).toString('hex'); remoteSave({ token: k }); } return k; };
+  const remoteLink = () => (remote.url ? `${remote.url}/?t=${remoteToken()}` : '');
+  const FAIL_MAX = 10; const FAIL_WINDOW = 10 * 60000; const BLOCK_MS = 15 * 60000;
+  const remoteBlocked = (ip) => { const f = remote.fails.get(ip); return !!(f && f.until > Date.now()); };
+  function remoteFailed(ip) {
+    const now = Date.now(); let f = remote.fails.get(ip);
+    if (!f || now - f.first > FAIL_WINDOW) f = { n: 0, first: now, until: 0 };
+    f.n++; if (f.n >= FAIL_MAX && !f.until) { f.until = now + BLOCK_MS; note(`remote: ${ip} blocked for 15 min after ${f.n} wrong keys`); }
+    remote.fails.set(ip, f);
+    if (remote.fails.size > 5000) remote.fails.delete(remote.fails.keys().next().value);
+  }
+  // Is the address really reachable from the internet? (asks it through the tunnel)
+  function remoteCheckReach(url, tries = 30) {
+    remote.reach = 'checking';
+    const base = process.env.MIRROR_REMOTE_REACH_BASE || url;   // tests: the stand-in tunnel's local door
+    const once = () => {
+      if (!remote.on || remote.url !== url) return;
+      const u = new URL(`${base}/ping?t=${remoteToken()}`);
+      const mod = u.protocol === 'http:' ? http : require('https');
+      const req = mod.get(u, { family: 4, timeout: 8000, headers: { Host: new URL(url).host } }, (res) => {
+        res.resume();
+        if (res.statusCode === 200) { if (remote.url === url) { remote.reach = 'yes'; note('remote: reachable from the internet'); remoteSendLink(url); pushNewAddress(); } }
+        else retry();
+      });
+      req.on('timeout', () => req.destroy()); req.on('error', retry);
+    };
+    const retry = () => { if (--tries <= 0) { if (remote.url === url) remote.reach = 'no'; return; } setTimeout(once, Number(process.env.MIRROR_REMOTE_REACH_MS || 3000)); };
+    once();
+  }
+  // The new link to the phone through the ntfy topic (Phone answers), once per address.
+  function remoteSendLink(url) {
+    const cfg = settings(); const topic = String(cfg.ntfy || '').trim();
+    if (!topic || cfg.remoteNotify === false) return;
+    const link = `${url}/?t=${remoteToken()}`;
+    const sum = crypto.createHash('sha256').update(link).digest('hex').slice(0, 16);
+    if (remoteSaved().sent === sum) return;
+    notify.postJson(`${(process.env.MIRROR_NTFY_URL || 'https://ntfy.sh').replace(/\/$/, '')}/${encodeURIComponent(topic)}`, 'Tap to open Claude Mini Player. Works on mobile data and any Wi-Fi.', { Title: 'Claude Mini Player remote', Click: link, Tags: 'iphone', Priority: '3' })
+      .then((ok) => { note(`remote: link ${ok ? 'sent to the phone' : 'could not be sent to the phone'}`); if (ok) remoteSave({ sent: sum }); });
+  }
+  // A tunnel left over from a copy that crashed is ended before a new one starts.
+  function endOldTunnel() {
+    const pid = Number(remoteSaved().pid || 0); if (!pid || !pidAlive(pid)) return;
+    // Only OUR tunnel (its own command line), never another cloudflared that got the same number.
+    const line = process.platform === 'win32'
+      ? String(spawnSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8', windowsHide: true, timeout: 15000 }).stdout || '')
+      : String(spawnSync('ps', ['-p', String(pid), '-o', 'args='], { encoding: 'utf8', timeout: 5000 }).stdout || '');
+    if (/cloudflared|tunnel_standin/i.test(line) && /tunnel --no-autoupdate (--url http:\/\/127\.0\.0\.1:\d+|run)/.test(line)) {
+      try { process.kill(pid); note(`remote: ended a left-over tunnel (${pid})`); } catch (e) { note(`remote: could not end left-over tunnel ${pid} (${e.code || e.message})`); }
+    } else note(`remote: program ${pid} is not our tunnel, left alone`);
+  }
+  async function remoteOn(data = {}) {
+    if (remote.on) return { ok: true };
+    const cfg = settings();
+    let bin = tunnel.find(cfg);
+    if (!bin) {
+      if (!data.download) return { ok: false, need: 'download', error: 'cloudflared is not installed on this computer.' };
+      remote.downloading = true; note('remote: downloading cloudflared');
+      bin = await new Promise((done) => tunnel.download(tunnel.toolsDir, (e, p) => { if (e) note(`remote: download failed (${e.message})`); done(e ? '' : p); }));
+      remote.downloading = false;
+      if (!bin) return { ok: false, error: 'Could not download cloudflared. Check the internet connection and try again.' };
+    }
+    const fixedToken = String(cfg.remoteTunnelToken || process.env.MIRROR_TUNNEL_TOKEN || '').trim();
+    const fixedHost = String(cfg.remoteHostname || '').trim();
+    if (fixedToken && (!fixedHost || !cfg.remotePort)) return { ok: false, error: 'A fixed address needs remoteHostname and remotePort in settings.json as well.' };
+    endOldTunnel();
+    const srv = http.createServer((q, s) => handle(q, s, 'remote'));
+    try { await new Promise((done, fail) => { srv.once('error', fail); srv.listen(Number(cfg.remotePort || 0), '127.0.0.1', done); }); } catch (e) { return { ok: false, error: `Port ${cfg.remotePort || 0} is busy (${e.code || e.message}).` }; }
+    remoteToken();
+    Object.assign(remote, { on: true, srv, port: srv.address().port, url: '', host: '', state: 'starting', error: '', reach: '', seen: new Set(), startedAt: Date.now() });
+    remote.tun = tunnel.start({
+      bin, port: remote.port, tunnelToken: fixedToken, hostname: fixedHost, note,
+      onSpawn: (pid) => remoteSave({ pid }),   // at once, for clean-up after a crash
+      onState: (s) => {
+        remote.state = s.state; remote.error = s.error || '';
+        if (s.state === 'reconnecting' && !fixedToken) { remote.url = ''; remote.host = ''; remote.reach = ''; }
+      },
+      onUrl: (u) => { remote.url = u.replace(/\/$/, ''); remote.host = new URL(u).host; remoteCheckReach(remote.url); },
+    });
+    note(`remote on (${fixedToken ? 'fixed address' : 'quick tunnel'}, door ${remote.port})`);
+    return { ok: true };
+  }
+  function remoteOff(why = '') {
+    if (remote.tun) remote.tun.stop();
+    if (remote.srv) { try { remote.srv.close(); remote.srv.closeAllConnections && remote.srv.closeAllConnections(); } catch {} }
+    for (const c of [...clients]) if (c.via === 'remote') { try { c.res.end(); } catch {} clients.delete(c); }
+    const was = remote.on;
+    Object.assign(remote, { on: false, srv: null, tun: null, port: 0, url: '', host: '', state: 'off', error: '', reach: '', seen: new Set() });
+    remoteSave({ pid: 0 });
+    if (was) note(`remote off${why ? ' (' + why + ')' : ''}`);
+    return { ok: true };
+  }
+  let loginCache = { at: 0, on: false };
+  const atLogin = () => { if (Date.now() - loginCache.at > 10000) loginCache = { at: Date.now(), on: autostart.isOn() }; return loginCache.on; };
+  function remoteInfo() {
+    const cfg = settings(); const link = remoteLink();
+    return {
+      on: remote.on, state: remote.state, error: remote.error, reach: remote.reach, url: link, host: remote.host,
+      svg: remote.on && link ? qrSvg(link, { ecc: 'M', margin: 4 }) : '',
+      phones: [...remote.seen], blocked: [...remote.fails.values()].filter((f) => f.until > Date.now()).length,
+      keep: cfg.remote === true, atLogin: atLogin(), notify: cfg.remoteNotify !== false, hasNtfy: !!String(cfg.ntfy || '').trim(),
+      installed: !!tunnel.find(cfg), downloading: remote.downloading, fixed: !!String(cfg.remoteTunnelToken || '').trim(),
+    };
+  }
+  async function remoteChange(data) {
+    if ('keep' in data) setSetting('remote', !!data.keep);
+    if ('notify' in data) setSetting('remoteNotify', !!data.notify);
+    if ('atLogin' in data) {
+      const r = data.atLogin ? autostart.enable(__dirname, bridge) : autostart.disable(bridge);
+      loginCache.at = 0; note(`remote: start with the computer ${data.atLogin ? 'on' : 'off'}${r.ok ? '' : ' FAILED ' + r.error}`);
+      if (!r.ok) return { ok: false, error: r.error || 'Could not change it.' };
+      if (data.atLogin) setSetting('remote', true);   // starting with the computer means keeping it on
+    }
+    if (data.newKey) {
+      remoteSave({ token: crypto.randomBytes(32).toString('hex'), sent: '' });
+      for (const c of [...clients]) if (c.via === 'remote') { try { c.res.end(); } catch {} clients.delete(c); }
+      remote.seen = new Set(); note('remote: new key (old links stop working)');
+      if (remote.reach === 'yes') remoteSendLink(remote.url);
+    }
+    if ('on' in data) return data.on ? remoteOn(data) : remoteOff('turned off');
+    return { ok: true };
+  }
+
+  // Push notifications with sound (webpush.js) to every phone / computer that
+  // turned them on in the player: Claude needs you, stopped on an error, finished.
+  // settings: pushEvents (default ["approval", "failed", "done"]); quiet hours obeyed.
+  const pushFile = file('push.json');
+  const pushBefore = new Map(); let pushNeed = null; let pushTestAt = 0;
+  const pushLink = () => (remote.on && remote.reach === 'yes' ? remoteLink() : '');
+  function pushOut(kind, title, body, extra = {}) {
+    if (!webpush.list(pushFile).length) return;
+    const cfg = settings();
+    const want = Array.isArray(cfg.pushEvents) ? cfg.pushEvents : ['approval', 'failed', 'done'];
+    if (kind !== 'test' && kind !== 'address' && !want.includes(kind)) return;
+    if (kind !== 'test' && kind !== 'address' && notify.quietNow(cfg) && !(kind === 'approval' && cfg.quietAllowApproval !== false)) return;
+    const msg = { kind, title, body: String(body || '').slice(0, 300), tag: extra.tag || `mirror-${kind}`, sticky: kind === 'approval', silent: kind === 'address', link: pushLink(), at: Date.now() };
+    webpush.send(pushFile, msg, { urgency: kind === 'address' ? 'normal' : 'high', ttl: kind === 'done' ? 3600 : 86400 })
+      .then((r) => note(`push ${kind}: sent ${r.sent}, failed ${r.failed}, removed ${r.removed}${r.failed ? ' ' + JSON.stringify(r.results.filter((x) => x.status < 200 || x.status >= 300)).slice(0, 300) : ''}`))
+      .catch((e) => note(`push ${kind} failed: ${e.message}`));
+  }
+  // The installed app learns a quick tunnel's new address (a quiet notification).
+  function pushNewAddress() {
+    const link = remoteLink(); if (!link || !webpush.list(pushFile).length) return;
+    const sum = crypto.createHash('sha256').update(link).digest('hex').slice(0, 16);
+    if (remoteSaved().pushed === sum) return;
+    remoteSave({ pushed: sum });
+    pushOut('address', 'Claude Mini Player', 'Ready on this phone. Tap to open.', { tag: 'mirror-address' });
+  }
+  function pushWatch() {
+    let st; try { st = state(); } catch { return; }
+    for (const c of st.chats || []) {
+      const was = pushBefore.get(c.id);
+      if (was !== undefined && was !== c.state) {
+        if (c.state === 'failed') pushOut('failed', 'Claude stopped', `${c.title}: ${c.activity || 'an error'}`, { tag: `mirror-failed-${c.id}` });
+        else if ((was === 'working' || was === 'compacting') && (c.state === 'done' || c.state === 'waiting')) pushOut('done', 'Claude finished', c.title, { tag: `mirror-done-${c.id}` });
+      }
+      pushBefore.set(c.id, c.state);
+    }
+    const need = st.permission ? `p:${st.permission.id}` : st.question ? `q:${st.question.id}` : '';
+    if (pushNeed !== null && need && need !== pushNeed) {
+      if (st.permission) pushOut('approval', 'Claude needs your OK', `${st.permission.tool}: ${st.permission.words || ''}`.trim(), { tag: 'mirror-approval' });
+      else pushOut('approval', 'Claude has a question', ((st.question.questions || [])[0] || {}).question || '', { tag: 'mirror-approval' });
+    }
+    pushNeed = need;
+  }
+
+  const server = http.createServer((q, s) => handle(q, s, 'local'));
+  async function handle(req, res, via) {
     const u = new URL(req.url, 'http://127.0.0.1');
     const sendJson = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
     // Only this computer (or, when turned on, a phone on the home network),
     // only with the right key; the Host check stops other web pages from
     // reaching it through a renamed address.
     const host = String(req.headers.host || '');
-    const local = req.socket.localAddress === '127.0.0.1' || req.socket.localAddress === '::ffff:127.0.0.1';
-    if (local ? (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) : !(lan.on && lan.hosts.has(host))) return sendJson(403, { error: 'wrong host' });
+    const local = via === 'local';
     const key = u.searchParams.get('t') || req.headers['x-mirror-key'];
-    if (!same(key, local ? token : lan.token)) return sendJson(403, { error: 'wrong key' });
-    // Each phone noted once per switch-on, with the address it came from (proves a real Wi-Fi visit).
-    if (!local && !lan.seen.has(req.socket.remoteAddress)) { lan.seen.add(req.socket.remoteAddress); note(`phone over Wi-Fi: ${String(req.socket.remoteAddress).replace(/^::ffff:/, '')} connected to ${host}`); }
+    if (via === 'remote') {
+      // Through the tunnel: cloudflared names the phone's real address.
+      const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?').slice(0, 64);
+      if (!remote.on) return sendJson(403, { error: 'off' });
+      if (remoteBlocked(ip)) { res.writeHead(429, { 'Retry-After': '900', 'Content-Type': 'application/json' }); return res.end('{"error":"too many wrong keys"}'); }
+      if (!remote.host || host.toLowerCase() !== remote.host.toLowerCase()) return sendJson(403, { error: 'wrong host' });
+      if (!same(key, remoteToken())) { remoteFailed(ip); return sendJson(403, { error: 'wrong key' }); }
+      if (!remote.seen.has(ip)) { remote.seen.add(ip); note(`remote: phone ${ip} connected`); }
+    } else {
+      if (local ? (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) : !(lan.on && lan.hosts.has(host))) return sendJson(403, { error: 'wrong host' });
+      if (!same(key, local ? token : lan.token)) return sendJson(403, { error: 'wrong key' });
+      // Each phone noted once per switch-on, with the address it came from (proves a real Wi-Fi visit).
+      if (!local && !lan.seen.has(req.socket.remoteAddress)) { lan.seen.add(req.socket.remoteAddress); note(`phone over Wi-Fi: ${String(req.socket.remoteAddress).replace(/^::ffff:/, '')} connected to ${host}`); }
+    }
 
     if (req.method === 'GET' && u.pathname === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:" });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'" });
       return res.end(page);
     }
+    // The player as an app: manifest, icons, background helper (all behind the key).
+    if (req.method === 'GET' && u.pathname === '/sw.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'mirror_sw.js')));
+    }
+    if (req.method === 'GET' && u.pathname === '/manifest.json') {
+      const k = encodeURIComponent(String(key));
+      res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' });
+      return res.end(JSON.stringify({
+        name: 'Claude Mini Player', short_name: 'Claude Player', id: '/', start_url: `/?t=${k}`, scope: '/', display: 'standalone', orientation: 'portrait',
+        background_color: '#252526', theme_color: '#252526', description: 'See and answer Claude from your phone.',
+        icons: [192, 512].flatMap((s) => [{ src: `/icon-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any' }, { src: `/icon-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'maskable' }]),
+      }));
+    }
+    const icon = /^\/icon-(96|192|512)\.png$/.exec(u.pathname);
+    if (req.method === 'GET' && icon) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.png(Number(icon[1]))); }
+    if (req.method === 'GET' && u.pathname === '/push') return sendJson(200, { publicKey: webpush.keys(pushFile).publicKey, count: webpush.list(pushFile).length });
     if (req.method === 'GET' && u.pathname === '/ping') return sendJson(200, { ok: true, pid: process.pid });
     if (req.method === 'GET' && u.pathname === '/state') return sendJson(200, state());
-    if (req.method === 'GET' && u.pathname === '/events') {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      const client = { res, last: '', lan: !local };
+    if (req.method === 'GET' && (u.pathname === '/events' || u.pathname === '/alerts')) {
+      // no-transform / X-Accel-Buffering: tunnels and proxies pass each event at once.
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
+      try { req.socket.setNoDelay(true); } catch {}
+      const client = { res, last: '', via, light: u.pathname === '/alerts' };
       clients.add(client); alive();
       req.on('close', () => { clients.delete(client); if (!clients.size) lastClientLeft = Date.now(); });
       return push(client);
@@ -449,15 +669,40 @@ async function main() {
       }
       // Phone over Wi-Fi: turned on and off only from this computer.
       if (u.pathname === '/lan' && local) return sendJson(200, data.on ? await lanOn() : lanOff());
+      // Push notifications: each device turns its own on or off; a test goes to all.
+      if (u.pathname === '/push') {
+        if (data.action === 'subscribe') { const r = webpush.add(pushFile, data.sub, `${via} ${String(data.label || '').slice(0, 60)}`); note(`push: device ${r.ok ? 'added (' + via + ')' : 'refused: ' + r.error}`); return sendJson(200, r); }
+        if (data.action === 'unsubscribe') return sendJson(200, webpush.remove(pushFile, String(data.endpoint || '')));
+        if (data.action === 'test') {
+          if (Date.now() - pushTestAt < 3000) return sendJson(200, { ok: false, error: 'Wait a moment before sending another test.' });
+          pushTestAt = Date.now();
+          try { const r = await webpush.send(pushFile, { kind: 'test', title: 'Claude Mini Player', body: 'Test notification: sound and vibration work.', tag: 'mirror-test', link: pushLink(), at: Date.now() }); note(`push test: sent ${r.sent}, failed ${r.failed}, removed ${r.removed}`); return sendJson(200, { ok: r.sent > 0, ...r, error: r.sent ? '' : 'No device got it.' }); } catch (e) { return sendJson(200, { ok: false, error: e.message }); }
+        }
+        return sendJson(400, { error: 'unknown action' });
+      }
+      // Phone anywhere: switched and set up only from this computer.
+      if (u.pathname === '/remote' && local) return sendJson(200, await remoteChange(data));
     }
+    if (req.method === 'GET' && u.pathname === '/remote' && local) return sendJson(200, remoteInfo());
     if (req.method === 'GET' && u.pathname === '/lan' && local) {
       return sendJson(200, { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')), svg: lan.on && lan.urls[0] ? qrSvg(lan.urls[0], { ecc: 'M', margin: 4 }) : '' });
     }
     sendJson(404, { error: 'not found' });
   }
 
+  // The small picture for an app's background alerts (/alerts): chat states, the
+  // waiting request, the newest address; a few hundred bytes, not the conversation.
+  function lightState() {
+    const st = state();
+    return {
+      chats: (st.chats || []).map((c) => ({ id: c.id, state: c.state, title: String(c.title || '').slice(0, 120), activity: String(c.activity || '').slice(0, 120) })),
+      permission: st.permission ? { id: st.permission.id, tool: st.permission.tool, words: String(st.permission.words || '').slice(0, 200) } : null,
+      question: st.question ? { id: st.question.id, text: String(((st.question.questions || [])[0] || {}).question || '').slice(0, 200) } : null,
+      quiet: st.quiet || null, link: pushLink(),
+    };
+  }
   function push(client) {
-    let text; try { text = JSON.stringify(state()); } catch (e) { note(`state failed: ${e.message}`); return; }
+    let text; try { text = JSON.stringify(client.light ? lightState() : state()); } catch (e) { note(`state failed: ${e.message}`); return; }
     if (text === client.last) return;
     client.last = text;
     client.res.write(`data: ${text}\n\n`);
@@ -473,17 +718,31 @@ async function main() {
   console.log(`MIRROR_WEB_URL ${url}`);
 
   setInterval(() => { for (const c of clients) push(c); }, 250);
+  // As fast as the mini player: Claude Code writing its record (or a hook writing a
+  // request) sends the new picture at once, not at the next quarter second.
+  let kickTimer = null;
+  const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; for (const c of clients) push(c); }, 8); };
+  try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) kick(); }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
+  try { fs.watch(bridge, (e, f) => { if (!f || /^(permission|question|guard)\.json$|^failed|^compacting/.test(String(f))) kick(); }); } catch {}
   setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);
   setInterval(alive, 1000);
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).
   if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
   setInterval(() => { try { if (Date.now() - lastScan > 1500) state(); autocontinue.tick(bridge, chats); outbox.tick(bridge, chats); } catch (e) { note(`auto-continue / outbox: ${e.message}`); } }, 1000);
+  setInterval(() => { try { pushWatch(); } catch (e) { note(`push watch: ${e.message}`); } }, Number(process.env.MIRROR_PUSH_WATCH_MS || 1000));
   setInterval(() => {
-    if (!stay && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
+    // While Phone anywhere is on, the server stays for the phone (like a remote).
+    if (!stay && !remote.on && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
   }, 1000);
 
+  // Phone anywhere at start: --remote (start with the computer) or "Keep it on".
+  if (args.includes('--remote') || settings().remote === true) {
+    remoteOn().then((r) => { if (!r.ok) note(`remote not started: ${r.error}`); });
+  }
+
   const leave = () => {
+    remoteOff('player stopped');
     const now = readJson(instanceFile);
     if (now && now.pid === process.pid) { try { fs.unlinkSync(instanceFile); } catch {} }
     note('stopped');

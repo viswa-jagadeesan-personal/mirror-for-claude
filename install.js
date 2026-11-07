@@ -5,6 +5,7 @@
 //   node install.js              set up (safe to run again; also after moving the folder)
 //   node install.js --check      check the setup and say what to fix (changes nothing)
 //   node install.js --uninstall  take everything out again
+//   node install.js --report     a zip in Downloads to send with a problem (secrets removed)
 //
 // Options: --dry-run (show what would change), --no-addon (skip the editor
 // add-on), --config <folder> (Claude's folder; default $CLAUDE_CONFIG_DIR or
@@ -344,7 +345,52 @@ function check() {
   return bad ? 1 : 0;
 }
 
+// ---------------------------------------------------------------- report a problem
+// node install.js --report: one zip in Downloads with what helps to find a
+// problem (logs, the check below, versions, the player's settings), with
+// secrets removed: phone topic, web hook address, keys and tokens, and the
+// user name in paths. Nothing is sent anywhere; you choose whom to give it.
+function scrub(text) {
+  const user = os.userInfo().username;
+  let t = String(text);
+  if (user && user.length > 1) t = t.split(user).join('<user>');
+  return t
+    .replace(/(sk-ant-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+/g, '$1…')
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{4})[A-Za-z0-9]+/g, '$1…')
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1…')
+    .replace(/([?&]t=)[0-9a-f]{16,}/gi, '$1…')
+    .replace(/https:\/\/(hooks\.slack\.com|discord(app)?\.com|[\w-]+\.webhook\.office\.com)\/\S+/g, 'https://$1/…')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
+}
+function report() {
+  const tail = (f, n) => { try { const s = fs.readFileSync(f, 'utf8').split('\n'); return s.slice(-n).join('\n'); } catch { return '(none)'; } };
+  const settings = readJson(path.join(folder, 'settings.json')) || {};
+  // The real values are blanked wherever they show (logs mention the topic too).
+  const hidden = ['ntfy', 'webhookUrl'].map((k) => String(settings[k] || '').trim()).filter((v) => v.length >= 4);
+  for (const k of ['ntfy', 'webhookUrl']) if (settings[k]) settings[k] = '(set, hidden)';
+  const checkOut = spawnSync(process.execPath, [__filename, '--check'], { encoding: 'utf8', timeout: 60000, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } });
+  const ver = (cmd, a) => { try { return spawnSync(cmd, a, { encoding: 'utf8', timeout: 10000, windowsHide: true }).stdout.trim().split('\n')[0]; } catch { return '(not found)'; } };
+  const info = [`Claude Mini Player ${product.version || ''} report, ${new Date().toISOString()}`, `system: ${os.type()} ${os.release()} ${os.arch()}`, `node: ${process.version}`, `git: ${ver('git', ['--version'])}`,
+    `player folder: ${folder}`, `Claude folder: ${configDir}`, `add-on: ${addonId} ${addon.version}`].join('\n');
+  const entries = [
+    { name: 'about.txt', data: info },
+    { name: 'check.txt', data: checkOut.stdout || String(checkOut.error || '') },
+    { name: 'settings.json', data: JSON.stringify(settings, null, 1) },
+  ];
+  for (const [name, f, n] of [['log.txt', path.join(folder, 'bridge', 'log.txt'), 400], ['features.log', path.join(folder, 'features.log'), 300], ['mini_player_error.log', path.join(folder, 'mini_player_error.log'), 200], ['start_times.log', path.join(folder, 'start_times.log'), 60], ['live.log', path.join(folder, 'live.log'), 100]]) entries.push({ name, data: tail(f, n) });
+  for (const e of entries) { let t = String(e.data); for (const v of hidden) t = t.split(v).join('(hidden)'); e.data = scrub(t); }
+  const dl = process.env.MIRROR_DOWNLOADS || path.join(os.homedir(), 'Downloads');
+  fs.mkdirSync(dl, { recursive: true });
+  const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');
+  const out = path.join(dl, `Claude Mini Player report ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}.zip`);
+  fs.writeFileSync(out, zip(entries));
+  say(`${OK} Report saved (secrets removed): ${out}`);
+  say('  Look inside before sharing it; nothing was sent anywhere.');
+  return out;
+}
+
 try {
+  if (has('--report')) { report(); process.exit(0); }
   if (has('--help') || has('-h')) { say(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
   if (has('--vsix')) { say(buildVsix()); process.exit(0); }
   if (has('--check')) process.exit(check());

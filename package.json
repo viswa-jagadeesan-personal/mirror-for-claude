@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "A mini player for Claude Code: see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": { "node": ">=18" },
   "bin": {
     "mirror-for-claude": "mirror_web.js",

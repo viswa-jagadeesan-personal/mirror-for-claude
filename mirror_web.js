@@ -629,6 +629,16 @@ async function main() {
     if (req.method === 'GET' && icon) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.png(Number(icon[1]))); }
     if (req.method === 'GET' && u.pathname === '/push') return sendJson(200, { publicKey: webpush.keys(pushFile).publicKey, count: webpush.list(pushFile).length });
     if (req.method === 'GET' && u.pathname === '/ping') return sendJson(200, { ok: true, pid: process.pid });
+    // The Claude Remote app itself (android/build_apk.js puts it in dist/), so a
+    // phone without it installs it straight from this player ("Open app" bar).
+    if (req.method === 'GET' && u.pathname === '/claude-remote.apk') {
+      const dist = path.join(__dirname, 'dist');
+      let apk = null; try { apk = fs.readdirSync(dist).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop(); } catch {}
+      if (!apk) return sendJson(404, { error: 'The app is not built on this computer yet (node android/build_apk.js).' });
+      const data = fs.readFileSync(path.join(dist, apk));
+      res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${apk}"`, 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+      return res.end(data);
+    }
     if (req.method === 'GET' && u.pathname === '/state') return sendJson(200, state());
     if (req.method === 'GET' && (u.pathname === '/events' || u.pathname === '/alerts')) {
       // no-transform / X-Accel-Buffering: tunnels and proxies pass each event at once.

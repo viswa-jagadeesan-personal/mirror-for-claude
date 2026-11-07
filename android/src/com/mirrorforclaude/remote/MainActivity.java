@@ -83,8 +83,11 @@ public class MainActivity extends Activity {
         String[] got = Store.fromIntent(intent.getData());
         if (got == null) return false;
         if (Store.valid(got[0])) {
+            boolean changed = !got[0].trim().equals(Store.link(this));
             Store.setLink(this, got[0]);
             if (got[1] != null && got[1].matches("[A-Za-z0-9_-]{1,64}")) Store.setTopic(this, got[1]);
+            // A new QR code while the alerts listen: they move to the new address at once.
+            if (changed && AlertService.running) AlertService.restart(this);
             return true;
         }
         return false;
@@ -93,6 +96,7 @@ public class MainActivity extends Activity {
     private void start() {
         String link = Store.link(this);
         if (!Store.valid(link)) { setup(); return; }
+        onSetup = false;
         askOnce();
         AlertService.start(this);
         open(link);
@@ -165,36 +169,144 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ first run / change link
+    private boolean onSetup = false;
+    private TextView found, problem;
+    private Button useFound, go;
+    private EditText linkBox, topicBox;
+
     private void setup() {
+        onSetup = true;
         int pad = dp(20);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, pad * 2, pad, pad);
         box.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
-        TextView h = text("Claude Remote", 22, 0xFFCCCCCC); box.addView(h);
-        box.addView(text("On the computer: open the browser player, Settings > Phone anywhere (mobile data), Turn on. Scan its QR code with this phone's camera and choose Claude Remote, or paste the link here.", 15, 0xFF9A9A9A));
-        final EditText link = edit("https://….trycloudflare.com/?t=…", Store.link(this));
-        box.addView(link);
-        box.addView(text("ntfy topic (optional): the app finds the player's new address through it after the computer restarts.", 13, 0xFF9A9A9A));
-        final EditText topic = edit("ntfy topic", Store.topic(this));
-        box.addView(topic);
-        Button go = new Button(this);
-        go.setText("Connect");
+        box.addView(text("Claude Remote", 24, 0xFFCCCCCC));
+        box.addView(text("See and answer Claude from this phone. Two steps:", 15, 0xFFCCCCCC));
+        box.addView(text("1.  On the computer, open the player's menu (the three dots) and choose Phone anywhere (any network) or Phone over Wi-Fi, then Turn on.", 15, 0xFF9A9A9A));
+        box.addView(text("2.  Scan the QR code with this phone's camera, or copy the link and tap Paste below.", 15, 0xFF9A9A9A));
+
+        // A player link already copied on this phone: one tap.
+        found = text("", 14, 0xFFCCCCCC);
+        found.setBackgroundColor(0xFF333336); found.setPadding(dp(12), dp(10), dp(12), dp(10));
+        found.setVisibility(android.view.View.GONE);
+        box.addView(found);
+        useFound = button("Connect with the copied link", true);
+        useFound.setVisibility(android.view.View.GONE);
+        useFound.setOnClickListener(v -> check(String.valueOf(useFound.getTag()), topicBox.getText().toString().trim()));
+        box.addView(useFound);
+
+        Button paste = button("Paste copied link", true);
+        paste.setOnClickListener(v -> {
+            String c = clip();
+            if (c == null || c.isEmpty()) { say("Nothing is copied yet. On the computer, press Copy link under the QR code, send it to this phone, copy it here, then tap Paste."); return; }
+            linkBox.setText(c);
+            if (Store.valid(c)) check(c, topicBox.getText().toString().trim());
+            else say("What is copied is not a player link. A player link ends with ?t= and a long key.");
+        });
+        box.addView(paste);
+
+        box.addView(text("Or type the link:", 13, 0xFF9A9A9A));
+        linkBox = edit("https://….trycloudflare.com/?t=…", Store.link(this));
+        box.addView(linkBox);
+        go = button("Connect", false);
         go.setOnClickListener(v -> {
-            String l = link.getText().toString().trim();
-            if (!Store.valid(l)) { Toast.makeText(this, "That is not a player link (it must end with ?t=<key>).", Toast.LENGTH_LONG).show(); return; }
-            String t = topic.getText().toString().trim();
-            if (!t.isEmpty() && !t.matches("[A-Za-z0-9_-]{1,64}")) { Toast.makeText(this, "The ntfy topic may hold only letters, digits, - and _.", Toast.LENGTH_LONG).show(); return; }
-            Store.setLink(this, l); Store.setTopic(this, t);
-            AlertService.restart(this);
-            start();
+            String l = linkBox.getText().toString().trim();
+            if (!Store.valid(l)) { say("That is not a player link. It starts with http and ends with ?t= and a long key; the easiest way is to scan the QR code."); return; }
+            check(l, topicBox.getText().toString().trim());
         });
         box.addView(go);
+        problem = text("", 14, 0xFFF48771);
+        problem.setVisibility(android.view.View.GONE);
+        box.addView(problem);
+
+        box.addView(text("ntfy topic (optional): the app finds the player's new address through it after the computer restarts.", 13, 0xFF777777));
+        topicBox = edit("ntfy topic", Store.topic(this));
+        box.addView(topicBox);
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
         sv.addView(box);
         if (web != null && web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
         setContentView(sv);
+        offerClip();
+    }
+
+    /** Android lets an app read the clipboard only while it has the focus. */
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has && onSetup) offerClip();
+    }
+
+    private void offerClip() {
+        if (found == null) return;
+        String c = clip();
+        boolean ok = c != null && Store.valid(c);
+        found.setVisibility(ok ? android.view.View.VISIBLE : android.view.View.GONE);
+        useFound.setVisibility(ok ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (ok) { found.setText("A player link is copied on this phone:\n" + Uri.parse(c).getHost()); useFound.setTag(c); }
+    }
+
+    private String clip() {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) return null;
+            CharSequence s = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            return s == null ? null : s.toString().trim();
+        } catch (Exception e) { return null; }
+    }
+
+    /** Tries the link before keeping it, and says in plain words what is wrong. */
+    private void check(String link, String topic) {
+        if (!topic.isEmpty() && !topic.matches("[A-Za-z0-9_-]{1,64}")) { say("The ntfy topic may hold only letters, digits, - and _."); return; }
+        say(null);
+        setBusy(true);
+        new Thread(() -> {
+            String why = null;
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(Store.origin(link) + "/ping?t=" + Store.key(link)).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                int code = c.getResponseCode();
+                if (code == 403 || code == 429) why = "The computer answered, but this link's key is old or wrong. Show the QR code on the computer again and scan the new one.";
+                else if (code != 200) why = "The computer answered with an error (" + code + "). Try again in a moment.";
+            } catch (Exception e) {
+                String host = Uri.parse(link).getHost();
+                why = "Cannot reach the computer (" + host + "). Check that the player is open there and Phone anywhere or Phone over Wi-Fi is on."
+                    + (host != null && host.matches("(10|172|192)\\..*") ? " For a Wi-Fi link this phone must be on the same Wi-Fi as the computer." : "");
+            } finally { if (c != null) c.disconnect(); }
+            final String problemText = why;
+            runOnUiThread(() -> {
+                setBusy(false);
+                if (problemText != null) { say(problemText); return; }
+                Store.setLink(this, link); Store.setTopic(this, topic);
+                onSetup = false;
+                AlertService.restart(this);
+                start();
+            });
+        }, "claude-remote-check").start();
+    }
+
+    private void setBusy(boolean busy) {
+        if (go == null) return;
+        go.setEnabled(!busy); useFound.setEnabled(!busy);
+        go.setText(busy ? "Checking the link…" : "Connect");
+    }
+
+    private void say(String s) {
+        if (problem == null) { if (s != null) Toast.makeText(this, s, Toast.LENGTH_LONG).show(); return; }
+        problem.setText(s == null ? "" : s);
+        problem.setVisibility(s == null ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    private Button button(String label, boolean main) {
+        Button b = new Button(this);
+        b.setText(label); b.setAllCaps(false); b.setTextSize(16);
+        b.setTextColor(main ? 0xFFFFFFFF : 0xFFCCCCCC);
+        b.setBackgroundColor(main ? 0xFFD97757 : 0xFF3C3C3C);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        lp.setMargins(0, dp(8), 0, dp(8));
+        b.setLayoutParams(lp);
+        return b;
     }
 
     private TextView text(String s, int sp, int color) {
@@ -227,6 +339,27 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
             } catch (Exception ignored) {}
         }
+        // Xiaomi / Redmi / POCO: MIUI's own "Autostart" switch is off for new apps and
+        // blocks starting again after a phone restart or an update (seen on a Redmi 9 Power).
+        if (isXiaomi() && !Store.asked(this, "autostart")) {
+            Store.setAsked(this, "autostart");
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("One more switch on this phone")
+                .setMessage("Xiaomi phones stop apps from starting by themselves. Turn on Autostart for Claude Remote, so alerts keep coming after the phone restarts.")
+                .setPositiveButton("Open the switch", (d, w) -> openAutostart())
+                .setNegativeButton("Later", null)
+                .show();
+        }
+    }
+
+    static boolean isXiaomi() { String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(); return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco"); }
+
+    private void openAutostart() {
+        Intent[] tries = {
+            new Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())),
+        };
+        for (Intent i : tries) { try { startActivity(i); return; } catch (Exception ignored) {} }
     }
 
     @Override protected void onDestroy() {

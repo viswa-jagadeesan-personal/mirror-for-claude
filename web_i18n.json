@@ -592,7 +592,11 @@
   "Phone anywhere is off": "Teléfono en cualquier lugar desactivado",
   "New key made": "Nueva clave creada",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote suena por sí sola: se mantiene conectada al reproductor y muestra sus propias notificaciones con sonido, también con la app cerrada. Cambia el sonido en los ajustes del teléfono para Claude Remote.",
-  "Change link": "Cambiar enlace"
+  "Change link": "Cambiar enlace",
+  "Alerts that ring on this phone: open in the Claude Remote app": "Avisos que suenan en este teléfono: ábrelo en la app Claude Remote",
+  "Open app": "Abrir app",
+  "Copy link": "Copiar enlace",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "Enlace copiado: envíalo a tu teléfono, cópialo allí y toca Pegar en la app Claude Remote"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -1187,7 +1191,11 @@
   "Phone anywhere is off": "Celular em qualquer lugar está desligado",
   "New key made": "Nova chave criada",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "O Claude Remote toca sozinho: fica conectado ao player e mostra as próprias notificações com som, também com o app fechado. Mude o som nas configurações do celular para o Claude Remote.",
-  "Change link": "Trocar link"
+  "Change link": "Trocar link",
+  "Alerts that ring on this phone: open in the Claude Remote app": "Alertas que tocam neste telefone: abra no app Claude Remote",
+  "Open app": "Abrir app",
+  "Copy link": "Copiar link",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "Link copiado: envie-o para o seu telefone, copie-o lá e toque em Colar no app Claude Remote"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -1782,7 +1790,11 @@
   "Phone anywhere is off": "Téléphone partout est désactivé",
   "New key made": "Nouvelle clé créée",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote sonne tout seul : il reste connecté au lecteur et affiche ses propres notifications avec son, même application fermée. Changez le son dans les réglages du téléphone pour Claude Remote.",
-  "Change link": "Changer le lien"
+  "Change link": "Changer le lien",
+  "Alerts that ring on this phone: open in the Claude Remote app": "Des alertes qui sonnent sur ce téléphone : ouvrir dans l’app Claude Remote",
+  "Open app": "Ouvrir l’app",
+  "Copy link": "Copier le lien",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "Lien copié : envoyez-le à votre téléphone, copiez-le là-bas et touchez Coller dans l’app Claude Remote"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -2377,7 +2389,11 @@
   "Phone anywhere is off": "Handy überall ist aus",
   "New key made": "Neuer Schlüssel erstellt",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote klingelt selbst: Es bleibt mit dem Player verbunden und zeigt eigene Benachrichtigungen mit Ton, auch bei geschlossener App. Den Ton änderst du in den Handy-Einstellungen für Claude Remote.",
-  "Change link": "Link ändern"
+  "Change link": "Link ändern",
+  "Alerts that ring on this phone: open in the Claude Remote app": "Alarme, die auf diesem Telefon klingeln: in der App Claude Remote öffnen",
+  "Open app": "App öffnen",
+  "Copy link": "Link kopieren",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "Link kopiert: Schicken Sie ihn an Ihr Telefon, kopieren Sie ihn dort und tippen Sie in der App Claude Remote auf Einfügen"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -2972,7 +2988,11 @@
   "Phone anywhere is off": "どこでもスマホはオフです",
   "New key made": "新しいキーを作りました",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote は自分で鳴ります：プレーヤーに接続したまま、アプリを閉じていても音付きの独自の通知を表示します。音はスマホの設定の Claude Remote で変更できます。",
-  "Change link": "リンクを変更"
+  "Change link": "リンクを変更",
+  "Alerts that ring on this phone: open in the Claude Remote app": "この電話で鳴る通知：Claude Remote アプリで開く",
+  "Open app": "アプリを開く",
+  "Copy link": "リンクをコピー",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "リンクをコピーしました：電話に送り、そこでコピーして Claude Remote アプリの「貼り付け」をタップしてください"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -3567,7 +3587,11 @@
   "Phone anywhere is off": "随处用手机已关闭",
   "New key made": "已生成新密钥",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote 会自己响铃：它与播放器保持连接，即使应用已关闭，也会显示带声音的自有通知。可在手机设置中为 Claude Remote 更改提示音。",
-  "Change link": "更改链接"
+  "Change link": "更改链接",
+  "Alerts that ring on this phone: open in the Claude Remote app": "在这部手机上响铃的提醒：在 Claude Remote 应用中打开",
+  "Open app": "打开应用",
+  "Copy link": "复制链接",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "链接已复制：发送到你的手机，在手机上复制，然后在 Claude Remote 应用中点“粘贴”"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -4162,7 +4186,11 @@
   "Phone anywhere is off": "फ़ोन कहीं भी बंद है",
   "New key made": "नई कुंजी बन गई",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "Claude Remote खुद बजता है: यह प्लेयर से जुड़ा रहता है और ऐप बंद होने पर भी आवाज़ के साथ अपनी सूचनाएँ दिखाता है। आवाज़ फ़ोन की सेटिंग में Claude Remote के लिए बदलें।",
-  "Change link": "लिंक बदलें"
+  "Change link": "लिंक बदलें",
+  "Alerts that ring on this phone: open in the Claude Remote app": "इस फ़ोन पर बजने वाली सूचनाएँ: Claude Remote ऐप में खोलें",
+  "Open app": "ऐप खोलें",
+  "Copy link": "लिंक कॉपी करें",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "लिंक कॉपी हो गया: इसे अपने फ़ोन पर भेजें, वहाँ कॉपी करें, और Claude Remote ऐप में पेस्ट दबाएँ"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -4757,6 +4785,10 @@
   "Phone anywhere is off": "الهاتف من أي مكان متوقف",
   "New key made": "تم إنشاء مفتاح جديد",
   "Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone's settings for Claude Remote.": "يرنّ Claude Remote من تلقاء نفسه: يبقى متصلًا بالمشغّل ويعرض إشعاراته الخاصة بصوت، حتى والتطبيق مغلق. غيّر الصوت من إعدادات الهاتف لـ Claude Remote.",
-  "Change link": "تغيير الرابط"
+  "Change link": "تغيير الرابط",
+  "Alerts that ring on this phone: open in the Claude Remote app": "تنبيهات ترن على هذا الهاتف: افتح في تطبيق Claude Remote",
+  "Open app": "افتح التطبيق",
+  "Copy link": "نسخ الرابط",
+  "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app": "تم نسخ الرابط: أرسله إلى هاتفك، وانسخه هناك، ثم اضغط لصق في تطبيق Claude Remote"
  }
 }

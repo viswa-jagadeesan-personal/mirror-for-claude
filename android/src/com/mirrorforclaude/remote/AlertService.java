@@ -45,6 +45,7 @@ public class AlertService extends Service {
     private Thread worker;
     private final Map<String, String> before = new HashMap<>();
     private boolean first = true;
+    private volatile boolean refused = false;
     private String need = "";
 
     static void start(Context c) {
@@ -93,7 +94,8 @@ public class AlertService extends Service {
                 c.setReadTimeout(45000);   // the player sends a ping every 15 s
                 c.setRequestProperty("Accept", "text/event-stream");
                 c.setRequestProperty("Cache-Control", "no-cache");
-                if (c.getResponseCode() == 403) throw new IllegalStateException("key refused");
+                if (c.getResponseCode() == 403) { refused = true; throw new IllegalStateException("key refused"); }
+                refused = false;
                 if (c.getResponseCode() != 200) throw new IllegalStateException("answer " + c.getResponseCode());
                 status("Connected to Claude Mini Player");
                 fails = 0;
@@ -105,7 +107,8 @@ public class AlertService extends Service {
             } catch (Exception e) {
                 if (stop) break;
                 fails++;
-                status(fails < 3 ? "Connecting to Claude Mini Player…" : "Claude Mini Player is not reachable (the computer may be off)");
+                status(refused ? "The link's key is old: tap here, then scan the new QR code from the computer"
+                    : fails < 3 ? "Connecting to Claude Mini Player…" : "Claude Mini Player is not reachable (the computer may be off)");
                 if (fails >= 2) newerLink();
             } finally {
                 HttpURLConnection c = conn; if (c != null) c.disconnect(); conn = null;
@@ -192,7 +195,7 @@ public class AlertService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return b.setSmallIcon(android.R.drawable.stat_notify_chat).setContentIntent(pi).setColor(0xFFD97758).setShowWhen(true);
+        return b.setSmallIcon(R.drawable.ic_stat).setContentIntent(pi).setColor(0xFFD97758).setShowWhen(true);
     }
 
     private void channels() {

@@ -275,6 +275,11 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
   .copy { opacity: 1; }      /* no hover on a touch screen: the copy button always shows */
   #chats { max-height: min(176px, 38vh); }
 }
+#appBar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--edge); flex: none; }
+#appBar[hidden] { display: none; }
+#appBar .txt { flex: 1; min-width: 0; font-size: 12px; color: var(--fg); }
+#appBar .btn { text-decoration: none; white-space: nowrap; min-height: 32px; display: inline-flex; align-items: center; }
+#appBar .icon { min-width: 32px; min-height: 32px; }
 #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--bar); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; z-index: 40; }
 #toast.on { opacity: 1; }
 /* tiny view: one line */
@@ -297,6 +302,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <button class="icon" id="bTiny" title="Tiny view (M)" aria-label="Tiny view">–</button>
   <button class="icon" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button>
 </header>
+<div id="appBar" hidden><span class="txt" id="appTxt">Alerts that ring on this phone: open in the Claude Remote app</span><a class="btn main" id="appOpen" href="#">Open app</a><button class="icon" id="appNo" aria-label="Close" title="Close">×</button></div>
 <div id="usage" role="meter" aria-label="Weekly usage" aria-valuemin="0" aria-valuemax="100"><div class="row1"><span class="lab" id="usageLab">Weekly (7 day)</span><span class="pct" id="usagePct"></span></div><div class="track"><div class="fill" id="usageFill"></div></div></div>
 <div id="chats"></div>
 <div id="conv" tabindex="0"><div class="empty">Loading…</div></div>
@@ -335,6 +341,17 @@ const key = new URLSearchParams(location.search).get('t');
 const inApp = !!(window.ClaudeRemoteApp && window.ClaudeRemoteApp.isApp && window.ClaudeRemoteApp.isApp());
 const appMode = inApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let installAsk = null;   // Chrome's "install this app" offer, kept for the menu
+// In a phone's browser (Android): one tap moves this player into the Claude Remote
+// app (alerts that ring); a phone without the app gets it from this player instead.
+function appBar() {
+  const bar = $('appBar'); if (!bar) return;
+  let gone = false; try { gone = localStorage.getItem('mirror.appBar') === 'no'; } catch {}
+  if (inApp || !/Android/i.test(navigator.userAgent) || gone) { bar.hidden = true; return; }
+  const link = location.origin + '/?t=' + encodeURIComponent(key);
+  const apk = location.origin + '/claude-remote.apk?t=' + encodeURIComponent(key);
+  $('appOpen').href = 'intent://open?u=' + encodeURIComponent(link) + '#Intent;scheme=clauderemote;package=com.mirrorforclaude.remote;S.browser_fallback_url=' + encodeURIComponent(apk) + ';end';
+  bar.hidden = false;
+}
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installAsk = e; });
 addEventListener('appinstalled', () => { installAsk = null; toast(t('Installed: open Claude Player from the home screen')); });
 const swReady = (isSecureContext && 'serviceWorker' in navigator)
@@ -716,7 +733,7 @@ async function phoneSheet() {
     return;
   }
   const more = r.urls.slice(1).map((u) => '<div class="what mono" style="user-select:all">' + esc(u) + '</div>').join('');
-  sheet('<h3>' + t('Phone over Wi-Fi is on') + '</h3><div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera (same Wi-Fi). Or type the address:')) + '</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div>' + (more ? '<div class="msg">' + esc(t('Other addresses of this computer:')) + '</div>' + more : '') + '<div class="msg" id="lanState">' + esc(lanWords(r)) + '</div><div class="row"><button class="btn danger" id="lanOff">' + t('Turn off') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  sheet('<h3>' + t('Phone over Wi-Fi is on') + '</h3><div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera (same Wi-Fi). Or type the address:')) + '</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn" id="copyLink" data-link="' + esc(r.urls[0]) + '">' + t('Copy link') + '</button></div>' + (more ? '<div class="msg">' + esc(t('Other addresses of this computer:')) + '</div>' + more : '') + '<div class="msg" id="lanState">' + esc(lanWords(r)) + '</div><div class="row"><button class="btn danger" id="lanOff">' + t('Turn off') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
   // Keeps the firewall verdict and "phone connected" line fresh while the sheet is open.
   clearInterval(phoneSheet.timer);
   phoneSheet.timer = setInterval(async () => {
@@ -758,7 +775,7 @@ async function remoteSheet() {
     return;
   }
   const ready = r.url && r.reach === 'yes';
-  sheet('<h3>' + t('Phone anywhere is on') + '</h3>' + (ready ? '<div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera. It works on mobile data and any Wi-Fi. Or open this address:')) + '</div><div class="what mono" style="user-select:all;word-break:break-all">' + esc(r.url) + '</div>' : '') + '<div class="msg" id="remoteState">' + esc(remoteWords(r)) + '</div>' + opts + '<div class="row"><button class="btn danger" id="remoteOff">' + t('Turn off') + '</button><button class="btn" id="remoteKey">' + t('New key') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  sheet('<h3>' + t('Phone anywhere is on') + '</h3>' + (ready ? '<div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera. It works on mobile data and any Wi-Fi. Or open this address:')) + '</div><div class="what mono" style="user-select:all;word-break:break-all">' + esc(r.url) + '</div><div class="row"><button class="btn" id="copyLink" data-link="' + esc(r.url) + '">' + t('Copy link') + '</button></div>' : '') + '<div class="msg" id="remoteState">' + esc(remoteWords(r)) + '</div>' + opts + '<div class="row"><button class="btn danger" id="remoteOff">' + t('Turn off') + '</button><button class="btn" id="remoteKey">' + t('New key') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
   // Fresh state while the sheet is open; redrawn when the QR code becomes ready.
   remoteSheet.timer = setInterval(async () => {
     const el = $('remoteState'); if (!el) return clearInterval(remoteSheet.timer);
@@ -967,6 +984,8 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('header [title], #send [title], #send [placeholder], #send [aria-label], header [aria-label], #usage .lab')) {
     for (const at of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(at); if (!v) continue; const key = 'en' + at.replace(/-/g, ''); if (!el.dataset[key]) el.dataset[key] = v; el.setAttribute(at, t(el.dataset[key])); }
   }
+  for (const el of document.querySelectorAll('#appTxt, #appOpen')) { if (!el.dataset.en) el.dataset.en = el.textContent; el.textContent = t(el.dataset.en); }
+  appBar();
 }
 function setPrefs() {
   $('bList').setAttribute('aria-pressed', prefs.list);
@@ -1018,6 +1037,13 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-sheet="close"]') || e.target.id === 'sheet') return closeSheet();
   if (e.target.id === 'sgo') return runSearch();
   if (e.target.id === 'appSetup' && inApp) { window.ClaudeRemoteApp.setup(); return; }
+  if (e.target.id === 'appNo') { try { localStorage.setItem('mirror.appBar', 'no'); } catch {} $('appBar').hidden = true; return; }
+  if (e.target.id === 'copyLink') {
+    const l = e.target.dataset.link || '';
+    try { await navigator.clipboard.writeText(l); } catch { const x = document.createElement('textarea'); x.value = l; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); }
+    toast(t('Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app'));
+    return;
+  }
   if (e.target.id === 'pushOn' || e.target.id === 'pushOff' || e.target.id === 'pushTest') {
     const b = e.target; b.disabled = true;
     try {

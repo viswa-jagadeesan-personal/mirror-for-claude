@@ -1,0 +1,307 @@
+// The Claude Remote APK on a REAL Android phone over USB. A test player
+// (mirror_web.js with made-up chats and its own bridge) is reached by the
+// phone through `adb reverse` (127.0.0.1 only, nothing opened to the Wi-Fi),
+// through a small relay on this computer that the test can cut, like a lost
+// connection. Checks, with real taps on the phone:
+//   the player serves the APK; first-run screen; a typed link that is not a
+//   player link, one with an old key and one to a computer that is off, each
+//   with its plain-words message; the right link and Connect; Xiaomi's
+//   Autostart prompt and switch; the player page in the app; the service and
+//   its status line; each alert (needs your OK, question, finished, stopped)
+//   as a real phone notification, gone once answered, also with the app in
+//   the background; reconnecting after the connection drops; starting again
+//   after an update; following a new address; Chrome's "Open app" bar.
+//   node selftest/apk_phone_test.js [apk]
+// Needs: adb, a phone with USB debugging on, awake and unlocked (the test
+// never locks it or turns the screen off). Reads only THIS app's notifications.
+// Leaves the app installed with no link kept, and Xiaomi's Autostart switch on
+// for it (the app needs it after a phone restart).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn, spawnSync } = require('child_process');
+
+const root = path.join(__dirname, '..');
+const PKG = 'com.mirrorforclaude.remote';
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', 'claude-remote-1.0.0.apk'));
+const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const sh = (cmd) => (run(['shell', cmd]).stdout || '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let checks = 0; let fails = 0;
+const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 500) : ''}`); return !!ok; };
+const note = (s) => console.log('      ' + s);
+const waitFor = async (fn, ms, step = 150) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(step); } };
+
+// Only this app's notifications: { id, title, text } from `dumpsys notification`.
+function notes() {
+  const out = sh('dumpsys notification --noredact');
+  const list = [];
+  for (const block of out.split(/\n\s*NotificationRecord\(/).slice(1)) {
+    if (!block.includes(`pkg=${PKG}`)) continue;
+    const id = (/ id=(-?\d+)/.exec(block) || [])[1];
+    const title = (/android\.title=(?:String|SpannableString) \(([^\n]*)\)/.exec(block) || [])[1] || '';
+    const text = (/android\.text=(?:String|SpannableString) \(([^\n]*)\)/.exec(block) || [])[1] || '';
+    list.push({ id: Number(id), title, text });
+  }
+  return list;
+}
+const noteWith = (re) => notes().find((n) => re.test(n.title + ' | ' + n.text));
+const screen = () => (run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || '').replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';
+const resumed = () => front() === PKG;
+const serviceUp = () => /isForeground=true/.test(sh(`dumpsys activity services ${PKG}/.AlertService`));
+const nodes = (xml) => [...xml.matchAll(/<node [^>]*>/g)].map((m) => { const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]) || [0, 0, 0, 0, 0]; return { raw: m[0], text: (/ text="([^"]*)"/.exec(m[0]) || [])[1] || '', x1: +b[1], y1: +b[2], x2: +b[3], y2: +b[4], x: (+b[1] + +b[3]) >> 1, y: (+b[2] + +b[4]) >> 1 }; });
+const find = (xml, re) => nodes(xml).find((n) => re.test(n.raw));
+const tap = (n) => sh(`input tap ${n.x} ${n.y}`);
+const hasText = (xml, s) => xml.includes(s);
+
+// ---------------------------------------------------------------- made-up chats
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'apk-phone-'));
+const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
+const dir = path.join(projects, 'C--demo-site');
+fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(bridge, 'failed'), { recursive: true });
+fs.writeFileSync(path.join(work, 'settings.json'), '{}');
+const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+const U = (text, m) => ({ type: 'user', timestamp: at(m), cwd: 'C:\\demo\\site', entrypoint: 'claude-vscode', permissionMode: 'auto', message: { role: 'user', content: text } });
+const A = (m, stop, content) => ({ type: 'assistant', timestamp: at(m), message: { model: 'claude-opus-5-5', stop_reason: stop, content } });
+const rec = (id) => path.join(dir, id + '.jsonl');
+const write = (id, lines) => fs.writeFileSync(rec(id), lines.map((x) => JSON.stringify(x)).join('\n') + '\n');
+const add = (id, line) => fs.appendFileSync(rec(id), JSON.stringify(line) + '\n');
+const busy = (id, title) => write(id, [U(title, 1), A(0.5, 'tool_use', [{ type: 'tool_use', id: 't-' + id, name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }])]);
+busy('alpha', 'Make the phone app ring');
+busy('beta', 'Translate the settings page');
+
+const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MIRROR_DOWNLOADS: path.join(work, 'dl') };
+const hookEnv = { ...env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: '60000' };
+const runHook = (file, input) => new Promise((resolve) => { const h = spawn(process.execPath, [path.join(root, file)], { env: hookEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); let out = ''; h.stdout.on('data', (d) => { out += d; }); h.on('exit', () => resolve(out)); h.stdin.end(JSON.stringify(input)); });
+const request = (port, p, opts = {}) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port, path: p, method: opts.method || 'GET', headers: opts.headers || {} }, (res) => { const parts = []; res.on('data', (d) => parts.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) })); }); r.on('error', (e) => resolve({ status: 0, body: Buffer.from(String(e)) })); r.end(opts.body ? JSON.stringify(opts.body) : undefined); });
+
+// A relay the phone goes through: it can be cut and put back like a dropped connection.
+function relay(target) {
+  const socks = new Set(); let srv = null; let port = 0;
+  const make = () => http.createServer((req, res) => {
+    const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${target}` } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on('error', () => { try { res.destroy(); } catch {} });
+    req.pipe(up);
+  }).on('connection', (s) => { socks.add(s); s.on('close', () => socks.delete(s)); });
+  return {
+    async open() { srv = make(); await new Promise((r) => srv.listen(port, '127.0.0.1', r)); port = srv.address().port; return port; },
+    cut() { srv.close(); for (const s of socks) s.destroy(); socks.clear(); },
+    get port() { return port; },
+  };
+}
+
+(async () => {
+  if (!/\tdevice\b/.test(run(['devices']).stdout || '')) { console.log('SKIP  no phone connected over USB'); return; }
+  if (!fs.existsSync(apk)) { console.log(`FAIL  no APK at ${apk} (node android/build_apk.js)`); process.exitCode = 1; return; }
+  const awake = /mWakefulness=Awake/.test(sh('dumpsys power | grep mWakefulness')) && !/isKeyguardShowing=true|mDreamingLockscreen=true/.test(sh('dumpsys window | grep -E "isKeyguardShowing|mDreamingLockscreen"'));
+  if (!awake) { console.log('SKIP  the phone is asleep or locked; unlock it and run again (the test never unlocks it)'); return; }
+  const xiaomi = /xiaomi|redmi|poco/i.test(sh('getprop ro.product.manufacturer') + sh('getprop ro.product.brand'));
+  note(`phone: Android ${sh('getprop ro.build.version.release').trim()}, ${sh('getprop ro.product.model').trim()}${xiaomi ? ' (MIUI)' : ''}`);
+
+  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });
+  let said = ''; server.stdout.on('data', (d) => { said += d; });
+  let fake = null; let fakePort = 0; let port = 0; let rl = null; let cdp = null; const devPort = 9300 + Math.floor(Math.random() * 600);
+  try {
+    for (let i = 0; i < 100 && !/MIRROR_WEB_URL/.test(said); i++) await sleep(100);
+    const direct = (/MIRROR_WEB_URL (\S+)/.exec(said) || [])[1];
+    check('test player started', !!direct, said);
+    port = Number(new URL(direct).port); const key = new URL(direct).searchParams.get('t');
+    rl = relay(port); await rl.open();
+    const url = `http://127.0.0.1:${rl.port}/?t=${key}`;   // what the phone uses
+    run(['reverse', `tcp:${rl.port}`, `tcp:${rl.port}`]);
+
+    // ---- the player hands out the app
+    let r = await request(port, `/claude-remote.apk?t=${key}`);
+    check('player: serves the APK behind its key', r.status === 200 && r.body.length === fs.statSync(apk).size && /android\.package-archive/.test(r.headers['content-type']), `${r.status} ${r.body.length}`);
+    r = await request(port, `/claude-remote.apk?t=${'0'.repeat(36)}`);
+    check('player: no APK without the key', r.status === 403, r.status);
+
+    // ---- fresh install, first run
+    const inst = run(['install', '-r', apk], 120000);
+    check('APK installs on the phone', /Success/.test(inst.stdout), inst.stdout + inst.stderr);
+    sh(`pm clear ${PKG}`);
+    sh(`dumpsys deviceidle whitelist +${PKG}`);   // the one-time battery question is Android's own; skipped here
+    if (Number(sh('getprop ro.build.version.sdk').trim()) >= 33) sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+    sh(`am start -W -n ${PKG}/.MainActivity`);
+    await sleep(1500);
+    let xml = screen();
+    check('first run: the app opens in front', resumed(), front());
+    check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Claude Remote"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect"/), xml.slice(0, 400));
+
+    const typeAndConnect = async (link) => {
+      xml = screen();
+      const box = find(xml, /class="android\.widget\.EditText"/);
+      tap(box); await sleep(300);
+      sh('input keyevent KEYCODE_MOVE_END'); sh(`input keyevent ${Array(90).fill('KEYCODE_DEL').join(' ')}`);
+      sh(`input text '${link}'`); sh('input keyevent KEYCODE_BACK'); await sleep(400);
+      tap(find(screen(), /text="Connect"/));
+    };
+    await typeAndConnect('http://example.com/nokey'); await sleep(800);
+    xml = screen();
+    check('wrong link: says it is not a player link, stays on the screen', hasText(xml, 'That is not a player link') && !serviceUp(), xml.slice(0, 300));
+    await typeAndConnect(`http://127.0.0.1:${rl.port}/?t=${'1'.repeat(36)}`);
+    xml = await waitFor(() => { const x = screen(); return hasText(x, 'key is old') ? x : null; }, 12000, 400);
+    check('old key: "this link\'s key is old or wrong, scan the new QR code"', !!xml && !serviceUp());
+    await typeAndConnect(`http://127.0.0.1:9/?t=${'2'.repeat(36)}`);
+    xml = await waitFor(() => { const x = screen(); return hasText(x, 'Cannot reach the computer') ? x : null; }, 15000, 400);
+    check('computer off: "Cannot reach the computer ... check the player is open"', !!xml && !serviceUp());
+
+    // ---- the right link
+    let t0 = Date.now();
+    await typeAndConnect(url);
+    if (xiaomi) {
+      xml = await waitFor(() => { const x = screen(); return hasText(x, 'One more switch on this phone') ? x : null; }, 15000, 300);
+      check('Xiaomi: the app explains the Autostart switch once', !!xml);
+      if (xml) {
+        tap(find(xml, /text="(Open the switch|OPEN THE SWITCH)"/));
+        const page = await waitFor(() => { const x = screen(); return hasText(x, 'Claude Remote') && /securitycenter/.test(front()) ? x : null; }, 8000, 400);
+        check('Xiaomi: "Open the switch" opens the Autostart list with Claude Remote in it', !!page, front());
+        if (page) {
+          // Each row is named by its description; its own small switch sits on the right of that row.
+          const rowSwitch = (x) => { const row = find(x, /content-desc="Claude Remote"/); return row && nodes(x).find((n) => /checkable="true"/.test(n.raw) && !/content-desc="[^"]+"/.test(n.raw) && n.x1 > row.x && n.y > row.y1 && n.y < row.y2); };
+          const sw = rowSwitch(page);
+          if (sw && /checked="false"/.test(sw.raw)) { tap(sw); await sleep(1000); }
+          const after = rowSwitch(screen());
+          check('Xiaomi: Autostart is on for Claude Remote (only its own switch touched)', after && /checked="true"/.test(after.raw), after ? after.raw : 'row not found');
+          sh('input keyevent KEYCODE_BACK'); await sleep(800);
+        }
+      }
+    }
+    const pageUp = await waitFor(() => resumed() && /Make the phone app ring/.test(screen()), 20000, 400);
+    check('connect: the player page shows inside the app with the made-up chats', !!pageUp, front());
+    note(`link typed -> page with chats ${Date.now() - t0} ms (incl. the Autostart switch and reading the screen)`);
+    check('connect: the background service runs in the foreground', await waitFor(serviceUp, 6000));
+    check('connect: status line "Connected to Claude Mini Player"', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 8000)), JSON.stringify(notes()));
+    check('connect: the phone counts as an open player (hooks wait for it)', fs.existsSync(path.join(bridge, 'player_alive.txt')));
+    const icon = sh(`dumpsys notification --noredact | grep -A3 "pkg=${PKG}" | grep -o "icon=Icon([^)]*)" | head -1`);
+    check('connect: notifications carry the app\'s own spark icon (not Android\'s chat bubble)', /pkg=com\.mirrorforclaude\.remote/.test(icon) || /com\.mirrorforclaude\.remote/.test(icon), icon.trim());
+
+    // ---- needs your OK, while the app is in front
+    let t = Date.now();
+    let hook = runHook('permission_hook.js', { tool_name: 'Bash', tool_input: { command: 'npm run build', description: 'Build the site' }, session_id: 'alpha', cwd: 'C:\\demo\\site', hook_event_name: 'PermissionRequest' });
+    let n = await waitFor(() => noteWith(/Claude needs your OK/), 10000);
+    check('alert: "Claude needs your OK" rings on the phone with the step', n && /Build the site/.test(n.text), JSON.stringify(notes()));
+    note(`request -> phone notification ${Date.now() - t} ms (includes reading the phone's list, ~300 ms)`);
+    await request(port, `/permission?t=${key}`, { method: 'POST', headers: { 'X-Mirror-Key': key }, body: { action: 'allow' } });
+    let out = await hook;
+    check('alert: Allow sent -> Claude gets allow', /"behavior":"allow"/.test(out), out);
+    check('alert: the notification goes away once answered', await waitFor(() => !noteWith(/Claude needs your OK/), 6000));
+
+    // ---- in the background from here on
+    sh('input keyevent KEYCODE_HOME'); await sleep(1500);
+    check('background: app left (home screen in front)', !resumed());
+    t = Date.now();
+    hook = runHook('question_hook.js', { tool_name: 'AskUserQuestion', tool_use_id: 'q-apk', session_id: 'alpha', tool_input: { questions: [{ question: 'Which colour for the button?', header: 'Colour', options: [{ label: 'Blue' }, { label: 'Green' }] }] }, hook_event_name: 'PermissionRequest' });
+    n = await waitFor(() => noteWith(/Claude has a question/), 10000);
+    check('background: "Claude has a question" rings with the question', n && /Which colour for the button/.test(n.text), JSON.stringify(notes()));
+    note(`question -> phone ${Date.now() - t} ms`);
+    await request(port, `/question?t=${key}`, { method: 'POST', headers: { 'X-Mirror-Key': key }, body: { answers: { 'Which colour for the button?': 'Green' } } });
+    out = await hook;
+    check('background: the answer reaches Claude', /Green/.test(out), out);
+    check('background: the question notification goes away', await waitFor(() => !noteWith(/Claude has a question/), 6000));
+
+    t = Date.now();
+    add('alpha', { type: 'user', timestamp: at(0), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't-alpha', content: 'ok' }] } });
+    add('alpha', A(0, 'end_turn', [{ type: 'text', text: 'Done: the app rings.' }]));
+    n = await waitFor(() => noteWith(/Claude finished/), 15000);
+    check('background: "Claude finished" rings with the chat title', n && /Make the phone app ring/.test(n.text), JSON.stringify(notes()));
+    note(`finished -> phone ${Date.now() - t} ms`);
+
+    t = Date.now();
+    fs.writeFileSync(path.join(bridge, 'failed', 'beta.json'), JSON.stringify({ session: 'beta', error: 'rate_limit', words: 'Usage limit reached', time: new Date().toISOString() }));
+    n = await waitFor(() => noteWith(/Claude stopped/), 15000);
+    check('background: "Claude stopped" rings with the chat and reason', n && /Translate the settings page/.test(n.text), JSON.stringify(notes()));
+    note(`failed -> phone ${Date.now() - t} ms`);
+
+    // ---- the connection drops and comes back
+    rl.cut();
+    const lost = await waitFor(() => noteWith(/Connecting|not reachable/), 20000, 400);
+    check('drop: the status line says it is reconnecting', !!lost, JSON.stringify(notes()));
+    await sleep(3000);
+    await rl.open();
+    t = Date.now();
+    const back = await waitFor(() => noteWith(/Connected to Claude Mini Player/), 70000, 400);
+    check('drop: connected again by itself when the connection is back', !!back, JSON.stringify(notes()));
+    note(`reconnected ${Date.now() - t} ms after the connection came back (tries again after 2, 5, 15, 30, 60 s)`);
+    hook = runHook('permission_hook.js', { tool_name: 'Write', tool_input: { file_path: 'C:\\demo\\site\\a.txt', content: 'x' }, session_id: 'alpha', cwd: 'C:\\demo\\site', hook_event_name: 'PermissionRequest' });
+    n = await waitFor(() => noteWith(/Claude needs your OK/), 10000);
+    check('drop: alerts ring again after reconnecting', !!n, JSON.stringify(notes()));
+    await request(port, `/permission?t=${key}`, { method: 'POST', headers: { 'X-Mirror-Key': key }, body: { action: 'deny' } }); out = await hook;
+    check('drop: Deny reaches Claude', /"behavior":"deny"/.test(out), out);
+
+    // ---- an update (reinstall) starts the service again without opening the app
+    run(['install', '-r', apk], 120000);
+    check('update: after reinstalling, the service starts again by itself (no tap)', !!(await waitFor(serviceUp, 15000, 500)));
+    check('update: ... and connects', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+    check('update: the app itself stayed in the background', !resumed());
+
+    // ---- a new address comes in the stream: the app follows it
+    const fakeKey = 'ab'.repeat(20);
+    fake = http.createServer((req, res) => {
+      if (req.url.startsWith('/alerts')) { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`data: ${JSON.stringify({ chats: [], permission: null, question: null, quiet: null, link: url })}\n\n`); return; }
+      res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><title>old</title><body>OLD ADDRESS PAGE</body>');
+    });
+    await new Promise((res) => fake.listen(0, '127.0.0.1', res)); fakePort = fake.address().port;
+    run(['reverse', `tcp:${fakePort}`, `tcp:${fakePort}`]);
+    sh(`am start -W -a android.intent.action.VIEW -d 'clauderemote://open?u=${encodeURIComponent(`http://127.0.0.1:${fakePort}/?t=${fakeKey}`)}' ${PKG}`);
+    check('new address: an old link opened, the stream named the new one, the app moved to it', !!(await waitFor(() => /Make the phone app ring/.test(screen()), 20000, 500)));
+    check('new address: ... and the service connected to the new one', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)));
+    sh('input keyevent KEYCODE_HOME'); await sleep(800);
+
+    // ---- in Chrome on the phone: the "Open app" bar moves the player into the app
+    const { connect } = require('./web_visual.js');
+    sh(`am start -a android.intent.action.VIEW -d '${url}' com.android.chrome`);
+    await sleep(3500);
+    run(['forward', `tcp:${devPort}`, 'localabstract:chrome_devtools_remote']);
+    let pages = [];
+    for (let i = 0; i < 20 && !pages.some((p) => p.url.startsWith(url.split('?')[0])); i++) {
+      try { pages = await new Promise((res, rej) => http.get(`http://127.0.0.1:${devPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on('error', rej)); } catch { pages = []; }
+      if (!pages.some((p) => p.url.startsWith(url.split('?')[0]))) await sleep(500);
+    }
+    const page = pages.find((p) => p.url.startsWith(url.split('?')[0]));
+    if (check('Chrome: the player opened in the phone\'s Chrome', !!page)) {
+      cdp = await connect(page.webSocketDebuggerUrl);
+      const ev = async (expr) => (await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+      await ev(`localStorage.removeItem('mirror.appBar'); location.reload(); true`); await sleep(2500);
+      const bar = await ev(`(() => { const b = document.getElementById('appBar'), a = document.getElementById('appOpen'); const r = a.getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, href: a.href, text: b.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height, W: innerWidth, sw: document.documentElement.scrollWidth }; })()`);
+      check('Chrome: the "Open app" bar shows on Android, on screen, no sideways scroll', bar.shown && bar.x < bar.W && bar.sw <= bar.W && bar.h >= 28, JSON.stringify(bar));
+      check('Chrome: its link opens the app with this player, or downloads the app', /^intent:\/\/open\?u=.*#Intent;scheme=clauderemote;package=com\.mirrorforclaude\.remote;S\.browser_fallback_url=.*claude-remote\.apk/.test(bar.href), bar.href);
+      sh(`pm clear ${PKG}`);   // as a phone that has the app but never connected
+      t = Date.now();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bar.x, y: bar.y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const moved = await waitFor(() => {
+        if (!resumed()) return false;
+        const x = screen();
+        if (hasText(x, 'One more switch on this phone')) { tap(find(x, /text="(Later|LATER)"/)); return false; }   // a cleared app asks again
+        return /Make the phone app ring/.test(x);
+      }, 20000, 400);
+      check('Chrome: one tap on "Open app" -> the app opens straight on the player (no link typing)', !!moved, front());
+      note(`tap -> player in the app ${Date.now() - t} ms`);
+      sh('input keyevent KEYCODE_HOME'); await sleep(600);
+      sh(`am start -a android.intent.action.VIEW -d '${url}' com.android.chrome`); await sleep(1500);
+      await ev(`document.getElementById('appNo').click(); true`); await ev('location.reload(); true'); await sleep(2000);
+      check('Chrome: the bar\'s cross hides it for good on that phone', await ev(`document.getElementById('appBar').hidden`));
+      await ev(`localStorage.removeItem('mirror.appBar'); true`);
+      sh('input keyevent KEYCODE_HOME');
+    }
+  } catch (e) {
+    check('test ran to the end', false, e.stack);
+  } finally {
+    try { if (cdp) cdp.close(); } catch {}
+    sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`);   // the app stays installed, with no test link kept
+    sh(`dumpsys deviceidle whitelist -${PKG}`);
+    if (rl) run(['reverse', '--remove', `tcp:${rl.port}`]);
+    if (fakePort) run(['reverse', '--remove', `tcp:${fakePort}`]);
+    run(['forward', '--remove', `tcp:${devPort}`]);
+    if (fake) fake.close();
+    if (rl) rl.cut();
+    server.kill();
+    console.log(`\n${checks - fails}/${checks} passed${fails ? `, ${fails} FAILED` : ''}`);
+    process.exitCode = fails ? 1 : 0;
+    setTimeout(() => process.exit(), 500);
+  }
+})();

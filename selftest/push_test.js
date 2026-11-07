@@ -90,7 +90,11 @@ function checkVapid(header, endpoint, publicKey) {
   const png = appIcon.png(192);
   check('icon: a real PNG 192 x 192', png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 192 && png.readUInt32BE(20) === 192);
   const px = (() => { const idat = png.subarray(png.indexOf('IDAT') + 4, png.length - 16); const raw = zlib.inflateSync(idat); const at = (x, y) => { const o = y * (192 * 3 + 1) + 1 + x * 3; return [raw[o], raw[o + 1], raw[o + 2]]; }; return { corner: at(2, 2), disc: at(96, 40), mark: at(96, 96) }; })();
-  check('icon: dark corner, orange disc, white play mark', px.corner.join() === '37,37,38' && px.disc.join() === '217,119,88' && px.mark.join() === '255,255,255', JSON.stringify(px));
+  // Claude's spark: cream #FAF9F5 on Claude's orange #D97757, edge to edge (phones cut their own shape).
+  check('icon: Claude\'s orange to the edges, cream spark in the middle', px.corner.join() === '217,119,87' && px.disc.join() === '217,119,87' && px.mark.join() === '250,249,245', JSON.stringify(px));
+  const mask = appIcon.maskPng(48); const mraw = zlib.inflateSync(mask.subarray(mask.indexOf('IDAT') + 4, mask.length - 16));
+  const alpha = (x, y) => mraw[y * (48 * 4 + 1) + 1 + x * 4 + 3];
+  check('icon: status-bar spark is white on see-through (Android uses its shape)', mask[25] === 6 && alpha(0, 0) === 0 && alpha(24, 24) === 255, `${mask[25]} ${alpha(0, 0)} ${alpha(24, 24)}`);
   check('icon: 512 drawn in time', (() => { const t = Date.now(); appIcon.png(512); return Date.now() - t < 2000; })());
   fs.writeFileSync(path.join(work, 'icon512.png'), appIcon.png(512));
 

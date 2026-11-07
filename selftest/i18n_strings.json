@@ -132,5 +132,9 @@
  "contrast",
  "dark",
  "light",
- "system"
+ "system",
+ "Alerts that ring on this phone: open in the Claude Remote app",
+ "Open app",
+ "Copy link",
+ "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app"
 ]

@@ -32,9 +32,21 @@ const bt = path.join(sdk, 'build-tools', newest(path.join(sdk, 'build-tools'), /
 const plat = newest(path.join(sdk, 'platforms'), /^android-(3[4-9]|[4-9]\d)$/);
 if (!plat) fail('Android platform 34 or newer not found in the SDK (sdkmanager "platforms;android-35").');
 const androidJar = path.join(sdk, 'platforms', plat, 'android.jar');
-const exe = (n) => path.join(bt, n + (win ? (/^(d8|apksigner)$/.test(n) ? '.bat' : '.exe') : ''));
+function vscodeJdks() {
+  const found = [];
+  for (const base of ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'].map((d) => path.join(os.homedir(), d, 'extensions')).filter(exists)) {
+    for (const ext of fs.readdirSync(base).filter((x) => /^redhat\.java-/.test(x)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))) {
+      const jre = path.join(base, ext, 'jre');
+      if (exists(jre)) for (const v of fs.readdirSync(jre)) found.push(path.join(jre, v));
+    }
+  }
+  return found;
+}
+const exe = (n) => path.join(bt, n +(win ? (/^(d8|apksigner)$/.test(n) ? '.bat' : '.exe') : ''));
 const jdkHome = [process.env.JAVA_HOME, ...(win ? [path.join(process.env.LOCALAPPDATA || '', 'mirror-build')].filter(exists).flatMap((d) => fs.readdirSync(d).filter((x) => /^jdk/i.test(x)).map((x) => path.join(d, x))) : []),
-  win && path.join(process.env.ProgramFiles || '', 'Android', 'Android Studio', 'jbr'), '/Applications/Android Studio.app/Contents/jbr/Contents/Home', '/opt/android-studio/jbr']
+  win && path.join(process.env.ProgramFiles || '', 'Android', 'Android Studio', 'jbr'), '/Applications/Android Studio.app/Contents/jbr/Contents/Home', '/opt/android-studio/jbr',
+  // VS Code's Java add-on (redhat.java) brings a full JDK with javac: used when nothing else is there.
+  ...vscodeJdks()]
   .find((p) => p && exists(path.join(p, 'bin', win ? 'javac.exe' : 'javac')));
 const jbin = (n) => jdkHome ? path.join(jdkHome, 'bin', n + (win ? '.exe' : '')) : n;
 const javaOk = spawnSync(jbin('javac'), ['-version'], { encoding: 'utf8', windowsHide: true });
@@ -56,6 +68,9 @@ fs.cpSync(path.join(here, 'res'), path.join(out, 'res'), { recursive: true });
 for (const [dir, size] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) {
   fs.mkdirSync(path.join(out, 'res', `mipmap-${dir}`), { recursive: true });
   fs.writeFileSync(path.join(out, 'res', `mipmap-${dir}`, 'ic_launcher.png'), appIcon.png(size));
+  // status bar / notification icon: the white spark (Android uses its shape only)
+  fs.mkdirSync(path.join(out, 'res', `drawable-${dir}`), { recursive: true });
+  fs.writeFileSync(path.join(out, 'res', `drawable-${dir}`, 'ic_stat.png'), appIcon.maskPng(size / 2));
 }
 run(exe('aapt2'), ['compile', '--dir', path.join(out, 'res'), '-o', path.join(out, 'res.zip')], 'aapt2 compile');
 const unsigned = path.join(out, 'app-unsigned.apk');

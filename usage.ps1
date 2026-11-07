@@ -45,7 +45,8 @@ $usageSize = {
     if ($script:usageUsed -lt 0) { return }
     $w = $usageTrack.ActualWidth
     if ($w -le 0) { return }
-    $usageFill.Width = [Math]::Max(3, [Math]::Round($w * $script:usageUsed / 100))
+    # 0% = empty; anything above stays visible as a 3 px sliver.
+    $usageFill.Width = if ($script:usageUsed -le 0) { 0 } else { [Math]::Max(3, [Math]::Round($w * $script:usageUsed / 100)) }
 }
 $usageTrack.Add_SizeChanged({ try { & $usageSize } catch { } })
 

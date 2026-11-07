@@ -60,6 +60,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_copy.log" '^(FAIL|copy)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_copy.log"
 
+'=== weekly usage bar and minimized chats ==='
+& "$here\tests_usage.ps1" *> "$work\data\tests_usage.log"
+& $show "$work\data\tests_usage.log" '^(FAIL|usage bar)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_usage.log"
+
 '=== smart helpers (info line, alerts, red box, undo, search, control room, preview, voice) ==='
 & "$here\tests_smart.ps1" *> "$work\data\tests_smart.log"
 & $show "$work\data\tests_smart.log" '^(FAIL|smart)|RIG-ERROR|did not answer|Exception'

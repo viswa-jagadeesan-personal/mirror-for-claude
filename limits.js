@@ -34,7 +34,11 @@ function token() {
   const file = process.env.MINI_PLAYER_CREDENTIALS || path.join(claudeDir(), '.credentials.json');
   let c = readJson(file);
   if (!c && process.platform === 'darwin' && !process.env.MINI_PLAYER_CREDENTIALS) {
-    try { c = JSON.parse(execFileSync('security', ['find-generic-password', '-s', 'Claude Code-credentials', '-w'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch {}
+    // Claude Code's own name for it; with CLAUDE_CONFIG_DIR set it adds the
+    // first 8 hex signs of that folder's SHA-256 (as Claude Code 2.1 does).
+    const dirSet = process.env.CLAUDE_CONFIG_DIR;
+    const service = 'Claude Code-credentials' + (dirSet ? '-' + require('crypto').createHash('sha256').update(dirSet.normalize('NFC')).digest('hex').slice(0, 8) : '');
+    try { c = JSON.parse(execFileSync('security', ['find-generic-password', '-s', service, '-w'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch {}
   }
   const o = c && c.claudeAiOauth;
   if (!o || !o.accessToken) return null;

@@ -597,7 +597,7 @@ $tinyRender = {
             $tr.Width = 24; $tr.Height = 3; $tr.CornerRadius = 1.5; $tr.Background = & $featBrush '#FF4A4A4B'; $tr.VerticalAlignment = 'Center'
             $fi = New-Object System.Windows.Controls.Border
             $fi.Height = 3; $fi.CornerRadius = 1.5; $fi.Background = & $featBrush '#FFD97758'; $fi.HorizontalAlignment = 'Left'
-            $fi.Width = [Math]::Max(2, [Math]::Round(24 * $script:usageTiny / 100))
+            $fi.Width = if ($script:usageTiny -le 0) { 0 } else { [Math]::Max(2, [Math]::Round(24 * $script:usageTiny / 100)) }
             $tr.Child = $fi
             [void]$tinyRow.Children.Add($tr)
         }

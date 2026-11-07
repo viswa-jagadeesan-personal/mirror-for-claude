@@ -437,6 +437,7 @@ function drawUsage() {
   const p = Math.max(0, Math.min(100, Math.round(w.used)));
   $('usagePct').textContent = p + '%';
   $('usageFill').style.width = p + '%';
+  $('usageFill').style.minWidth = p > 0 ? '3px' : '0';   // 0% = empty, 1% = still a sliver
   el.setAttribute('aria-valuenow', p);
   const five = L.five_hour ? '\n5-hour window: ' + L.five_hour.used + '% used' + (L.five_hour.resets_at ? ', resets ' + resetWords(L.five_hour.resets_at) : '') : '';
   el.title = 'Weekly limit (7 days): ' + p + '% used, ' + (100 - p) + '% left' + (w.resets_at ? '\nResets ' + resetWords(w.resets_at) : '') + five + '\nUpdated ' + resetWords(L.time).replace(/^today /, '');

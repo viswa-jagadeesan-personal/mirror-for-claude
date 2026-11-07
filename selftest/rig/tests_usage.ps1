@@ -39,7 +39,7 @@ Shot 'usage_dark_93'
 # ---------------------------------------------------------------- fills from the left, any level
 foreach ($p in 1, 8, 50, 100, 0) {
     Limits $p; Apply; $s = State
-    $want = [Math]::Max(3, [Math]::Round($s.track * $p / 100))
+    $want = if ($p -eq 0) { 0 } else { [Math]::Max(3, [Math]::Round($s.track * $p / 100)) }
     Check "usage: $p% fills $want px of $($s.track)" ([Math]::Abs($s.fill - $want) -le 1 -and $s.pct -eq "$p%") "fill $($s.fill), text $($s.pct)"
     if ($p -in 1, 50, 100) { Shot "usage_dark_$p" }
 }

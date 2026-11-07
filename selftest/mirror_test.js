@@ -63,6 +63,23 @@ check('mirror: the panel\'s text grey #CCCCCC', r.stdout.includes('\x1b[38;2;204
 r = spawnSync(process.execPath, [mirror, '--once', '--width', '100', '--projects', projects, '--bridge', bridge], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
 check('mirror: NO_COLOR turns colours off', !r.stdout.includes('\x1b[38;2'), 'colours found');
 
+// 4b. Weekly usage line (limits.js numbers in the bridge) and minimized chats.
+r = run();
+check('mirror: no numbers = no weekly line', !/Weekly \(7 day\)/.test(r.stdout));
+fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Date().toISOString(), seven_day: { used: 93, resets_at: new Date(Date.now() + 86400000).toISOString() }, five_hour: null }));
+for (const w of [40, 80, 100, 160]) {
+  const rw = spawnSync(process.execPath, [mirror, '--once', '--no-color', '--width', String(w), '--height', '30', '--projects', projects, '--bridge', bridge], { encoding: 'utf8' });
+  const line = rw.stdout.split('\n').find((l) => l.startsWith('Weekly (7 day)')) || '';
+  const used = (line.match(/━/g) || []).length; const left = (line.match(/─/g) || []).length;
+  check(`mirror: weekly line at ${w} columns is 93% used, fits, ends with 93%`, line && [...line].length === w && / 93%$/.test(line) && Math.abs(used / (used + left) - 0.93) < 0.03, `${[...line].length}: ${line}`);
+  check(`mirror: no line wider than ${w} columns`, rw.stdout.split('\n').every((l) => [...l].length <= w), rw.stdout.split('\n').filter((l) => [...l].length > w).join(' | '));
+}
+r = run('--keys', 'c');
+check('mirror: c minimizes the chats (heading only)', /CHATS \(\d+\).*\(c shows them\)/.test(r.stdout) && !/Fixed the \*\*login\*\* bug\.\s+site/.test(r.stdout.split('CHATS')[1].split('───')[0]), r.stdout.slice(0, 600));
+r = run('--tiny');
+check('mirror: tiny line shows the weekly use', / 93% ━+─*$/.test(r.stdout.trim()), r.stdout);
+fs.unlinkSync(path.join(bridge, 'limits.json'));
+
 // 5. Tiny view.
 r = run('--tiny');
 check('mirror: tiny view is one line', r.stdout.trim().split('\n').length === 1, r.stdout);

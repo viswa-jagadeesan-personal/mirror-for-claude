@@ -88,6 +88,12 @@ and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
   the staging area and ignored files are never touched). The smart menu lists
   the snapshots, says what would change and asks before putting files back;
   how things were before the undo is saved too.
+- **Weekly usage bar** right under the top bar: how much of your plan's 7-day
+  limit is used, filling from left to right, with the reset time on hover. The
+  real number from Claude (the one `/usage` shows), asked at most every 5
+  minutes with the login Claude Code saved; nothing is shown for API-key use.
+  The chat list can be minimized with the arrow next to **All** (`c` in the
+  terminal player).
 - **Info line**: about how long the task still needs (from Claude's to-do list
   or earlier tasks), what the task cost and the 5-hour usage window with its
   reset time. Costs are API-price estimates.

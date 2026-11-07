@@ -200,7 +200,8 @@ async function main() {
     report.push(`${r.problems.length ? 'FAIL' : 'ok  '}  ${label}  ${r.info.usage || ''}  worst text ${r.info.worstContrast}` + r.problems.map((p) => '\n        - ' + p).join(''));
     return r;
   };
-  const click = (sel) => run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'missing'; e.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 'ok'; })()`);
+  // Waits up to 5 s for the element (the page draws after its first state arrives), then clicks it.
+  const click = (sel) => run(`new Promise((done) => { const t0 = Date.now(); const go = () => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) { e.dispatchEvent(new MouseEvent('click', { bubbles: true })); return done('ok'); } if (Date.now() - t0 > 5000) return done('missing'); setTimeout(go, 50); }; go(); })`);
   try {
     for (const theme of themes) {
       for (const size of sizes) {
@@ -253,6 +254,15 @@ async function main() {
     fs.writeFileSync(path.join(bridge, 'question.json'), JSON.stringify({ id: 'q1', session: 'working', input: { questions: [{ question: 'Which theme should be the default?', header: 'Theme', multiSelect: false, options: [{ label: 'Dark', description: 'Like VS Code dark' }, { label: 'Light', description: 'Bright' }, { label: 'System', description: 'Follow the computer' }] }, { question: 'Show the weekly bar?', header: 'Usage', options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] } }));
     for (const theme of [themes[2], themes[3]]) { await load(sizes[0], theme); await audit(`${theme.n} phone360 question`); await shot(`${theme.n}_phone360_question`); }
     fs.unlinkSync(path.join(bridge, 'question.json'));
+    // A new week: 0% is an empty track (no sliver), 1% a 3 px sliver.
+    for (const [used, want] of [[0, 0], [1, 0.01], [50, 0.5]]) {
+      fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Date().toISOString(), seven_day: { used, resets_at: new Date(Date.now() + 86400000).toISOString() }, five_hour: null }));
+      await load(sizes[3], themes[2]);
+      const r = await run(`(() => { const t = document.querySelector('#usage .track').getBoundingClientRect().width; const f = document.getElementById('usageFill').getBoundingClientRect().width; return { t, f, pct: document.getElementById('usagePct').textContent }; })()`);
+      const expect = used === 0 ? 0 : Math.max(3, r.t * want);   // never less than a 3 px sliver
+      if (Math.abs(r.f - expect) > 1 || r.pct !== used + '%') { problems++; report.push(`FAIL  ${used}% should fill ${expect.toFixed(1)} px: ${JSON.stringify(r)}`); } else report.push(`ok    ${used}% fills ${r.f.toFixed(1)} of ${r.t} px`);
+      if (used === 0) await shot('dark_window440_usage0');
+    }
     // No numbers: no bar, nothing else moves.
     fs.unlinkSync(path.join(bridge, 'limits.json'));
     await load(sizes[3], themes[2]);

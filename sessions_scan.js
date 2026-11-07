@@ -239,8 +239,15 @@ const alive = path.join(bridge, 'player_alive.txt');
 const beat = path.join(bridge, 'sessions_alive.txt');
 const started = Date.now();
 let last = ''; let lastBeat = 0;
+// An update of this file or of limits.js: stop, so the player starts the new
+// code within about 20 s (it restarts a scanner whose heartbeat is gone).
+// Before, an old scanner kept running across player restarts for as long as
+// a player stayed open, and new features of the scanner never arrived.
+const codeStamp = () => ['sessions_scan.js', 'limits.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const startedStamp = codeStamp();
 function tick() {
   try {
+    if (Date.now() - lastBeat > 4000 && codeStamp() !== startedStamp) { try { if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) fs.unlinkSync(pidFile); } catch {} process.exit(0); }
     let aliveAge = Infinity;
     try { aliveAge = Date.now() - fs.statSync(alive).mtimeMs; } catch {}
     if (aliveAge > 20000 && Date.now() - started > 30000) { try { if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) fs.unlinkSync(pidFile); } catch {} process.exit(0); }

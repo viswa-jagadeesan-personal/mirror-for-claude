@@ -31,6 +31,28 @@ check('a missing folder is skipped, a folder named twice counted once', c.length
 const code = fs.readFileSync(path.join(__dirname, '..', 'sessions_scan.js'), 'utf8');
 check('WSL: only RUNNING Linux systems are asked (never woken), Docker\'s own skipped, every 30 s', /'-l', '--running', '-q'/.test(code) && /docker-desktop/.test(code) && /< 30000/.test(code));
 
+// ---- helper agents and background commands under their chat
+const H = path.join(work, 'helpers', 'C--h'); fs.mkdirSync(H, { recursive: true });
+const ts = (s) => new Date(Date.now() - s * 1000).toISOString();
+const lines = [
+  { type: 'user', timestamp: ts(60), cwd: 'C:\\h', message: { role: 'user', content: 'Build it all' } },
+  { type: 'assistant', timestamp: ts(55), message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'npm run build', description: 'Build the site', run_in_background: true } }] } },
+  { type: 'user', timestamp: ts(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u1', content: 'Command running in background with ID: b1. Output is being written to: x' }] } },
+  { type: 'assistant', timestamp: ts(50), message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u2', name: 'Agent', input: { description: 'Write the QR maker', run_in_background: true } }] } },
+  { type: 'user', timestamp: ts(49), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u2', content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: a9 (internal ID)' }] }] } },
+  { type: 'assistant', timestamp: ts(40), message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u3', name: 'Agent', input: { description: 'Check the phone page' } }] } },
+];
+fs.writeFileSync(path.join(H, 'h1.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+const scanH = () => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'sessions_scan.js'), '--once', '--projects', path.join(work, 'helpers'), '--bridge', bridge], { encoding: 'utf8', env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_NO_CODEX: '1', MINI_PLAYER_NO_WSL: '1' } }).stdout).chats[0];
+let h = scanH();
+const names = (h.helpers || []).map((x) => `${x.kind}:${x.text}`).sort().join(' | ');
+check('helpers: an agent Claude waits for, a background agent and a background command', names === 'agent:Check the phone page | agent:Write the QR maker | command:Build the site', names);
+fs.appendFileSync(path.join(H, 'h1.jsonl'), JSON.stringify({ type: 'user', timestamp: ts(5), message: { role: 'user', content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>' } }) + '\n');
+h = scanH();
+check('helpers: a background job that reported "completed" is gone', !(h.helpers || []).some((x) => x.text === 'Build the site') && (h.helpers || []).some((x) => x.text === 'Write the QR maker'), JSON.stringify(h.helpers));
+const term = spawnSync(process.execPath, [path.join(__dirname, '..', 'mirror.js'), '--once', '--no-color', '--width', '80', '--height', '30', '--projects', path.join(work, 'helpers'), '--bridge', bridge], { encoding: 'utf8', env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_NO_CODEX: '1' } }).stdout;
+check('helpers: the terminal player shows them as a tree under the chat', /↳ Agent: Write the QR maker/.test(term), term.slice(0, 500));
+
 try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
 console.log(`extra roots: ${checks} checks, ${fails} failed`);
 process.exitCode = fails ? 1 : 0;

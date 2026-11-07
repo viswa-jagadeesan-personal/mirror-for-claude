@@ -85,7 +85,7 @@ function state() {
   return {
     chats: chats.map((c) => {
       const now = asking(c) && c.state !== 'approval';
-      return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude' };
+      return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [] };
     }),
     followed: mine ? mine.path : '', pinned, items,
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
@@ -155,6 +155,59 @@ function openFile(f) {
     const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', f]] : process.platform === 'darwin' ? ['open', [f]] : ['xdg-open', [f]];
     spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {}
+}
+// ">_": bring a chat's own window to the front, on any system.
+//   VS Code chats: `code <folder>` focuses the window that has the folder open.
+//   Terminal chats: macOS iTerm2 / Ghostty / Terminal (AppleScript), Linux
+//   wmctrl or xdotool (window title holding the folder's name), Windows the
+//   window whose title holds it (WScript.Shell AppActivate).
+// Programs get their words as separate arguments (never one shell line).
+// MIRROR_JUMP_DRYRUN=1 (tests) returns the command instead of running it;
+// MIRROR_JUMP_PLATFORM pretends another system.
+function jumpPlan(chat) {
+  const plat = process.env.MIRROR_JUMP_PLATFORM || process.platform;
+  const cwd = String(chat.cwd || ''); const name = cwd.split(/[\\/]/).filter(Boolean).pop() || String(chat.project || '');
+  const has = (cmd) => { if (process.env.MIRROR_JUMP_DRYRUN) return !/^(wmctrl)$/.test(cmd) || process.env.MIRROR_JUMP_HAS === cmd; const r = spawnSync(plat === 'win32' ? 'where' : 'which', [cmd], { stdio: 'ignore', windowsHide: true }); return r.status === 0; };
+  if (/vscode|cursor|windsurf/i.test(String(chat.entrypoint || '')) || !chat.entrypoint) {
+    if (!cwd) return { error: 'This chat has no folder to open.' };
+    // Windows: Code.exe itself (code.cmd would need a shell, which could read
+    // the folder name as commands); it sits one folder above bin\code.cmd.
+    if (plat === 'win32') {
+      let exe = 'Code.exe';
+      if (!process.env.MIRROR_JUMP_DRYRUN) {
+        const w = spawnSync('where', ['code.cmd'], { encoding: 'utf8', windowsHide: true });
+        const cmdPath = String(w.stdout || '').split(/\r?\n/).find((l) => l.trim());
+        if (cmdPath) exe = path.join(path.dirname(cmdPath.trim()), '..', 'Code.exe');
+        if (!fs.existsSync(exe)) return { error: 'VS Code was not found (its "code" command is missing from PATH).' };
+      }
+      return { cmd: exe, args: [cwd], how: 'VS Code' };
+    }
+    return { cmd: 'code', args: [cwd], how: 'VS Code' };
+  }
+  if (plat === 'darwin') {
+    const app = ['iTerm2', 'Ghostty', 'Terminal'].find((a) => process.env.MIRROR_JUMP_DRYRUN ? a === (process.env.MIRROR_JUMP_APP || 'Terminal') : spawnSync('pgrep', ['-x', a === 'iTerm2' ? 'iTerm2' : a], { stdio: 'ignore' }).status === 0) || 'Terminal';
+    return { cmd: 'osascript', args: ['-e', `tell application "${app}" to activate`], how: app };
+  }
+  if (plat === 'linux') {
+    if (has('wmctrl')) return { cmd: 'wmctrl', args: ['-a', name], how: 'wmctrl' };
+    return { cmd: 'xdotool', args: ['search', '--name', name, 'windowactivate'], how: 'xdotool' };
+  }
+  const safe = name.replace(/'/g, "''");
+  return { cmd: 'powershell.exe', args: ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate('${safe}') | Out-Null`], how: 'window title' };
+}
+function jump(chatPath) {
+  const chat = chats.find((c) => c.path === chatPath);
+  if (!chat) return { ok: false, error: 'That chat is not in the list any more.' };
+  const plan = jumpPlan(chat);
+  if (plan.error) return { ok: false, error: plan.error };
+  if (process.env.MIRROR_JUMP_DRYRUN) return { ok: true, how: plan.how, cmd: plan.cmd, args: plan.args };
+  try {
+    const p = spawn(plan.cmd, plan.args, { detached: true, stdio: 'ignore', windowsHide: true, shell: false });
+    p.on('error', (e) => note(`jump: ${plan.cmd} failed (${e.code || e.message})`));
+    p.unref();
+  } catch (e) { return { ok: false, error: `Could not run ${plan.cmd}: ${e.message}` }; }
+  note(`jump: ${plan.how} for ${path.basename(chat.path)}`);
+  return { ok: true, how: plan.how };
 }
 function smartAction(data) {
   const followed = pinned || viewCache.path;
@@ -357,6 +410,7 @@ async function main() {
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
+      if (u.pathname === '/jump' && local) return sendJson(200, jump(String(data.path || '')));
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
         if (!local && /^undo/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });

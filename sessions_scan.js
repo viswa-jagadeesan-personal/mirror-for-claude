@@ -66,6 +66,7 @@ function typed(content) {
   text = text.replace(/<(ide_[a-z_]+|system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, ' ').replace(/\s+/g, ' ').trim();
   return text;
 }
+const resultText = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === 'string' ? x.text : '')).join(' ') : '');
 const short = (text, max) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 3)}...` : t; };
 function describe(name, input) {
   input = input || {};
@@ -82,7 +83,9 @@ function describe(name, input) {
 
 // Walks a chat's newest entries the way the player does and says where it stands.
 function readState(entries) {
-  const s = { state: 'waiting', since: 0, activity: '', finished: 0, interrupted: false, compactDone: 0, asking: false, pending: new Map() };
+  // pending: steps not answered yet; bg: helpers and commands still running in
+  // the background (they answer at once and report later with their id).
+  const s = { state: 'waiting', since: 0, activity: '', finished: 0, interrupted: false, compactDone: 0, asking: false, pending: new Map(), bg: new Map() };
   for (const e of entries) {
     const at = Date.parse(e.timestamp || '') || 0;
     if (e.type === 'ai-title' && e.aiTitle) { s.aiTitle = String(e.aiTitle); continue; }
@@ -95,7 +98,7 @@ function readState(entries) {
     const content = e.message && e.message.content;
     if (e.type === 'assistant') {
       for (const b of Array.isArray(content) ? content : []) {
-        if (b.type === 'tool_use') { s.pending.set(b.id, b.name); s.activity = describe(String(b.name || ''), b.input); s.asking = b.name === 'AskUserQuestion'; }
+        if (b.type === 'tool_use') { s.pending.set(b.id, { name: b.name, input: b.input || {}, at }); s.activity = describe(String(b.name || ''), b.input); s.asking = b.name === 'AskUserQuestion'; }
         else if (b.type === 'text' && String(b.text || '').trim()) s.lastReply = short(b.text, 160);
       }
       const reason = e.message && e.message.stop_reason;
@@ -106,8 +109,23 @@ function readState(entries) {
       s.since = at || s.since;
     } else if (e.type === 'user') {
       let result = false;
-      for (const b of Array.isArray(content) ? content : []) if (b && b.type === 'tool_result') { result = true; s.pending.delete(b.tool_use_id); }
+      for (const b of Array.isArray(content) ? content : []) {
+        if (!b || b.type !== 'tool_result') continue;
+        result = true;
+        const step = s.pending.get(b.tool_use_id); s.pending.delete(b.tool_use_id);
+        if (!step) continue;
+        // Started in the background: it goes on after this answer.
+        const said = resultText(b.content);
+        const bgId = (/running in background with ID:\s*([\w-]+)/i.exec(said) || /\bagentId:\s*([\w-]+)/.exec(said) || [])[1];
+        if (bgId) s.bg.set(bgId, { kind: step.name === 'Agent' || step.name === 'Task' ? 'agent' : 'command', text: short(step.input.description || step.input.command || step.name, 70), at });
+      }
       const text = typed(content);
+      // A background job reports back ("<task-notification> ... <task-id>X</task-id> <status>completed").
+      if (/<task-notification>/.test(typeof content === 'string' ? content : JSON.stringify(content))) {
+        const raw = typeof content === 'string' ? content : JSON.stringify(content);
+        const done = /<task-id>([\w-]+)<\/task-id>[\s\S]*?<status>(completed|failed|killed|stopped|cancelled)<\/status>/i.exec(raw);
+        if (done) s.bg.delete(done[1]);
+      }
       if (result) { s.state = 'working'; s.asking = false; s.activity = 'Thinking about the result'; }
       else if (/^\[Request interrupted/.test(text)) { s.state = 'waiting'; s.finished = at; s.interrupted = true; s.activity = 'Interrupted. Your turn.'; }
       else if (text && !text.startsWith('<')) { s.state = 'working'; s.interrupted = false; s.lastPrompt = short(text, 160); s.activity = 'Reading your message'; s.promptAt = at; }
@@ -243,6 +261,11 @@ function scan() {
       id, path: f.file, title: s.customTitle || s.aiTitle || c.head.first || project || 'Claude Code', project, cwd,
       entrypoint: s.entrypoint || c.head.entry || '', state, tag: TAG[state], rank: RANK[state],
       activity: why || (state === 'compacting' ? 'Compacting the conversation' : s.activity || ''),
+      // Helper agents and background commands still running, for a small tree
+      // under the chat (an agent Claude waits for, or one / a command started
+      // in the background that has not reported back; older than 6 h = gone).
+      helpers: [...[...s.pending.values()].filter((p) => (p.name === 'Agent' || p.name === 'Task') && state !== 'waiting' && state !== 'idle').map((p) => ({ kind: 'agent', text: short(p.input.description || 'Helper agent', 70) })),
+        ...[...s.bg.values()].filter((b) => t - b.at < 6 * 3600000).map((b) => ({ kind: b.kind, text: b.text }))].slice(0, 8),
       lastPrompt: s.lastPrompt || '', error: state === 'failed' ? String(failed.error || '') : '', failedAt: state === 'failed' ? failed.time : '', changed: new Date(f.mtime).toISOString(), folder: f.folder,
       named: !!(s.customTitle || s.aiTitle || c.head.first),
     });

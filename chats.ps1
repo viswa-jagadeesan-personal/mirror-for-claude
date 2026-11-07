@@ -359,6 +359,13 @@ $chatsRow = {
     $jump.Add_Click({ param($s, $e) $e.Handled = $true; try { & $chatsJump $s.Tag } catch { & $featNote "jump: $_" } })
     [System.Windows.Controls.Grid]::SetColumn($jump, 3); [void]$g.Children.Add($jump)
     $g.ToolTip = "$($chat.title)`n$($chat.cwd)`n$($chat.tag): $($chat.activity)"
+    # Helper agents and background commands still running: counted on the
+    # line, named in the tooltip.
+    $helpers = @($chat.helpers | Where-Object { $_ })
+    if ($helpers.Count) {
+        $subText.Text = "$($subText.Text)  -  $($helpers.Count) helper$(if ($helpers.Count -gt 1) { 's' }) running"
+        $g.ToolTip = "$($g.ToolTip)`n" + (($helpers | ForEach-Object { "  -> $(if ($_.kind -eq 'agent') { 'Agent' } else { 'Background' }): $($_.text)" }) -join "`n")
+    }
     $g.Add_MouseLeftButtonUp({
             param($s, $e)
             $path = "$($s.Tag)"

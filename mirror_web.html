@@ -98,6 +98,8 @@ body.tiny #usage { display: none !important; }
 @media (hover: hover) { .chat:hover { background: color-mix(in srgb, var(--pick) 70%, transparent); } }
 .chat.mine { background: var(--pick); }
 .chat.mine .s { color: var(--subpick); }
+.helper { padding: 0 10px 2px 32px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.helper .k { color: var(--text); }
 .chat .txt { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .chat .t { font-weight: 600; color: var(--strong); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat .s { color: var(--dim); font-size: 11px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
@@ -356,7 +358,9 @@ function drawChats() {
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
       '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(c.activity) : '') + '</span></span><span class="grow"></span>' +
-      pill(c.state, c.tag) + '<button class="jump" data-follow="' + esc(c.path) + '" title="Follow this chat">&gt;_</button></div>';
+      pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="Bring this chat&#39;s window to the front" aria-label="Bring this chat&#39;s window to the front">&gt;_</button>' : '') + '</div>' +
+      // Helper agents and background commands still running, as a small tree.
+      (c.helpers || []).map((x) => '<div class="helper" title="' + (x.kind === 'agent' ? 'Helper agent' : 'Command running in the background') + '">↳ <span class="k">' + (x.kind === 'agent' ? 'Agent' : 'Background') + '</span> ' + esc(x.text) + '</div>').join('');
   }
   el.innerHTML = h;
   fitChats();
@@ -704,6 +708,8 @@ $('bMic').onclick = () => {
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('.menu')) closeMenus();
   if (e.target.closest('#bFold')) { toggle('folded'); return; }
+  const j = e.target.closest('[data-jump]');
+  if (j) { e.stopPropagation(); const r = await post('/jump', { path: j.dataset.jump }); toast(r.ok ? 'Brought to the front (' + r.how + ')' : r.error); return; }
   const f =e.target.closest('[data-follow]');
   if (f) { e.stopPropagation(); await post('/follow', { path: f.dataset.follow }); follow = true; convKey = ''; return; }
   const p = e.target.closest('[data-perm]');

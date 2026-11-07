@@ -152,6 +152,8 @@ function picture() {
     let row = `${pick ? fg(C.blue, '›') : ' '} ${signal(c.state)} ${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
     row = pad(row, W - right) + t;
     lines.push(pick && color ? bg('#37373D', pad(row, W)) : row);
+    // Helper agents and background commands still running, as a small tree.
+    for (const hp of (c.helpers || []).slice(0, 3)) lines.push(fg(C.dimmer, cut(`      ↳ ${hp.kind === 'agent' ? 'Agent' : 'Background'}: ${hp.text}`, W)));
   });
   if (chats.length > room) lines.push(fg(C.dimmer, `  ... ${chats.length - room} more (Up/Down)`));
   }

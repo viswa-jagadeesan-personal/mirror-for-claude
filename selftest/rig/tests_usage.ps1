@@ -124,6 +124,25 @@ $t = RigJson '& $tinyRender; [pscustomobject]@{ text = (@($tinyRow.Children | Wh
 Check 'tiny bar: no numbers = no percent' ($t.text -notmatch '%') $t.text
 Limits 93; Apply
 
+# ---------------------------------------------------------------- tray dot
+$tray = { RigJson '$script:trayKey = ""; & $trayRender; [pscustomobject]@{ on = [bool]($script:featTray -and $script:featTray.Visible); text = "$($script:featTray.Text)"; items = @($trayMenu.Items | ForEach-Object { "$($_.Text)" }); key = $script:trayKey } | ConvertTo-Json -Compress' }
+[System.IO.File]::WriteAllText($sessionsFile, (J @{ time = (Get-Date).ToUniversalTime().ToString('o'); chats = @(@{ path = 'C:\demo\w.jsonl'; id = 'w'; title = 'Working chat'; project = 'demo'; state = 'working'; tag = 'Processing'; activity = 'Run the tests'; rank = 1; changed = (Get-Date).ToUniversalTime().ToString('o') }) }), $script:utf8)
+Rig '[void](& $chatsRead); "ok"' | Out-Null
+$t = & $tray
+Check 'tray: a dot shows, blue while a chat works, the tooltip says so' ($t.on -and $t.key -like 'blue|*' -and $t.text -match '1 working') "$($t.key) / $($t.text)"
+[System.IO.File]::WriteAllText($sessionsFile, (J @{ time = (Get-Date).ToUniversalTime().ToString('o'); chats = @(@{ path = 'C:\demo\f.jsonl'; id = 'f'; title = 'Failed chat'; project = 'demo'; state = 'failed'; tag = 'Failed'; activity = 'Usage limit reached'; rank = 0; changed = (Get-Date).ToUniversalTime().ToString('o') }) }), $script:utf8)
+Rig '[void](& $chatsRead); "ok"' | Out-Null
+$t = & $tray
+Check 'tray: red when a chat stopped on an error, with that chat in the right-click menu' ($t.key -like 'red|*' -and $t.text -match '1 needs you' -and ($t.items -join '|') -match 'Failed chat - Usage limit reached') "$($t.key) / $($t.items -join ' | ')"
+Rig '$script:featCfg.trayIcon = $false; & $trayRender; "ok"' | Out-Null
+$t = & $tray
+Check 'tray: the setting hides the dot' (-not $t.on) ''
+Rig '$script:featCfg.trayIcon = $true; & $trayRender; "ok"' | Out-Null
+$leak = RigJson '$p = [System.Diagnostics.Process]::GetCurrentProcess(); $p.Refresh(); $h0 = $p.HandleCount; for ($i = 0; $i -lt 60; $i++) { $script:trayKey = "x$i"; & $trayRender }; $p.Refresh(); [pscustomobject]@{ before = $h0; after = $p.HandleCount } | ConvertTo-Json -Compress'
+Check 'tray: 60 redraws do not leak handles (old icons freed)' (($leak.after - $leak.before) -lt 40) "handles $($leak.before) -> $($leak.after)"
+if ($null -ne $sessionsBefore) { [System.IO.File]::WriteAllText($sessionsFile, $sessionsBefore, $script:utf8) } else { Remove-Item $sessionsFile -ErrorAction SilentlyContinue }
+Rig '$script:chatsStamp = [datetime]::MinValue; $script:chatsRaw = ""; $script:chatsList = @(); [void](& $chatsRead); & $chatsRender; "ok"' | Out-Null
+
 # ---------------------------------------------------------------- no errors
 $errAfter = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
 Check 'usage: no new errors in mini_player_error.log' ($errAfter -eq $errBefore) $(if ($errAfter -ne $errBefore) { (Get-Content $errLog -Tail 5) -join ' | ' })

@@ -294,6 +294,17 @@ function check() {
   say('Checking the Claude Mini Player setup');
   const major = Number(process.versions.node.split('.')[0]);
   line(major >= 18, `Node.js ${process.version}`, 'install Node.js 18 or newer from https://nodejs.org');
+  // Update available? (the version on GitHub; skipped offline, or with MIRROR_NO_UPDATE_CHECK=1)
+  if (!process.env.MIRROR_NO_UPDATE_CHECK) {
+    const repo = String((product.repository && product.repository.url) || '').replace(/^git\+/, '').replace(/\.git$/, '');
+    const raw = repo.replace('https://github.com/', 'https://raw.githubusercontent.com/') + '/main/package.json';
+    const r = repo ? spawnSync(process.execPath, ['-e', `fetch(${JSON.stringify(raw)}, { signal: AbortSignal.timeout(5000) }).then((x) => x.ok ? x.json() : null).then((p) => console.log(p && p.version || '')).catch(() => console.log(''))`], { encoding: 'utf8', timeout: 8000, windowsHide: true }) : { stdout: '' };
+    const latest = String(r.stdout || '').trim();
+    const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+    if (!latest) line('warn', 'could not check for a newer version (offline, or the repository is private)');
+    else if (newer(latest, product.version || '0.0.0')) line('warn', `a newer version ${latest} is out (this is ${product.version})`, 'git pull, then node install.js');
+    else line(true, `up to date (version ${product.version})`);
+  }
   line(fs.existsSync(path.join(configDir, 'projects')) ? true : 'warn', `Claude's chat records: ${path.join(configDir, 'projects')}`, 'run Claude Code once; the folder appears with the first chat');
   let settings = null;
   try { settings = loadSettings().settings; line(true, `settings file readable: ${settingsFile}`); } catch (e) { line(false, e.message.split('. ')[0], 'fix the JSON in that file'); }

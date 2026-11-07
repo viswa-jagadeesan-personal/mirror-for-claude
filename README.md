@@ -23,6 +23,15 @@ cd mirror-for-claude
 node install.js
 ```
 
+Without git (once the repository is public), `npx` runs it straight from GitHub:
+
+```sh
+npx -p github:viswa-jagadeesan-personal/mirror-for-claude mirror-for-claude-setup   # set up
+npx github:viswa-jagadeesan-personal/mirror-for-claude                              # open the window player
+```
+
+`node install.js --check` also says when a newer version is out.
+
 That is all. The installer:
 
 1. adds a few small hooks to Claude Code's `settings.json`, pointing at this

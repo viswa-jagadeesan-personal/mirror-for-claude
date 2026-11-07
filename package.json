@@ -4,10 +4,13 @@
   "description": "A mini player for Claude Code: see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "bin": {
     "mirror-for-claude": "mirror_web.js",
-    "mirror-for-claude-terminal": "mirror.js"
+    "mirror-for-claude-terminal": "mirror.js",
+    "mirror-for-claude-setup": "install.js"
   },
   "scripts": {
     "setup": "node install.js",
@@ -17,5 +20,18 @@
     "terminal": "node mirror.js",
     "vsix": "node install.js --vsix",
     "test": "node selftest/run_node_tests.js"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git"
+  },
+  "homepage": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude#readme",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "anthropic",
+    "mini-player",
+    "monitor",
+    "vscode"
+  ]
 }

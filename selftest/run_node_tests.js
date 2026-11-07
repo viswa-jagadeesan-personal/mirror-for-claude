@@ -7,7 +7,7 @@ const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js',
 let bad = 0;
 const started = Date.now();
 for (const t of tests) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1' } });
+  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
   const summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || '(no summary)';

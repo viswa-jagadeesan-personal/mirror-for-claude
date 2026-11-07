@@ -13,7 +13,13 @@ function Check($name, $ok, $detail) { $script:checks++; if (-not $ok) { $script:
 
 # The player's own Windows helpers and its paste routine, taken from its files.
 $main = [IO.File]::ReadAllText((Join-Path $mp 'mini_player.ps1'))
-foreach ($m in [regex]::Matches($main, "(?s)Add-Type (-Namespace MiniPlayer -Name Native -MemberDefinition @'.*?'@|@'\r?\nusing System;\r?\nusing System.Text;.*?'@)")) { Invoke-Expression $m.Value }
+# (The player compiles through Add-TypeCached since 2026-11-07; here plain
+# Add-Type does the same.)
+function Add-TypeCached {
+    param([string]$Tag, [string]$TypeDefinition, [string]$Namespace, [string]$Name, [string]$MemberDefinition, [string[]]$ReferencedAssemblies)
+    [void]$PSBoundParameters.Remove('Tag'); Add-Type @PSBoundParameters
+}
+foreach ($m in [regex]::Matches($main, "(?s)Add-Type(?:Cached \w+)? (-Namespace MiniPlayer -Name Native -MemberDefinition @'.*?'@|@'\r?\nusing System;\r?\nusing System.Text;.*?'@)")) { Invoke-Expression $m.Value }
 $chats = [IO.File]::ReadAllText((Join-Path $mp 'chats.ps1'))
 Invoke-Expression ([regex]::Match($chats, "(?s)if \(-not \('MiniPlayerChats\.Windows' -as \[type\]\)\) \{.*?\r?\n'@\r?\n\}").Value)
 Invoke-Expression ([regex]::Match($chats, "(?s)\`$chatsSendTargets = @\(.*?\)\r?\n").Value)

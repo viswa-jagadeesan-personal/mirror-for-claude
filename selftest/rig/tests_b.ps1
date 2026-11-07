@@ -535,11 +535,19 @@ Check 'a click on text is handled in under 15 ms' ($click.avg -lt 15) "$($click.
 # Measured the way it happens in use: redraws with idle time between them.
 $gcCode = '[System.GC]::Collect(); [System.GC]::WaitForPendingFinalizers(); [System.GC]::Collect(); "$([Math]::Round([System.GC]::GetTotalMemory($true) / 1MB, 1))|$([int]([System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64 / 1MB))"'
 foreach ($n in 1..10) { [void](Rig '$script:forceFull = $true; $script:chatDirty = $true; "ok"'); Start-Sleep -Milliseconds 400 }
+# One reading swings by up to 30 MB (WPF lets go of drawn rows later, in
+# its own time: 55 to 89 MB in one run of 2026-11-07, falling overall), so
+# the lowest of three readings is compared; a real leak raises that too.
+$low = {
+    $best = $null
+    foreach ($k in 1..3) { Start-Sleep -Seconds 1; $r = (Rig $gcCode).Trim() -split '\|'; if ($null -eq $best -or [double]$r[0] -lt [double]$best[0]) { $best = $r } }
+    $best
+}
 Start-Sleep -Seconds 2
-$m0 = (Rig $gcCode).Trim() -split '\|'
+$m0 = & $low
 foreach ($n in 1..30) { [void](Rig '$script:forceFull = $true; $script:chatDirty = $true; "ok"'); Start-Sleep -Milliseconds 400 }
 Start-Sleep -Seconds 2
-$m1 = (Rig $gcCode).Trim() -split '\|'
+$m1 = & $low
 $mem = [pscustomobject]@{ before = [double]$m0[0]; after = [double]$m1[0]; grew = [Math]::Round([double]$m1[0] - [double]$m0[0], 1); working = [int]$m1[1] }
 "      memory in use before $($mem.before) MB, after drawing the conversation 30 more times ($($perf.items * 30) rows) $($mem.after) MB; the whole program holds $($mem.working) MB"
 Check 'drawing the conversation again and again does not keep eating memory' ($mem.grew -lt 12) "grew by $($mem.grew) MB over 30 full redraws"

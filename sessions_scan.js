@@ -150,30 +150,49 @@ let allFiles = []; let lastFull = 0; const folderTimes = new Map();
 //    over SSH (sshfs, a network drive) or a dev container's mounted folder;
 //  - on Windows, every RUNNING WSL Linux (\\wsl.localhost\<name>\home\<user>\.claude\projects).
 //    Stopped ones are never woken (asking would start the whole Linux).
+//    A one-shot scan (--once) waits for the answer; the running scanner asks in
+//    the background every 30 s (its first look may miss them for a moment).
+//    Tests: MINI_PLAYER_WSL_EXE (a Node script standing in for wsl.exe) and
+//    MINI_PLAYER_WSL_SHARES (folders standing in for \\wsl.localhost and \\wsl$).
 const wsl = { roots: [], at: 0, busy: false };
-function lookForWsl() {
-  if (process.platform !== 'win32' || process.env.MINI_PLAYER_NO_WSL || wsl.busy || Date.now() - wsl.at < 30000) return;
-  wsl.busy = true; wsl.at = Date.now();
-  require('child_process').execFile('wsl.exe', ['-l', '--running', '-q'], { windowsHide: true, encoding: 'buffer', timeout: 5000 }, (err, out) => {
-    wsl.busy = false;
-    if (err || !out) { wsl.roots = []; return; }
-    const names = out.toString('utf16le').split(/\r?\n/).map((x) => x.replace(/\0/g, '').trim()).filter((x) => x && !/^docker-desktop/i.test(x));
-    const found = [];
-    for (const name of names) {
-      const base = `\\\\wsl.localhost\\${name}`;
+// `wsl -l` answers in UTF-16, or in UTF-8 when WSL_UTF8=1 is set.
+function wslNames(out) {
+  if (!out || !out.length) return [];
+  const zeros = out.filter((b) => b === 0).length;
+  const text = zeros > out.length / 4 ? out.toString('utf16le') : out.toString('utf8');
+  return text.replace(/^﻿/, '').split(/\r?\n/).map((x) => x.replace(/\0/g, '').trim()).filter((x) => x && !/^docker-desktop/i.test(x));
+}
+function wslRoots(names) {
+  const shares = process.env.MINI_PLAYER_WSL_SHARES ? process.env.MINI_PLAYER_WSL_SHARES.split(path.delimiter) : ['\\\\wsl.localhost', '\\\\wsl$'];
+  const found = [];
+  for (const name of names) {
+    for (const share of shares) {
+      const base = path.join(share, name);
       let users = []; try { users = fs.readdirSync(path.join(base, 'home')).map((u) => path.join(base, 'home', u)); } catch {}
       users.push(path.join(base, 'root'));
-      for (const home of users) { const p = path.join(home, '.claude', 'projects'); try { if (fs.statSync(p).isDirectory()) found.push(p); } catch {} }
+      let any = false;
+      for (const home of users) { const p = path.join(home, '.claude', 'projects'); try { if (fs.statSync(p).isDirectory()) { found.push(p); any = true; } } catch {} }
+      if (any) break;   // \\wsl$ only when \\wsl.localhost gave nothing (older Windows 10)
     }
-    wsl.roots = found;
-  });
+  }
+  return found;
+}
+function lookForWsl(wait) {
+  if ((process.platform !== 'win32' && !process.env.MINI_PLAYER_WSL_EXE) || process.env.MINI_PLAYER_NO_WSL || wsl.busy || Date.now() - wsl.at < 30000) return;
+  wsl.busy = true; wsl.at = Date.now();
+  const cp = require('child_process');
+  const [cmd, pre] = process.env.MINI_PLAYER_WSL_EXE ? [process.execPath, [process.env.MINI_PLAYER_WSL_EXE]] : ['wsl.exe', []];
+  const opts = { windowsHide: true, encoding: 'buffer', timeout: 5000 };
+  const done = (err, out) => { wsl.busy = false; wsl.roots = err ? [] : wslRoots(wslNames(out)); };
+  if (wait) { try { done(null, cp.execFileSync(cmd, [...pre, '-l', '--running', '-q'], { ...opts, stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { done(e); } return; }
+  cp.execFile(cmd, [...pre, '-l', '--running', '-q'], opts, done);
 }
 function projectRoots() {
   const roots = [projects];
   for (const p of String(process.env.MINI_PLAYER_EXTRA_PROJECTS || '').split(path.delimiter)) if (p.trim()) roots.push(p.trim());
   const cfg = readJson(process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json'));
   if (cfg && Array.isArray(cfg.extraProjects)) for (const p of cfg.extraProjects) if (String(p).trim()) roots.push(String(p).trim());
-  lookForWsl();
+  lookForWsl(args.includes('--once'));
   return [...new Set([...roots, ...wsl.roots])];
 }
 function listFiles(t) {

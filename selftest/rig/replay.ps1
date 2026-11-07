@@ -11,7 +11,12 @@ if ($Rebuild -or -not (Test-Path (Join-Path $data 'sheet.json'))) {
     node (Join-Path $PSScriptRoot 'corpus.js') $PerFile $data
     if ($LASTEXITCODE -ne 0) { 'THE CORPUS COULD NOT BE BUILT'; return }
 }
-$sheet = [System.IO.File]::ReadAllText((Join-Path $data 'sheet.json')) | ConvertFrom-Json
+# .NET's own reader: ConvertFrom-Json took many minutes on the 12 MB sheet
+# of 2026-11-07 (606 records, 172,000 entries).
+Add-Type -AssemblyName System.Web.Extensions
+$reader = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+$reader.MaxJsonLength = [int]::MaxValue
+$sheet = $reader.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $data 'sheet.json')))
 $corpus = (Join-Path $data 'corpus.jsonl')
 
 [void](Rig @"
@@ -53,7 +58,9 @@ $sb.ToString()
 '@
 
 $i = 0; $times = New-Object System.Collections.Generic.List[double]
-$byLen = @{ small = @(); mid = @(); big = @(); huge = @() }
+# Growable lists: "+=" on an array copies it every time, which never ended
+# with 172,000 entries.
+$byLen = @{}; foreach ($k in 'small', 'mid', 'big', 'huge') { $byLen[$k] = New-Object System.Collections.Generic.List[double] }
 $bad = @{}; $badSample = @{}; $errGrowth = 0; $file = ''; $slowOnes = New-Object System.Collections.ArrayList
 $note = {
     param($kind, $detail)
@@ -76,7 +83,7 @@ while (-not $done) {
         $times.Add($ms)
         if ($ms -ge 40) { [void]$slowOnes.Add("$ms ms: $file entry $i ($($want.type), $($want.len) chars) -> $($parts[3])") }
         $class = if ($want.len -lt 1000) { 'small' } elseif ($want.len -lt 30000) { 'mid' } elseif ($want.len -lt 400000) { 'big' } else { 'huge' }
-        $byLen[$class] += $ms
+        $byLen[$class].Add($ms)
         $script:checks++
         if ($err) { $script:fails++; & $note 'an entry made the reading code fail' "$file entry ${i}: $err"; continue }
         $wants = @($want.want)

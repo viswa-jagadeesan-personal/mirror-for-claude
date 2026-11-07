@@ -82,6 +82,38 @@ namespace MiniPlayer {
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
 
+        // Is any window in front of this one, and over part of it, that is
+        // not another player? Only then does the player need to bring itself
+        // forward. (Two players used to take turns in front of each other
+        // about five times a second when they overlapped: flicker.)
+        [StructLayout(LayoutKind.Sequential)] struct CoverRect { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll", EntryPoint = "GetWindow")] static extern IntPtr CoverNext(IntPtr hWnd, uint cmd);
+        [DllImport("user32.dll", EntryPoint = "GetWindowRect")] static extern bool CoverRectOf(IntPtr hWnd, out CoverRect r);
+        [DllImport("user32.dll", EntryPoint = "IsIconic")] static extern bool CoverMinimized(IntPtr hWnd);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out int value, int size);
+        public static bool CoveredByOther(IntPtr me, string playerTitle) {
+            CoverRect mine;
+            if (!CoverRectOf(me, out mine)) return true;
+            uint myPid; GetWindowThreadProcessId(me, out myPid);
+            int n = 0;
+            // GW_HWNDPREV (3): the next window in front of this one.
+            for (IntPtr h = CoverNext(me, 3); h != IntPtr.Zero && n < 500; h = CoverNext(h, 3), n++) {
+                if (!IsWindowVisible(h) || CoverMinimized(h)) continue;
+                int cloaked = 0;
+                if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) continue;
+                CoverRect r;
+                if (!CoverRectOf(h, out r)) continue;
+                if (r.Right <= mine.Left || r.Left >= mine.Right || r.Bottom <= mine.Top || r.Top >= mine.Bottom) continue;
+                var t = new StringBuilder(256); GetWindowText(h, t, 256);
+                if (t.ToString().StartsWith(playerTitle)) continue;
+                // The player's own windows (settings, dashboard) may stay in front of it.
+                uint pid; GetWindowThreadProcessId(h, out pid);
+                if (pid == myPid) continue;
+                return true;
+            }
+            return false;
+        }
+
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
@@ -3418,7 +3450,15 @@ try {
     # Put the player back above every other window, including other
     # "always on top" windows, without taking the keyboard away from you.
     $keepOnTop = {
+        param([switch]$Always)
         $handle = (New-Object System.Windows.Interop.WindowInteropHelper $window).Handle
+        # The regular refresh brings it forward only when something that is
+        # not another player covers it (two players took turns, see Finder).
+        if ($handle -ne [IntPtr]::Zero -and -not $Always) {
+            $covered = $true
+            try { $covered = [MiniPlayer.Finder]::CoveredByOther($handle, 'Claude Mini Player') } catch { }
+            if (-not $covered) { return }
+        }
         if ($handle -ne [IntPtr]::Zero) {
             # -1 = topmost; 0x13 = keep size, keep position, do not activate
             [void][MiniPlayer.Native]::SetWindowPos($handle, [IntPtr](-1), 0, 0, 0, 0, 0x13)

@@ -2843,13 +2843,35 @@ try {
     }
     $addFiles = {
         param($paths)
+        # Files left out are named, not dropped in silence: over the limit of
+        # ten, or gone since they were copied (moved or deleted).
+        $gone = @(); $over = 0
         foreach ($path in $paths) {
-            if ("$path" -and (Test-Path -LiteralPath "$path") -and -not $script:attachments.Contains("$path") -and $script:attachments.Count -lt 10) {
-                $script:attachments.Add("$path")
-            }
+            if (-not "$path" -or $script:attachments.Contains("$path")) { continue }
+            if (-not (Test-Path -LiteralPath "$path")) { $gone += (Split-Path -Leaf "$path"); continue }
+            if ($script:attachments.Count -ge 10) { $over++; continue }
+            $script:attachments.Add("$path")
         }
         & $showAttachments
+        if ($gone.Count) { & $say ((Tr '{x} was not found (moved or deleted after copying).').Replace('{x}', ($gone -join ', '))) }
+        elseif ($over) { & $say ((Tr 'Up to 10 files can be attached; {n} were left out.').Replace('{n}', "$over")) }
     }
+    # A picture on the clipboard in PNG form ('PNG' or 'image/png'), or $null.
+    $readClipPng = {
+        foreach ($kind in 'PNG', 'image/png') {
+            try {
+                if (-not [System.Windows.Clipboard]::ContainsData($kind)) { continue }
+                $d = [System.Windows.Clipboard]::GetData($kind)
+                $m = New-Object System.IO.MemoryStream
+                if ($d -is [System.IO.Stream]) { $d.CopyTo($m) } elseif ($d -is [byte[]]) { $m.Write($d, 0, $d.Length) } else { continue }
+                $m.Position = 0
+                return [System.Windows.Media.Imaging.BitmapFrame]::Create($m, 'None', 'OnLoad')
+            }
+            catch { }
+        }
+        $null
+    }
+    $clipHasPicture = { [System.Windows.Clipboard]::ContainsImage() -or [System.Windows.Clipboard]::ContainsData('PNG') -or [System.Windows.Clipboard]::ContainsData('image/png') }
     # Returns $true when the clipboard held a picture or files (not text).
     $pasteAttachment = {
         try {
@@ -2857,11 +2879,13 @@ try {
                 & $addFiles @([System.Windows.Clipboard]::GetFileDropList())
                 return $true
             }
-            if ([System.Windows.Clipboard]::ContainsImage()) {
-                $pasteWatch = [System.Diagnostics.Stopwatch]::StartNew()
-                $picture = [System.Windows.Clipboard]::GetImage()
+            # A picture copied as PNG (browsers, design and chat apps; keeps transparency)
+            # is read as PNG first; otherwise Windows' own bitmap.
+            $pasteWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            $pngFrame = & $readClipPng
+            if ($pngFrame -or [System.Windows.Clipboard]::ContainsImage()) {
                 $file = Join-Path $attachDir ("pasted-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.png')
-                $frame = [System.Windows.Media.Imaging.BitmapFrame]::Create($picture)
+                $frame = if ($pngFrame) { $pngFrame } else { [System.Windows.Media.Imaging.BitmapFrame]::Create([System.Windows.Clipboard]::GetImage()) }
                 $readMs = $pasteWatch.ElapsedMilliseconds
                 $encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
                 $encoder.Frames.Add($frame)
@@ -2907,7 +2931,7 @@ try {
     $ui.AttachButton.Add_Click({
             # "Paste what you copied" only appears when a picture or files are copied.
             $copied = $false
-            try { $copied = [System.Windows.Clipboard]::ContainsImage() -or [System.Windows.Clipboard]::ContainsFileDropList() } catch { }
+            try { $copied = (& $clipHasPicture) -or [System.Windows.Clipboard]::ContainsFileDropList() } catch { }
             $ui.MenuPaste.Visibility = if ($copied) { 'Visible' } else { 'Collapsed' }
             & $showWebChoice
             $ui.AttachMenu.IsOpen = $true
@@ -3014,6 +3038,10 @@ try {
             try {
                 if ($script:pastedClip -and $script:pastedClip.number -eq [MiniPlayer.Native]::GetClipboardSequenceNumber()) {
                     $script:savedClip = @{ image = $script:pastedClip.image }
+                }
+                elseif (($pngCopy = & $readClipPng)) {
+                    # A picture copied only as PNG is kept too (it came back empty before).
+                    $script:savedClip = @{ image = $pngCopy }
                 }
                 elseif ([System.Windows.Clipboard]::ContainsImage()) {
                     $script:savedClip = @{ image = [System.Windows.Media.Imaging.BitmapFrame]::Create([System.Windows.Clipboard]::GetImage()) }
@@ -3213,7 +3241,7 @@ try {
             $saved = $script:savedClip; $script:savedClip = $null
             if (-not $saved) { return }
             try {
-                if ([System.Windows.Clipboard]::ContainsImage() -or [System.Windows.Clipboard]::ContainsFileDropList()) { return }
+                if ((& $clipHasPicture) -or [System.Windows.Clipboard]::ContainsFileDropList()) { return }
                 if ([System.Windows.Clipboard]::ContainsText() -and [System.Windows.Clipboard]::GetText()) { return }
                 if ($saved.image) { [System.Windows.Clipboard]::SetImage($saved.image) }
                 elseif ($saved.files) { [System.Windows.Clipboard]::SetFileDropList($saved.files) }
@@ -3355,6 +3383,28 @@ try {
         })
     $ui.MessageInput.Add_TextChanged({
             $ui.MessageHint.Visibility = if ($ui.MessageInput.Text) { 'Collapsed' } else { 'Visible' }
+        })
+    # Pasted text keeps its tabs (a WPF text box that does not take the Tab key
+    # turns them into spaces; code and spreadsheet cells need them), and a text
+    # longer than the box holds is cut with a word of why, not silently
+    # (both found by selftest\rig\tests_paste.ps1, 2026-11-07).
+    [System.Windows.DataObject]::AddPastingHandler($ui.MessageInput, [System.Windows.DataObjectPastingEventHandler]{
+            param($source, $e)
+            try {
+                if (-not $e.DataObject.GetDataPresent([System.Windows.DataFormats]::UnicodeText)) { return }
+                $text = "$($e.DataObject.GetData([System.Windows.DataFormats]::UnicodeText))"
+                $box = $ui.MessageInput
+                $room = $box.MaxLength - ($box.Text.Length - $box.SelectionLength)
+                $cut = $text.Length -gt $room
+                if (-not $text.Contains("`t") -and -not $cut) { return }
+                $e.CancelCommand()
+                if ($cut) { $text = $text.Substring(0, [Math]::Max(0, $room)) }
+                $at = $box.SelectionStart
+                $box.SelectedText = $text
+                $box.SelectionLength = 0; $box.CaretIndex = $at + $text.Length
+                if ($cut) { & $say ((Tr 'The message box holds {n} letters; the rest was not pasted. For a longer text, save it as a file and paste the file.').Replace('{n}', "$($box.MaxLength)")) }
+            }
+            catch { }
         })
     $ui.MessageInput.Add_PreviewKeyDown({
             param($source, $e)

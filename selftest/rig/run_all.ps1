@@ -18,7 +18,7 @@
 #   cpu      how much processor the player uses, idle and while Claude works
 #
 # Takes about ten minutes. -Quick leaves out the slowest checks.
-param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [int]$PerFile = 1200, [switch]$NoMouse, [switch]$NoKeys, [switch]$Quick, [switch]$KeepOpen)
+param([string]$Source = (Join-Path $PSScriptRoot '..\..\mini_player.ps1'), [int]$PerFile = 1200, [switch]$NoMouse, [switch]$NoKeys, [switch]$Quick, [switch]$KeepOpen, [string]$Language = 'en')
 $here = $PSScriptRoot
 $work = Join-Path $env:TEMP 'mini_player_rig'
 New-Item -ItemType Directory -Force (Join-Path $work 'data') | Out-Null
@@ -28,7 +28,7 @@ $count = { param($file) $line = Get-Content $file | Where-Object { $_ -match ': 
 
 '=== the file itself ==='
 & "$here\lint.ps1" -File $Source
-& "$here\build.ps1" -Source $Source -Activated
+& "$here\build.ps1" -Source $Source -Activated -Language $Language
 
 '=== replay of real records ==='
 & "$here\replay.ps1" -PerFile $PerFile -Rebuild *> "$work\data\replay.log"
@@ -64,6 +64,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & "$here\tests_usage.ps1" *> "$work\data\tests_usage.log"
 & $show "$work\data\tests_usage.log" '^(FAIL|usage bar)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_usage.log"
+
+'=== languages (all 9 in the window: words, clipped text, right to left, back to English) ==='
+& "$here\tests_lang.ps1" *> "$work\data\tests_lang.log"
+& $show "$work\data\tests_lang.log" '^(FAIL|languages)|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_lang.log"
 
 '=== smart helpers (info line, alerts, red box, undo, search, control room, preview, voice) ==='
 & "$here\tests_smart.ps1" *> "$work\data\tests_smart.log"
@@ -109,6 +114,10 @@ if (-not $NoMouse) {
     & "$here\tests_mouse.ps1" *> "$work\data\tests_mouse.log"
     & $show "$work\data\tests_mouse.log" '^(FAIL|real mouse)|RIG-ERROR|did not answer|Exception'
     & $count "$work\data\tests_mouse.log"
+    '=== paste: text, documents, pictures with real Ctrl+V (your clipboard is put back) ==='
+    powershell -STA -NoProfile -ExecutionPolicy Bypass -File "$here\tests_paste.ps1" *> "$work\data\tests_paste.log"
+    & $show "$work\data\tests_paste.log" '^(FAIL|paste :)|RIG-ERROR|did not answer|Exception|stopped'
+    & $count "$work\data\tests_paste.log"
 }
 
 '=== entries at live speed ==='

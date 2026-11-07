@@ -174,7 +174,7 @@ function writtenText(tool, input) {
 // Staged files and lines of a git repo, for a step that commits.
 function stagedSecrets(cwd) {
   try {
-    const opts = { cwd, encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 20 * 1024 * 1024 };
+    const opts = { cwd, encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 20 * 1024 * 1024, windowsHide: true };
     const names = execFileSync('git', ['diff', '--cached', '--name-only'], opts).split('\n').filter(Boolean);
     const found = [];
     for (const n of names) if (SECRET_FILE.test(n) && !SAFE_SECRET_FILE.test(n)) found.push(`a secret file is about to be committed (${leaf(n)})`);
@@ -751,7 +751,7 @@ function handoff(file) {
 // HEAD, branches, the staging area or ignored files (.env and the like).
 const snapFile = () => path.join(bridgeDir(), 'snapshots.json');
 function git(cwd, args, env) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 }).trim();
+  return execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 function repoRoot(folder) { try { return git(folder, ['rev-parse', '--show-toplevel']).replace(/\//g, path.sep); } catch { return ''; } }
 function treeOf(root) {

@@ -63,7 +63,7 @@ const OUR_FILES = HOOKS.map((h) => h.file);
 const isOurs = (command) => OUR_FILES.some((f) => new RegExp(`[\\\\/"']${f.replace('.', '\\.')}"?\\s*$`).test(String(command || '')));
 // "node" when it is on the PATH Claude Code will see; else the full path.
 function nodeCommand() {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { encoding: 'utf8' });
+  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { encoding: 'utf8', windowsHide: true });
   return r.status === 0 && r.stdout.trim() ? 'node' : `"${slash(process.execPath)}"`;
 }
 const hookCommand = (file, node) => `${node} "${slash(path.join(folder, file))}"`;
@@ -196,7 +196,7 @@ function editors() {
 }
 function findCli(cli) {
   if (!cli) return '';
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cli], { encoding: 'utf8' });
+  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cli], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) return '';
   return r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
     .sort((a, b) => Number(/\.cmd$/i.test(b)) - Number(/\.cmd$/i.test(a)))[0] || '';
@@ -316,7 +316,7 @@ function check() {
     const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' }, PreToolUse: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PreToolUse' }, UserPromptSubmit: { session_id: 'check', hook_event_name: 'UserPromptSubmit', prompt: 'check', cwd: '' } };
     for (const h of HOOKS) {
       const input = h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event];
-      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
+      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
       line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

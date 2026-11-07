@@ -182,7 +182,7 @@ function report(day, outDir) {
   const commits = {};
   for (const cwd of new Set(sessions.map((s) => s.cwd).filter(Boolean))) {
     try {
-      const out = execFileSync('git', ['-C', cwd, 'log', `--since=${day} 00:00`, `--until=${day} 23:59:59`, '--pretty=%h %s'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 });
+      const out = execFileSync('git', ['-C', cwd, 'log', `--since=${day} 00:00`, `--until=${day} 23:59:59`, '--pretty=%h %s'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000, windowsHide: true });
       const list = out.split('\n').filter(Boolean); if (list.length) commits[cwd] = list;
     } catch {}
   }

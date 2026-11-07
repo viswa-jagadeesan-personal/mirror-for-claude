@@ -971,7 +971,7 @@ function connect() {
   // Draw at once from one plain read, then follow the live stream.
   fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.json()).then((s) => { if (!S) apply(s); }).catch(() => {});
   const es = new EventSource('/events?t=' + encodeURIComponent(key));
-  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = t('Connected'); try { apply(JSON.parse(e.data)); } catch {} };
+  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = t('Connected'); try { apply(JSON.parse(e.data)); } catch (err) { console.error('mirror apply failed: ' + (err && err.stack || err)); } };
   es.onerror = () => { $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
 }
 setInterval(() => { frame++; if (S) drawBusy(); }, 120);

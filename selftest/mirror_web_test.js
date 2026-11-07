@@ -2,8 +2,8 @@
 // the server, its guards, the real permission and question hooks answered
 // through it, sending through a pretend add-on, one copy at a time, stopping
 // when the window closes, and the page itself drawn by a headless browser.
-// (--timeout, not --virtual-time-budget: the live stream never goes quiet,
-// so virtual time would wait for ever.) Plain Node 18+.   node selftest/mirror_web_test.js [--show-pass] [--shot <png>]
+// (The page is read over DevTools after its first-draw mark; Node 22+ for that,
+// older Node falls back to --dump-dom.) Plain Node 18+.   node selftest/mirror_web_test.js [--show-pass] [--shot <png>]
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -225,19 +225,71 @@ function findBrowser() {
     : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'] : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
   return list.find((p) => fs.existsSync(p)) || '';
 }
+// Opens the page in a headless browser over DevTools, waits (up to 20 s) until it
+// has drawn the chat from real data, and returns its HTML and any page errors.
+async function drawnPage(browser, common, url) {
+  const out = { dom: '', drawn: false, live: false, errors: [], ms: 0, error: '' };
+  if (typeof WebSocket === 'undefined') {   // Node < 22: the old way, best effort
+    const d = spawnSync(browser, [...common, '--timeout=8000', '--dump-dom', url], { encoding: 'utf8', timeout: 60000, maxBuffer: 20 * 1024 * 1024 });
+    out.dom = d.stdout || ''; out.drawn = out.live = /class="chat mine"/.test(out.dom); return out;
+  }
+  const profile = common.find((a) => a.startsWith('--user-data-dir=')).slice(16);
+  try { fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true }); } catch {}
+  const chrome = spawn(browser, [...common, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  let ws;
+  try {
+    let port = null;
+    for (let i = 0; i < 150 && !port; i++) { await sleep(100); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); } catch {} }
+    if (!port) throw new Error('browser gave no DevTools port');
+    ws = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1].trim()}`);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('DevTools connection failed')); });
+    let id = 0; const wait = new Map();
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && wait.has(m.id)) { const w = wait.get(m.id); wait.delete(m.id); if (m.error) w.rej(new Error(m.error.message)); else w.res(m.result); return; }
+      if (m.method === 'Runtime.exceptionThrown') out.errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') out.errors.push(m.params.args.map((a) => a.value || a.description).join(' '));
+    };
+    const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; wait.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+    await send('Runtime.enable', {}, s); await send('Page.enable', {}, s);
+    const evalIn = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true }, s); return r.result && r.result.value; };
+    const t0 = Date.now();
+    await send('Page.navigate', { url }, s);
+    // Drawn = the first-draw mark is set, the chat row and a copy button exist,
+    // and the live stream (not only the plain read) has delivered once.
+    const probe = `(() => { const m = performance.getEntriesByName('mirror-first-draw').length > 0; const h = document.documentElement.outerHTML; return { m, ok: m && /class="chat mine"/.test(h) && /class="copy"/.test(h) }; })()`;
+    for (;;) {
+      const p = await evalIn(probe).catch(() => null);
+      if (p && p.ok) { out.drawn = true; break; }
+      if (Date.now() - t0 > 20000) { out.drawn = !!(p && p.m); break; }
+      await sleep(100);
+    }
+    out.ms = Date.now() - t0;
+    // The live stream: a fresh EventSource from inside the page must deliver a message.
+    out.live = !!(await send('Runtime.evaluate', { expression: `new Promise((r) => { const es = new EventSource('/events?t=' + encodeURIComponent(key)); const t = setTimeout(() => { es.close(); r(false); }, 8000); es.onmessage = () => { clearTimeout(t); es.close(); r(true); }; })`, awaitPromise: true, returnByValue: true }, s)).result.value;
+    out.dom = (await evalIn('document.documentElement.outerHTML')) || '';
+  } catch (e) { out.error = e.message; }
+  try { ws && ws.close(); } catch {}
+  try { chrome.kill(); } catch {}
+  await new Promise((r) => { if (chrome.exitCode !== null) return r(); chrome.once('exit', r); setTimeout(r, 3000); });
+  return out;
+}
 async function pageTest(url) {
   const browser = findBrowser();
   if (!browser) { console.log('SKIP  page test: no Chrome / Edge / Chromium found'); return; }
   const profile = path.join(work, 'browser');
-  // A busy laptop can need longer than 4 s to draw it: try again with more time.
-  let common = []; let dump = {}; let dom = '';
-  for (const wait of [4000, 8000, 12000]) {
-    common = ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, `--timeout=${wait}`, '--window-size=640,720'];
-    dump = spawnSync(browser, [...common, '--dump-dom', url], { encoding: 'utf8', timeout: 60000, maxBuffer: 20 * 1024 * 1024 });
-    dom = dump.stdout || '';
-    if (/class="chat mine"/.test(dom) && /class="copy"/.test(dom)) break;
-  }
-  check('page: the browser drew it', /id="conv"/.test(dom), (dump.stderr || '').slice(0, 300));
+  const common = ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, '--window-size=640,720'];
+  // NOT --dump-dom: Chrome ignores --timeout there and dumps ~1.5 s after the
+  // load event, so whether the data had arrived was luck (failed 1 run in 4,
+  // more often once the page grew). Drive it through DevTools instead and wait
+  // for the page's own first-draw mark.
+  const page = await drawnPage(browser, common, url);
+  const dom = page.dom;
+  check('page: the browser drew it', /id="conv"/.test(dom), page.error || dom.slice(0, 300));
+  check('page: drawn from real data (first-draw mark set)', page.drawn, `waited ${page.ms} ms`);
+  check('page: no errors in the page while drawing', !page.errors.length, page.errors.join(' | '));
   if (!/class="chat mine"/.test(dom)) { const f = path.join(require('os').tmpdir(), 'mirror_web_test_dom.html'); fs.writeFileSync(f, dom); console.log(`      page as drawn kept in ${f}`); }
   check('page: the chat is in the list', /class="chat mine"/.test(dom) && /class="s">site /.test(dom), dom.slice(0, 300));
   check('page: your message is shown', /Build the page/.test(dom));
@@ -245,7 +297,8 @@ async function pageTest(url) {
   check('page: finished and failed dots', /class="dot ok"/.test(dom) && /class="dot bad"/.test(dom));
   check('page: Markdown bold and a code block with a copy button', /<b>build<\/b>/.test(dom) && /<pre><button class="copy"/.test(dom));
   check('page: text from a chat never becomes HTML (no injected img)', !/<img src="x"/i.test(dom) && /&lt;img src=x/.test(dom), (dom.match(/<img[^>]*>/gi) || []).join(' '));
-  check('page: connected (green dot)', /id="conn" title="Connected"/.test(dom));
+  // "Connected" is the dot's starting text: check the stream really delivered.
+  check('page: connected (green dot, live stream delivered)', page.live && /id="conn"/.test(dom) && !/id="conn" class="off"/.test(dom), `live=${page.live}`);
   check('page: top bar shows the followed chat and its tag (as in the design)', /id="topName"[^>]*>Build the page/.test(dom) && /id="topPill"/.test(dom));
   check('page: chat rows have a filled tag and a >_ button', /class="pill tag st-/.test(dom) && /class="jump"/.test(dom));
   check('page: IN and OUT boxes are open, not folded', /class="io mono"><div class="in"><span>IN<\/span>/.test(dom) && /class="out"><span>OUT<\/span>/.test(dom));

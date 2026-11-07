@@ -122,12 +122,12 @@ $ok = Wait-Rig '$script:smartUndoWin -and $script:smartUndoWin.IsVisible -and $s
 $r = (Rig '"$($script:smartUndoList.Items[0].Content)"').Trim()
 Check 'undo: the window lists the snapshot with its message' ($ok -and $r -match 'Before the rig task') $r
 # Pick it, press the button, answer Yes (the test answers instead of a dialog).
-[void](Rig '$script:smartConfirmBack = $smartConfirm; $smartConfirm = { param($t, $h) $true }; $script:smartUndoAsked = ""; $script:smartUndoList.SelectedIndex = 0; $script:smartUndoGo.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); "ok"')
+[void](Rig '$script:smartConfirmBack = $script:smartConfirm; $script:smartConfirm = { param($t, $h) $true }; $script:smartUndoAsked = ""; $script:smartUndoList.SelectedIndex = 0; $script:smartUndoGo.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); "ok"')
 $ok = Wait-Rig '-not $script:smartUndoWin.IsVisible' 40000
 $asked = (Rig '"$script:smartUndoAsked"')
 Check 'undo: before undoing it says what will change (a.txt back, b.txt removed)' ($asked -match 'a\.txt' -and $asked -match 'Remove, made by the task \(1\): b\.txt') $asked
 Check 'undo: files put back through the window (a.txt again "one", b.txt removed)' ($ok -and ((Get-Content (Join-Path $repo 'a.txt') -Raw) -eq 'one') -and -not (Test-Path (Join-Path $repo 'b.txt'))) (Rig '"$($ui.StatusText.Text)"')
-[void](Rig '$smartConfirm = $script:smartConfirmBack; "ok"')
+[void](Rig '$script:smartConfirm = $script:smartConfirmBack; "ok"')
 [void](Rig '$script:featCwd = "C:\rig"; "ok"')
 
 # 11. Control room.

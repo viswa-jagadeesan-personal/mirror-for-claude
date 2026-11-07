@@ -90,6 +90,8 @@ Check 'usage: back to dark puts the dark colours back' ($s.trackColor -eq '#FF3C
 $chatInfo = 'function F { $a = $null; foreach ($c in $chatsStack.Children) { if ($c -is [System.Windows.Controls.DockPanel]) { foreach ($b in $c.Children) { if ($b -is [System.Windows.Controls.Border] -and $b.Child -is [System.Windows.Shapes.Path]) { $a = $b } } } }; $a }; $f = F; [pscustomobject]@{ rows = $chatsStack.Children.Count; box = "$($chatsBox.Visibility)"; arrow = [bool]$f; tip = "$($f.ToolTip)"; data = "$($f.Child.Data)"; saved = [bool]$script:featCfg.chatsFolded } | ConvertTo-Json -Compress'
 # Made-up chats in the test copy's own sessions.json (its scanner only
 # rewrites the file when what it finds changes).
+$sessionsFile = Join-Path $script:rigHome 'bridge\sessions.json'
+$sessionsBefore = if (Test-Path $sessionsFile) { [System.IO.File]::ReadAllText($sessionsFile) } else { $null }
 $fakeList = @(1..3 | ForEach-Object { @{ path = "C:\demo\c$_.jsonl"; id = "c$_"; title = "Made-up chat $_"; project = 'demo'; cwd = 'C:\demo'; state = @('working', 'done', 'waiting')[$_ - 1]; tag = @('Processing', 'Done', 'Waiting')[$_ - 1]; activity = "Doing step $_"; rank = $_; changed = (Get-Date).ToUniversalTime().ToString('o') } })
 [System.IO.File]::WriteAllText((Join-Path $script:rigHome 'bridge\sessions.json'), (J @{ time = (Get-Date).ToUniversalTime().ToString('o'); chats = $fakeList }), $script:utf8)
 Rig '[void](& $chatsRead); & $chatsRender; "ok"' | Out-Null
@@ -108,6 +110,10 @@ Shot 'chats_folded'
 Rig 'function F { foreach ($c in $chatsStack.Children) { if ($c -is [System.Windows.Controls.DockPanel]) { foreach ($b in $c.Children) { if ($b -is [System.Windows.Controls.Border] -and $b.Child -is [System.Windows.Shapes.Path]) { return $b } } } } }; $b = F; $e = New-Object System.Windows.Input.MouseButtonEventArgs ([System.Windows.Input.Mouse]::PrimaryDevice), 0, ([System.Windows.Input.MouseButton]::Left); $e.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonUpEvent; $b.RaiseEvent($e); "ok"' | Out-Null
 $c = RigJson $chatInfo
 Check 'chats: clicking again shows them all again' ($c.rows -eq $rowsOpen -and -not $c.saved) "rows $($c.rows) of $rowsOpen"
+# Put the real list back: later tests follow the test copy's real chat (the
+# scanner only rewrites the file when what it finds changes, so it would not).
+if ($null -ne $sessionsBefore) { [System.IO.File]::WriteAllText($sessionsFile, $sessionsBefore, $script:utf8) } else { Remove-Item $sessionsFile -ErrorAction SilentlyContinue }
+Rig '$script:chatsStamp = [datetime]::MinValue; $script:chatsRaw = ""; $script:chatsList = @(); [void](& $chatsRead); & $chatsRender; "ok"' | Out-Null
 
 # ---------------------------------------------------------------- tiny bar
 Limits 93; Apply

@@ -1,0 +1,215 @@
+package com.mirrorforclaude.remote;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.IBinder;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Stays connected to the player's light alert stream (/alerts) like a messaging
+ * app, and rings with the app's own notifications: Claude needs your OK, has a
+ * question, stopped on an error, finished. No Google services: the connection
+ * itself carries the alerts (as ntfy's "instant delivery" does). When the
+ * player's quick-tunnel address changes, the newest one comes in the stream,
+ * or from the ntfy topic after a restart of the computer.
+ */
+public class AlertService extends Service {
+    static volatile boolean running = false;
+    private static final String CH_ALERT = "alerts";
+    private static final String CH_QUIET = "quiet";
+    private static final String CH_SERVICE = "listening";
+    private static final int ID_SERVICE = 1, ID_APPROVAL = 2;
+    private static final int[] WAITS = { 2000, 5000, 15000, 30000, 60000 };
+    private volatile boolean stop = false;
+    private volatile HttpURLConnection conn;
+    private Thread worker;
+    private final Map<String, String> before = new HashMap<>();
+    private boolean first = true;
+    private String need = "";
+
+    static void start(Context c) {
+        Intent i = new Intent(c, AlertService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+
+    static void restart(Context c) {
+        c.stopService(new Intent(c, AlertService.class));
+        start(c);
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        channels();
+        Notification n = base(CH_SERVICE).setContentTitle("Claude Remote is listening").setContentText("Alerts from Claude Mini Player").setOngoing(true).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID_SERVICE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+        else startForeground(ID_SERVICE, n);
+        running = true;
+        worker = new Thread(this::loop, "claude-remote-alerts");
+        worker.start();
+    }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
+
+    @Override public void onDestroy() {
+        stop = true; running = false;
+        HttpURLConnection c = conn; if (c != null) c.disconnect();
+        if (worker != null) worker.interrupt();
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ the connection
+    private void loop() {
+        int fails = 0;
+        while (!stop) {
+            String link = Store.link(this);
+            if (!Store.valid(link)) { sleep(5000); continue; }
+            try {
+                URL u = new URL(Store.origin(link) + "/alerts?t=" + Store.key(link));
+                HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                conn = c;
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(45000);   // the player sends a ping every 15 s
+                c.setRequestProperty("Accept", "text/event-stream");
+                c.setRequestProperty("Cache-Control", "no-cache");
+                if (c.getResponseCode() == 403) throw new IllegalStateException("key refused");
+                if (c.getResponseCode() != 200) throw new IllegalStateException("answer " + c.getResponseCode());
+                status("Connected to Claude Mini Player");
+                fails = 0;
+                BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                String line;
+                while (!stop && (line = r.readLine()) != null) {
+                    if (line.startsWith("data: ")) { try { handle(new JSONObject(line.substring(6))); } catch (Exception ignored) {} }
+                }
+            } catch (Exception e) {
+                if (stop) break;
+                fails++;
+                status(fails < 3 ? "Connecting to Claude Mini Player…" : "Claude Mini Player is not reachable (the computer may be off)");
+                if (fails >= 2) newerLink();
+            } finally {
+                HttpURLConnection c = conn; if (c != null) c.disconnect(); conn = null;
+            }
+            sleep(WAITS[Math.min(Math.max(fails - 1, 0), WAITS.length - 1)]);
+        }
+    }
+
+    /** The newest player link from the ntfy topic (the player sends it there when its address changes). */
+    private void newerLink() {
+        String topic = Store.topic(this);
+        if (topic.isEmpty()) return;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("https://ntfy.sh/" + Uri.encode(topic) + "/json?poll=1&since=48h").openConnection();
+            c.setConnectTimeout(10000); c.setReadTimeout(15000);
+            BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+            String line, newest = "";
+            while ((line = r.readLine()) != null) {
+                try { JSONObject m = new JSONObject(line); String click = m.optString("click", ""); if (Store.valid(click) && m.optString("title", "").contains("Claude Mini Player")) newest = click; } catch (Exception ignored) {}
+            }
+            if (!newest.isEmpty() && !newest.equals(Store.link(this))) follow(newest);
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.disconnect(); }
+    }
+
+    private void follow(String link) {
+        Store.setLink(this, link);
+        sendBroadcast(new Intent(MainActivity.LINK_CHANGED).setPackage(getPackageName()));
+    }
+
+    // ------------------------------------------------------------ what rings
+    private void handle(JSONObject s) {
+        String link = s.optString("link", "");
+        if (Store.valid(link) && !link.equals(Store.link(this))) follow(link);
+        JSONObject quiet = s.optJSONObject("quiet");
+        boolean quietNow = quiet != null && quiet.optBoolean("now", false);
+        boolean quietApproval = quiet == null || quiet.optBoolean("approval", true);
+        JSONArray chats = s.optJSONArray("chats");
+        if (chats != null) {
+            for (int i = 0; i < chats.length(); i++) {
+                JSONObject c = chats.optJSONObject(i); if (c == null) continue;
+                String id = c.optString("id"), st = c.optString("state"), was = before.get(id);
+                if (!first && was != null && !was.equals(st)) {
+                    if ("failed".equals(st)) ring("Claude stopped", c.optString("title") + ": " + c.optString("activity", "an error"), id.hashCode() + 1000, quietNow, false);
+                    else if (("working".equals(was) || "compacting".equals(was)) && ("done".equals(st) || "waiting".equals(st))) ring("Claude finished", c.optString("title"), id.hashCode() + 2000, quietNow, false);
+                }
+                before.put(id, st);
+            }
+        }
+        JSONObject p = s.optJSONObject("permission"), q = s.optJSONObject("question");
+        String now = p != null ? "p:" + p.optString("id") : q != null ? "q:" + q.optString("id") : "";
+        if (!now.equals(need)) {
+            if (now.isEmpty()) cancel(ID_APPROVAL);
+            else {   // also one already waiting when the app connects
+                boolean silent = quietNow && !quietApproval;
+                if (p != null) ring("Claude needs your OK", (p.optString("tool") + ": " + p.optString("words")).trim(), ID_APPROVAL, silent, true);
+                else ring("Claude has a question", q.optString("text"), ID_APPROVAL, silent, true);
+            }
+            need = now;
+        }
+        first = false;
+    }
+
+    private void ring(String title, String text, int id, boolean quiet, boolean approval) {
+        Notification.Builder b = base(quiet ? CH_QUIET : CH_ALERT)
+            .setContentTitle(title).setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setCategory(approval ? Notification.CATEGORY_MESSAGE : Notification.CATEGORY_STATUS);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(quiet ? Notification.PRIORITY_LOW : Notification.PRIORITY_HIGH).setDefaults(quiet ? 0 : Notification.DEFAULT_ALL);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(id, b.build());
+    }
+
+    private void cancel(int id) { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancel(id); }
+
+    private void status(String text) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(ID_SERVICE, base(CH_SERVICE).setContentTitle("Claude Remote").setContentText(text).setOngoing(true).build());
+    }
+
+    private Notification.Builder base(String channel) {
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return b.setSmallIcon(android.R.drawable.stat_notify_chat).setContentIntent(pi).setColor(0xFFD97758).setShowWhen(true);
+    }
+
+    private void channels() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        NotificationChannel a = new NotificationChannel(CH_ALERT, "Claude needs you, stopped, finished", NotificationManager.IMPORTANCE_HIGH);
+        a.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        a.enableVibration(true); a.setVibrationPattern(new long[] { 0, 300, 120, 300 });
+        a.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        nm.createNotificationChannel(a);
+        NotificationChannel q = new NotificationChannel(CH_QUIET, "During quiet hours", NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannel(q);
+        NotificationChannel s = new NotificationChannel(CH_SERVICE, "Listening (keeps the connection)", NotificationManager.IMPORTANCE_MIN);
+        s.setShowBadge(false);
+        nm.createNotificationChannel(s);
+    }
+
+    private void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
+}

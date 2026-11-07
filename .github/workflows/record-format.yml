@@ -1,0 +1,30 @@
+# Weekly check that the player still reads Claude Code's records: installs
+# the newest Claude Code, makes one tiny chat (smallest model, one word) and
+# runs every reader on it (selftest/format_check.js). When Claude Code changes
+# its record format, this fails before users notice.
+# Needs the repository secret ANTHROPIC_API_KEY; without it the job skips.
+# One Linux run a week (about 2 minutes of Actions time).
+name: Claude Code record format
+on:
+  schedule:
+    - cron: '17 6 * * 1'    # Mondays 06:17 UTC
+  workflow_dispatch:
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Newest Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: One tiny chat, then every reader on its record
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "No ANTHROPIC_API_KEY secret: skipped"; exit 0; fi
+          git config --global user.email ci@example.com
+          git config --global user.name "CI"
+          node selftest/format_check.js

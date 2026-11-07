@@ -1508,9 +1508,12 @@ try {
         # Measured from Claude's panel in VS Code (theme "Visual Studio Dark",
         # panel in the side bar, background #252526) on 2026-10-12. The greys
         # are see-through there, so they depend on that background.
-        text = '#FFCCCCCC'; link = '#FF3794FF'; thought = '#FF828282'; note = '#FF777777'; time = '#FF9A9A9A'
+        # note and codeLabel were #777777 / #5B5B5B (VS Code's): too faint to read
+        # (3.4:1 and 2.5:1); now the readable grey the browser player uses
+        # (#8C8C8D: 4.6:1), with its own light / contrast values (features.ps1).
+        text = '#FFCCCCCC'; link = '#FF3794FF'; thought = '#FF828282'; note = '#FF8C8C8D'; time = '#FF9A9A9A'
         line = '#FF474747'; dotDone = '#FF74C991'; dotGrey = '#FF9A9A9A'; dotFailed = '#FFC74E39'
-        box = '#FF3C3C3C'; boxEdge = '#FF595959'; codeBox = '#FF1E1E1E'; codeLabel = '#FF5B5B5B'
+        box = '#FF3C3C3C'; boxEdge = '#FF595959'; codeBox = '#FF1E1E1E'; codeLabel = '#FF8C8C8D'
         clear = '#00000000'; select = '#FF3A6EA5'; heading = '#FFCCCCCC'; sand = '#FFD7BA7D'; codePatch = '#FF3B3B3C'
         darkBox = '#FF1A1A1B'; outStrip = '#FF161616'; codeText = '#FFD4D4D4'; removed = '#FF6F1313'; added = '#FF4B5A2A'; marker = '#FF9E9E9E'
     }

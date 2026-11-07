@@ -350,6 +350,9 @@ async function main() {
       const data = fs.readFileSync(path.join(__dirname, 'web_assets', name));
       return `data:${name.endsWith('.png') ? 'image/png' : 'image/svg+xml'};base64,${data.toString('base64')}`;
     } catch { return ''; }
+  }).replace('{{i18n}}', () => {
+    // The page's words in other languages (web_i18n.json; English is the key).
+    try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8'))).replace(/</g, '\\u003c'); } catch { return '{}'; }
   });
   const clients = new Set();
   let lastClientLeft = Date.now();

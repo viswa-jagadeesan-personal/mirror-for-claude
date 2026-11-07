@@ -315,9 +315,25 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 const key = new URLSearchParams(location.search).get('t');
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
-const WORDS = ['Pondering', 'Working', 'Thinking', 'Considering', 'Crafting', 'Mulling'];
+const WORDS = ['Pondering', 'Working', t('Thinking'), 'Considering', 'Crafting', 'Mulling'];
 const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
 const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: '{{asset:dot_read.svg}}', ring: '{{asset:dot_run.svg}}' };
+// Languages: the page's words in the browser's language, or the one picked in
+// the gear menu. web_i18n.json (put in by the server) holds the translations,
+// with the English words as keys; anything missing stays English.
+const I18N = {{i18n}};
+let LANG = 'en';
+const t = (s) => (LANG !== 'en' && I18N[LANG] && I18N[LANG][s]) || s;
+// Words the scanner sends (activity), translated where known: whole lines,
+// or a known start ("Allow? ...", "Reading ...").
+const tAct = (s) => { s = String(s || ''); if (LANG === 'en' || !I18N[LANG]) return s; if (I18N[LANG][s]) return I18N[LANG][s]; const m = /^(Allow\?|Reading|Editing|Writing|Searching for|Helper agent:|Using|Running:)\s(.*)$/.exec(s); return m && I18N[LANG][m[1]] ? I18N[LANG][m[1]] + ' ' + m[2] : s; };
+const LANGS = { en: 'English', es: 'Español', pt: 'Português', fr: 'Français', de: 'Deutsch', ja: '日本語', zh: '中文', hi: 'हिन्दी', ar: 'العربية' };
+function pickLang(chosen) {
+  const have = new Set(['en', ...Object.keys(I18N)]);
+  if (chosen && chosen !== 'auto' && have.has(chosen)) return chosen;
+  for (const l of (navigator.languages || [navigator.language || 'en'])) { const b = String(l).toLowerCase().split('-')[0]; if (have.has(b)) return b; }
+  return 'en';
+}
 const store = { get(k, d) { try { const v = localStorage.getItem('mirror.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('mirror.' + k, JSON.stringify(v)); } catch {} } };
 let S = null; let frame = 0; let follow = true;
@@ -370,13 +386,13 @@ function sig(state) {
   if (state === 'done') return '<span class="sig st-done">✓</span>';
   return '<span class="sig ' + (state === 'idle' ? 'st-idle' : 'st-waiting') + '">●</span>';
 }
-const pill = (state, tag) => '<span class="pill tag st-' + esc(state) + '">' + esc(tag || TAG[state] || state) + '</span>';
+const pill = (state, tag) => '<span class="pill tag st-' + esc(state) + '">' + esc(t(tag || TAG[state] || state)) + '</span>';
 function drawTop() {
   const mine = S && S.chats.find((c) => c.path === S.followed);
   $('topName').textContent = mine ? mine.title : 'Claude Mini Player';
   $('topName').title = mine ? mine.title + (mine.cwd ? ' — ' + mine.cwd : '') : '';
   const p = $('topPill');
-  if (mine) { p.hidden = false; p.className = 'pill st-' + mine.state; p.textContent = mine.tag || TAG[mine.state] || mine.state; } else p.hidden = true;
+  if (mine) { p.hidden = false; p.className = 'pill st-' + mine.state; p.textContent = t(mine.tag || TAG[mine.state] || mine.state); } else p.hidden = true;
 }
 function drawChats() {
   const el = $('chats');
@@ -386,13 +402,13 @@ function drawChats() {
   // As in the design: "CHATS - 1 busy".
   const folded = !!prefs.folded;
   el.classList.toggle('folded', folded);
-  let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">Chats</span>' + (busy ? ' - ' + busy + ' busy' : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">All</button>' : '') +
-    '<button class="fold" id="bFold" aria-expanded="' + !folded + '" aria-label="' + (folded ? 'Show the chats' : 'Minimize the chats') + '" title="' + (folded ? 'Show the chats' : 'Minimize the chats') + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
+  let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">' + t('Chats') + '</span>' + (busy ? ' - ' + busy + ' ' + t('busy') : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">' + t('All') + '</button>' : '') +
+    '<button class="fold" id="bFold" aria-expanded="' + !folded + '" aria-label="' + (folded ? t('Show the chats') : t('Minimize the chats')) + '" title="' + (folded ? t('Show the chats') : t('Minimize the chats')) + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
   if (folded) { el.innerHTML = h; return; }
   if (!S.chats.length) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
-      '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(c.activity) : '') + '</span></span><span class="grow"></span>' +
+      '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(tAct(c.activity)) : '') + '</span></span><span class="grow"></span>' +
       pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="Bring this chat&#39;s window to the front" aria-label="Bring this chat&#39;s window to the front">&gt;_</button>' : '') + '</div>' +
       // Helper agents and background commands still running, as a small tree.
       (c.helpers || []).map((x) => '<div class="helper" title="' + (x.kind === 'agent' ? 'Helper agent' : 'Command running in the background') + '">↳ <span class="k">' + (x.kind === 'agent' ? 'Agent' : 'Background') + '</span> ' + esc(x.text) + '</div>').join('');
@@ -420,7 +436,7 @@ function drawConv() {
   const k = JSON.stringify([S.followed, S.items, working]);
   if (k === convKey) return;
   convKey = k;
-  if (!mine) { el.innerHTML = '<div class="empty">Nothing to show yet.</div>'; return; }
+  if (!mine) { el.innerHTML = '<div class="empty">' + t('Nothing to show yet.') + '</div>'; return; }
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   let h = ''; let tl = '';
   const row = (dot, body) => '<div class="item"><div class="rail">' + dot + '<div class="line"></div></div><div class="body">' + body + '</div></div>';
@@ -436,7 +452,7 @@ function drawConv() {
       tl += row(dot, '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>' + (io ? '<div class="io mono">' + io + '</div>' : ''));
     } else tl += row('<span class="dot think"></span>', '<div class="note">' + esc(it.text) + '</div>');
   }
-  if (working) tl += row(img('ring', 'ring'), '<div class="busyword" id="busyWord">' + (mine.state === 'compacting' ? 'Compacting conversation…' : busyWord()) + '</div>');
+  if (working) tl += row(img('ring', 'ring'), '<div class="busyword" id="busyWord">' + (mine.state === 'compacting' ? t('Compacting conversation…') : busyWord()) + '</div>');
   closeTl();
   el.innerHTML = h;
   if (near || follow) el.scrollTop = el.scrollHeight;
@@ -449,12 +465,12 @@ function drawBusy() {
   const w = $('busyWord'); if (w && mine.state !== 'compacting') { const t = busyWord(); if (w.textContent !== t) w.textContent = t; }
   // tiny line
   const top = S && S.chats[0];
-  let t = '';
-  if (S && S.permission) t = '<span class="st-approval">⚑ Allow? ' + esc(S.permission.words || S.permission.tool) + '</span>';
-  else if (S && S.question) t = '<span class="st-approval">⚑ Claude asks you a question</span>';
-  else if (top) t = sig(top.state) + ' ' + esc(top.title) + ' ' + pill(top.state, top.tag);
-  else t = 'No sessions';
-  if ($('tinyline').innerHTML !== t) $('tinyline').innerHTML = t;
+  let line = '';
+  if (S && S.permission) line = '<span class="st-approval">⚑ ' + t('Allow?') + ' ' + esc(S.permission.words || S.permission.tool) + '</span>';
+  else if (S && S.question) line = '<span class="st-approval">⚑ ' + t('Claude asks you a question') + '</span>';
+  else if (top) line = sig(top.state) + ' ' + esc(top.title) + ' ' + pill(top.state, top.tag);
+  else line = t('No sessions');
+  if ($('tinyline').innerHTML !== line) $('tinyline').innerHTML = line;
   document.querySelectorAll('#chats .spin').forEach((s) => { s.textContent = FRAMES[frame % 12]; });
 }
 // Time left, cost of the task, the 5-hour window (smart.js on the server).
@@ -496,7 +512,7 @@ function drawUsage() {
   el.classList.toggle('capwarn', !cp.over.length && cp.warn.length > 0); el.classList.toggle('capover', cp.over.length > 0);
   const capWords = cp.over.length ? '\nCap reached: ' + cp.over.join('; ') + (cp.action === 'stop' ? ' - steps are stopped' : ' - Claude asks before each step') : cp.warn.length ? '\nNear a cap: ' + cp.warn.join('; ') : '';
   el.title = 'Weekly limit (7 days): ' + p + '% used, ' + (100 - p) + '% left' + (w.resets_at ? '\nResets ' + resetWords(w.resets_at) : '') + five + (cp.today !== null && cp.today !== undefined ? '\nUsed today: ' + cp.today + '% of the week' : '') + capWords + '\nUpdated ' + resetWords(L.time).replace(/^today /, '');
-  $('usageLab').textContent = cp.over.length ? 'Weekly (7 day) · cap reached' : 'Weekly (7 day)';
+  $('usageLab').textContent = cp.over.length ? t('Weekly (7 day) · cap reached') : t('Weekly (7 day)');
 }
 // Screen-share mode: file paths, e-mail addresses, keys, tokens and network
 // addresses are masked in everything the page shows (text and tooltips), for
@@ -538,13 +554,13 @@ function drawOutbox() {
   $('outq').innerHTML = list.map((i) => '<div class="oq"><span class="when">' + (i.when === 'time' ? 'at ' + esc(clock(i.at)) : 'when it finishes') + '</span><span class="tx" title="' + esc(i.title) + '">' + esc(i.text) + '</span><button class="x" data-unqueue="' + esc(i.id) + '" title="Do not send it" aria-label="Do not send it">✕</button></div>').join('');
 }
 async function sendLater(when) {
-  const text = $('msg').value.trim(); if (!text) return toast('Write the message first, then choose when to send it.');
+  const text = $('msg').value.trim(); if (!text) return toast(t('Write the message first, then choose when to send it.'));
   let time = '';
   if (when === 'time') { time = prompt('Send at what time? (for example 02:05 or 14:30)', ''); if (!time) return; }
   const r = await post('/outbox', { text, when, time });
   if (!r.ok) return toast(r.error);
   $('msg').value = ''; $('msg').style.height = 'auto'; $('mbox').classList.remove('ready');
-  toast(when === 'time' ? 'Will be sent at ' + clock(r.item.at) : 'Will be sent when this chat finishes');
+  toast(when === 'time' ? 'Will be sent at ' + clock(r.item.at) : t('Will be sent when this chat finishes'));
 }
 function drawMeta() {
   const m = S && S.meta;
@@ -556,7 +572,7 @@ function drawMeta() {
   if (m && m.lastReply) { const mins = 60 - Math.floor((Date.now() - Date.parse(m.lastReply)) / 60000); left = mins > 0 ? mins + 'm' : '0m'; }
   $('cacheText').textContent = left;
   const can = S && S.canSend;
-  $('msg').placeholder = can ? 'Message Claude in VS Code (Enter to send)' : 'Open VS Code with the Mini Player add-on to send from here';
+  $('msg').placeholder = can ? t('Message Claude in VS Code (Enter to send)') : t('Open VS Code with the Mini Player add-on to send from here');
   $('mbox').classList.toggle('ready', !!(can && $('msg').value.trim()));
 }
 
@@ -572,18 +588,18 @@ function drawBoxes() {
     const what = inp.command || inp.file_path || inp.url || inp.query || inp.pattern || '';
     const chat = S.chats.find((c) => c.state === 'approval');
     const risks = [...(p.danger || []), ...(p.secrets || [])];
-    el.innerHTML = '<div class="box' + (risks.length ? ' risky' : '') + '" role="alertdialog" aria-label="Allow this?"><h3>' + (risks.length ? 'Careful - allow this?' : 'Allow this?') + ' <span style="font-weight:400">' + esc(p.words || p.tool) + '</span></h3>' +
+    el.innerHTML = '<div class="box' + (risks.length ? ' risky' : '') + '" role="alertdialog" aria-label="Allow this?"><h3>' + (risks.length ? t('Careful - allow this?') : t('Allow this?')) + ' <span style="font-weight:400">' + esc(p.words || p.tool) + '</span></h3>' +
       (risks.length ? '<div class="risk">Risky: this step ' + esc(risks.join('; ')) + '.</div>' : '') +
       (what ? '<div class="what mono">' + esc(what) + '</div>' : '') +
       '<div class="why">' + esc(p.tool) + (p.cwd ? ' · ' + esc(p.cwd) : '') + (chat ? ' · ' + esc(chat.title) : '') + '</div>' +
-      '<div class="row"><button class="btn main" data-perm="allow">Allow<span class="key">A</span></button>' +
-      (p.canAlways ? '<button class="btn" data-perm="always">Always allow<span class="key">⇧A</span></button>' : '') +
-      '<button class="btn danger" data-perm="deny">Deny<span class="key">D</span></button></div></div>';
+      '<div class="row"><button class="btn main" data-perm="allow">' + t('Allow') + '<span class="key">A</span></button>' +
+      (p.canAlways ? '<button class="btn" data-perm="always">' + t('Always allow') + '<span class="key">⇧A</span></button>' : '') +
+      '<button class="btn danger" data-perm="deny">' + t('Deny') + '<span class="key">D</span></button></div></div>';
     alertUser('approval', (risks.length ? 'Risky step: ' : 'Claude asks: ') + (p.words || p.tool));
   } else if (S.question) {
     qTab = 0; qPicks = {};
     drawQuestion();
-    alertUser('approval', 'Claude asks you a question');
+    alertUser('approval', t('Claude asks you a question'));
   } else el.innerHTML = '';
 }
 function drawQuestion() {
@@ -595,9 +611,9 @@ function drawQuestion() {
   (q.options || []).forEach((o, i) => {
     h += '<label class="opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q" data-opt="' + esc(o.label) + '"' + (picked.set.includes(o.label) ? ' checked' : '') + '><span><span>' + (i < 9 ? '<span class="key" style="margin:0 4px 0 0">' + (i + 1) + '</span>' : '') + esc(o.label) + '</span><br><span class="desc">' + esc(o.description || '') + '</span></span></label>';
   });
-  h += '<input type="text" class="other" id="qOther" placeholder="Other: type your own answer" value="' + esc(picked.other) + '">';
+  h += '<input type="text" class="other" id="qOther" placeholder="' + t('Other: type your own answer') + '" value="' + esc(picked.other) + '">';
   const all = qs.every((x) => qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other.trim()));
-  h += '<div class="row" style="margin-top:8px"><button class="btn main" id="qSubmit"' + (all ? '' : ' disabled') + '>Submit answers</button><button class="btn" id="qCancel">Cancel<span class="key">Esc</span></button></div></div>';
+  h += '<div class="row" style="margin-top:8px"><button class="btn main" id="qSubmit"' + (all ? '' : ' disabled') + '>' + t('Submit answers') + '</button><button class="btn" id="qCancel">' + t('Cancel') + '<span class="key">Esc</span></button></div></div>';
   $('boxes').innerHTML = h;
 }
 function pickOption(label) {
@@ -615,7 +631,7 @@ async function submitQuestion() {
     answers[q.question] = parts.join(', ');
   }
   const r = await post('/question', { answers });
-  toast(r.ok ? 'Answered' : r.error);
+  toast(r.ok ? t('Answered') : r.error);
 }
 
 // ------------------------------------------------ menus and the sheet (search, undo)
@@ -633,30 +649,31 @@ function openMenu(anchor, items) {
 let lastSummary = null;
 function smartMenu(anchor) {
   const items = [
-    { id: 'handoff', label: 'Copy a hand-off note for a new chat', run: handoff },
-    { id: 'search', label: 'Search all chats…', run: openSearch },
-    { id: 'pdf', label: 'Save this chat as PDF (Downloads)', run: () => exportChat('pdf') },
-    { id: 'md', label: 'Save this chat as Markdown (Downloads)', run: () => exportChat('md') },
-    { id: 'weekly', label: 'Weekly report', run: weekly },
+    { id: 'handoff', label: t('Copy a hand-off note for a new chat'), run: handoff },
+    { id: 'search', label: t('Search all chats…'), run: openSearch },
+    { id: 'pdf', label: t('Save this chat as PDF (Downloads)'), run: () => exportChat('pdf') },
+    { id: 'md', label: t('Save this chat as Markdown (Downloads)'), run: () => exportChat('md') },
+    { id: 'weekly', label: t('Weekly report'), run: weekly },
     { id: 'changes', label: 'Review the last task’s changes…', run: openChanges },
-    { id: 'undo', label: 'Undo a task (put files back)…', run: openUndo },
-    { id: 'summary', label: 'What did the last task change?', run: showSummary },
+    { id: 'undo', label: t('Undo a task (put files back)…'), run: openUndo },
+    { id: 'summary', label: t('What did the last task change?'), run: showSummary },
   ];
   if (lastSummary) items.push('-', { info: 'Last task: ' + lastSummary.lines.join(' | ') });
   openMenu(anchor, items);
 }
 function gearMenu(anchor) {
   openMenu(anchor, [
-    { id: 'sound', label: (prefs.sound ? '✓ ' : '   ') + 'Sound and notifications', run: () => { toggle('sound'); if (prefs.sound && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); chime('done'); } },
-    { id: 'list', label: (prefs.list ? '✓ ' : '   ') + 'Chat list', run: () => toggle('list') },
-    ...(onThisComputer ? [{ id: 'phone', label: '   Phone over Wi-Fi (QR code)…', run: phoneSheet },
-      { id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + 'Continue by itself when a usage limit resets', run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? 'Will continue by itself after a usage limit' : 'Auto-continue is off') : r.error); } }] : []),
-    { id: 'share', label: (prefs.share ? '✓ ' : '   ') + 'Screen-share mode (hide paths, emails, keys)', run: () => { toggle('share'); toast(prefs.share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off'); } },
+    { id: 'sound', label: (prefs.sound ? '✓ ' : '   ') + t('Sound and notifications'), run: () => { toggle('sound'); if (prefs.sound && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); chime('done'); } },
+    { id: 'list', label: (prefs.list ? '✓ ' : '   ') + t('Chat list'), run: () => toggle('list') },
+    ...(onThisComputer ? [{ id: 'phone', label: t('   Phone over Wi-Fi (QR code)…'), run: phoneSheet },
+      { id: 'auto', label: (S && S.autoContinue ? '✓ ' : '   ') + t('Continue by itself when a usage limit resets'), run: async () => { const r = await post('/autocontinue', { on: !(S && S.autoContinue) }); toast(r.ok ? (r.on ? t('Will continue by itself after a usage limit') : t('Auto-continue is off')) : r.error); } }] : []),
+    { id: 'lang', label: '   ' + t('Language') + ': ' + LANGS[LANG] + '…', run: langSheet },
+    { id: 'share', label: (prefs.share ? '✓ ' : '   ') + t('Screen-share mode (hide paths, emails, keys)'), run: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); } },
     '-',
     { info: 'Text size: ' + Math.round(prefs.scale * 100) + '%' },
     ...[[0.9, 'Smaller'], [1, 'Normal'], [1.15, 'Larger'], [1.3, 'Largest']].map(([v, n]) => ({ id: 'scale-' + v, label: (prefs.scale === v ? '● ' : '○ ') + 'Text: ' + n, run: () => { prefs.scale = v; store.set('scale', v); setPrefs(); } })),
     '-',
-    ...['system', 'dark', 'light', 'contrast'].map((t) => ({ id: 'theme-' + t, label: (prefs.theme === t ? '● ' : '○ ') + 'Theme: ' + t, run: () => { prefs.theme = t; store.set('theme', t); setTheme(); } })),
+    ...['system', 'dark', 'light', 'contrast'].map((th) => ({ id: 'theme-' + th, label: (prefs.theme === th ? '● ' : '○ ') + t('Theme') + ': ' + t(th), run: () => { prefs.theme = th; store.set('theme', th); setTheme(); } })),
   ]);
 }
 // Phone over Wi-Fi: the player on a phone in the same home network, by
@@ -665,37 +682,42 @@ const onThisComputer = location.hostname === '127.0.0.1' || location.hostname ==
 async function phoneSheet() {
   let r = {}; try { r = await (await fetch('/lan?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
   if (!r.on) {
-    sheet('<h3>Phone over Wi-Fi</h3><div class="msg">Open this player on your phone: scan a QR code with its camera. The phone must be on the same Wi-Fi as this computer. It gets its own secret key, which stops working when you turn this off.\n\nWindows may ask once whether Node.js may use the network: choose Private networks and Allow.</div><div class="row"><button class="btn main" id="lanOn">Turn on</button><button class="btn" data-sheet="close">Close</button></div>');
+    sheet('<h3>Phone over Wi-Fi</h3><div class="msg">Open this player on your phone: scan a QR code with its camera. The phone must be on the same Wi-Fi as this computer. It gets its own secret key, which stops working when you turn this off.\n\nWindows may ask once whether Node.js may use the network: choose Private networks and Allow.</div><div class="row"><button class="btn main" id="lanOn">Turn on</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
     return;
   }
-  sheet('<h3>Phone over Wi-Fi is on</h3><div class="qrbox">' + r.svg + '</div><div class="msg">Scan this with the phone\'s camera (same Wi-Fi). Or type the address:</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn danger" id="lanOff">Turn off</button><button class="btn" data-sheet="close">Close</button></div>');
+  sheet('<h3>Phone over Wi-Fi is on</h3><div class="qrbox">' + r.svg + '</div><div class="msg">Scan this with the phone\'s camera (same Wi-Fi). Or type the address:</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn danger" id="lanOff">Turn off</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+}
+// Language: Automatic (the browser's) or one of the page's languages.
+function langSheet() {
+  const cur = store.get('lang', 'auto');
+  sheet('<h3>' + t('Language') + '</h3><div class="list">' + [['auto', t('Automatic') + ' (' + LANGS[pickLang('auto')] + ')'], ...Object.entries(LANGS).filter(([k]) => k === 'en' || I18N[k])].map(([k, n]) => '<button class="btn' + (cur === k ? ' main' : '') + '" data-lang="' + k + '" style="text-align:start">' + esc(n) + '</button>').join('') + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 function sheet(html) { $('sheetPanel').innerHTML = html; $('sheet').classList.add('on'); maskAll(); }
 function closeSheet() { $('sheet').classList.remove('on'); $('sheetPanel').innerHTML = ''; }
 async function handoff() {
   const r = await post('/smart', { action: 'handoff' });
   if (!r.ok) return toast(r.error);
-  try { await navigator.clipboard.writeText(r.text); toast('Hand-off note copied. Paste it into a new chat.'); }
-  catch { sheet('<h3>Hand-off note</h3><textarea class="mono" rows="7" readonly>' + esc(r.text) + '</textarea><div class="row"><button class="btn" data-sheet="close">Close</button></div>'); }
+  try { await navigator.clipboard.writeText(r.text); toast(t('Hand-off note copied. Paste it into a new chat.')); }
+  catch { sheet('<h3>Hand-off note</h3><textarea class="mono" rows="7" readonly>' + esc(r.text) + '</textarea><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>'); }
 }
-async function exportChat(format) { toast('Saving the chat…'); const r = await post('/smart', { action: 'export', format }); toast(r.ok ? 'Saved in Downloads: ' + r.file.split(/[\\/]/).pop() : r.error); }
-async function weekly() { toast('Making the weekly report…'); const r = await post('/smart', { action: 'weekly' }); toast(r.ok ? 'Weekly report opened' : r.error); }
+async function exportChat(format) { toast(t('Saving the chat…')); const r = await post('/smart', { action: 'export', format }); toast(r.ok ? 'Saved in Downloads: ' + r.file.split(/[\\/]/).pop() : r.error); }
+async function weekly() { toast(t('Making the weekly report…')); const r = await post('/smart', { action: 'weekly' }); toast(r.ok ? t('Weekly report opened') : r.error); }
 async function showSummary() {
   const r = await post('/smart', { action: 'summary' });
-  if (!r.ok || !r.summary) return toast(r.error || 'No task yet.');
+  if (!r.ok || !r.summary) return toast(r.error || t('No task yet.'));
   lastSummary = r.summary;
-  sheet('<h3>Last task (' + r.summary.minutes + ' min, ' + money(r.summary.cost) + ')</h3><div class="msg">' + esc(r.summary.prompt) + '\n\n' + esc(r.summary.lines.join('\n')) + '</div><div class="row"><button class="btn" data-sheet="close">Close</button></div>');
+  sheet('<h3>Last task (' + r.summary.minutes + ' min, ' + money(r.summary.cost) + ')</h3><div class="msg">' + esc(r.summary.prompt) + '\n\n' + esc(r.summary.lines.join('\n')) + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 function openSearch() {
-  sheet('<h3>Search all chats</h3><div class="row"><input type="text" id="sq" style="flex:1" placeholder="Words from a message, reply, command or file"><button class="btn main" id="sgo">Search</button></div><div class="msg" id="smsg">Click a result to follow that chat.</div><div class="list" id="slist"></div><div class="row"><button class="btn" data-sheet="close">Close</button></div>');
+  sheet('<h3>Search all chats</h3><div class="row"><input type="text" id="sq" style="flex:1" placeholder="Words from a message, reply, command or file"><button class="btn main" id="sgo">Search</button></div><div class="msg" id="smsg">Click a result to follow that chat.</div><div class="list" id="slist"></div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
   $('sq').focus();
 }
 async function runSearch() {
   const q = $('sq').value.trim(); if (!q) return;
-  $('smsg').textContent = 'Searching…'; $('slist').innerHTML = '';
+  $('smsg').textContent = t('Searching…'); $('slist').innerHTML = '';
   const r = await post('/smart', { action: 'search', q });
   if (!r.ok) { $('smsg').textContent = r.error; return; }
-  $('smsg').textContent = r.hits.length ? r.hits.length + ' found (newest first). Click one to follow that chat.' : 'Nothing found.';
+  $('smsg').textContent = r.hits.length ? r.hits.length + ' found (newest first). Click one to follow that chat.' : t('Nothing found.');
   $('slist').innerHTML = r.hits.map((h) => '<div class="hit" data-hit="' + esc(h.file) + '"><small>' + esc(String(h.project).split(/[\\/]/).pop()) + ' · ' + esc(new Date(h.time).toLocaleString()) + ' · ' + esc(h.who) + '</small>' + esc(h.text) + '</div>').join('');
 }
 let undoPick = '';
@@ -709,9 +731,9 @@ async function openChanges() {
   const word = { added: 'new', changed: 'changed', deleted: 'deleted' };
   const rows = c.files.map((f) => '<div class="chg' + (f.kept ? ' kept' : '') + '"><details><summary><span class="st st-' + f.status + '">' + word[f.status] + '</span> <span class="fn">' + esc(f.file) + '</span> <span class="pm">+' + f.plus + ' −' + f.minus + '</span></summary>' +
     (f.binary ? '<div class="msg">A binary file (no text to show).</div>' : '<pre class="diff mono">' + diffHtml(f.diff) + '</pre>') + '</details>' +
-    '<div class="row"><button class="btn" data-keep="' + esc(f.file) + '"' + (f.kept ? ' disabled' : '') + '>' + (f.kept ? 'Kept' : 'Keep') + '</button>' +
-    (onThisComputer ? '<button class="btn danger" data-putback="' + esc(f.file) + '">' + (f.status === 'added' ? 'Remove (put back)' : 'Put back') + '</button>' : '') + '</div></div>').join('');
-  sheet('<h3>Changes of the last task</h3><div class="msg">' + esc(c.label || '') + ' · ' + esc(new Date(c.time).toLocaleString()) + '\n' + (c.files.length ? c.files.length + ' file(s). Put back one file at a time; how things are now is saved first, so it can be undone.' : 'Nothing changed since then.') + '</div><div class="list">' + rows + '</div><div class="row"><button class="btn" data-sheet="close">Close</button></div>');
+    '<div class="row"><button class="btn" data-keep="' + esc(f.file) + '"' + (f.kept ? ' disabled' : '') + '>' + (f.kept ? t('Kept') : t('Keep')) + '</button>' +
+    (onThisComputer ? '<button class="btn danger" data-putback="' + esc(f.file) + '">' + (f.status === 'added' ? t('Remove (put back)') : t('Put back')) + '</button>' : '') + '</div></div>').join('');
+  sheet('<h3>' + t('Changes of the last task') + '</h3><div class="msg">' + esc(c.label || '') + ' · ' + esc(new Date(c.time).toLocaleString()) + '\n' + (c.files.length ? c.files.length + ' file(s). Put back one file at a time; how things are now is saved first, so it can be undone.' : t('Nothing changed since then.')) + '</div><div class="list">' + rows + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 async function openUndo() {
   const r = await post('/smart', { action: 'snapshots' });
@@ -720,15 +742,15 @@ async function openUndo() {
   undoPick = '';
   sheet('<h3>Undo a task</h3><div class="msg">Put the files back as they were before a task. How they are now is saved first, so the undo can be undone. Ignored files (.env and the like), commits and the staging area are not touched.</div><div class="list" id="ulist">' +
     r.list.map((s) => '<div class="hit" data-snap="' + esc(s.id) + '"><small>' + esc(new Date(s.time).toLocaleString()) + '</small>' + esc(s.label) + '</div>').join('') +
-    '</div><div class="msg" id="umsg"></div><div class="row"><button class="btn danger" id="ugo" disabled>Undo to before this task</button><button class="btn" data-sheet="close">Close</button></div>');
+    '</div><div class="msg" id="umsg"></div><div class="row"><button class="btn danger" id="ugo" disabled>Undo to before this task</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 async function previewUndo(id) {
-  undoPick = id; $('ugo').disabled = true; $('umsg').textContent = 'Checking…';
+  undoPick = id; $('ugo').disabled = true; $('umsg').textContent = t('Checking…');
   document.querySelectorAll('[data-snap]').forEach((d) => d.classList.toggle('on', d.dataset.snap === id));
   const r = await post('/smart', { action: 'undoPreview', id });
   if (!r.ok) { $('umsg').textContent = r.error; return; }
   const p = r.preview;
-  if (p.same) { $('umsg').textContent = 'Nothing to undo: the files are already as they were then.'; return; }
+  if (p.same) { $('umsg').textContent = t('Nothing to undo: the files are already as they were then.'); return; }
   const lines = [];
   if (p.willRestore.length) lines.push('Put back as before (' + p.willRestore.length + '): ' + p.willRestore.slice(0, 8).join(', '));
   if (p.willRecreate.length) lines.push('Bring back (' + p.willRecreate.length + '): ' + p.willRecreate.slice(0, 8).join(', '));
@@ -784,13 +806,20 @@ function connect() {
   // Draw at once from one plain read, then follow the live stream.
   fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.json()).then((s) => { if (!S) apply(s); }).catch(() => {});
   const es = new EventSource('/events?t=' + encodeURIComponent(key));
-  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = 'Connected'; try { apply(JSON.parse(e.data)); } catch {} };
-  es.onerror = () => { $('conn').classList.add('off'); $('conn').title = 'Not connected: the player has stopped'; };
+  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = t('Connected'); try { apply(JSON.parse(e.data)); } catch {} };
+  es.onerror = () => { $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
 }
 setInterval(() => { frame++; if (S) drawBusy(); }, 120);
 
 // ------------------------------------------------ controls
 function setTheme() { if (prefs.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', prefs.theme); $('bGear').title = 'Sound and theme (now: ' + prefs.theme + ')'; }
+// The page's fixed words (titles, placeholders, labels): translated once, from the English kept in data-en.
+function applyLanguage() {
+  document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+  for (const el of document.querySelectorAll('header [title], #send [title], #send [placeholder], #send [aria-label], header [aria-label], #usage .lab')) {
+    for (const at of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(at); if (!v) continue; const key = 'en' + at.replace(/-/g, ''); if (!el.dataset[key]) el.dataset[key] = v; el.setAttribute(at, t(el.dataset[key])); }
+  }
+}
 function setPrefs() {
   $('bList').setAttribute('aria-pressed', prefs.list);
   // Text size: the whole page scales (sizes are in px, as in the design).
@@ -798,7 +827,7 @@ function setPrefs() {
   document.body.classList.toggle('share', !!prefs.share);
   // Draw everything again (turning screen-share mode off brings the real text back).
   convKey = ''; boxKey = ''; outqKey = '';
-  document.body.classList.toggle('tiny', prefs.tiny); $('bTiny').textContent = prefs.tiny ? '□' : '–'; $('bTiny').title = prefs.tiny ? 'Full view (M)' : 'Tiny view (M)';
+  document.body.classList.toggle('tiny', prefs.tiny); $('bTiny').textContent = prefs.tiny ? '□' : '–'; $('bTiny').title = prefs.tiny ? t('Full view (M)') : t('Tiny view (M)');
   setTheme(); if (S) apply(S);
 }
 const toggle = (k) => { prefs[k] = !prefs[k]; store.set(k, prefs[k]); setPrefs(); };
@@ -807,40 +836,42 @@ $('bMenu').onclick = (e) => { e.stopPropagation(); smartMenu($('bMenu')); };
 $('bGear').onclick = (e) => { e.stopPropagation(); gearMenu($('bGear')); };
 $('smart').onclick = (e) => { e.stopPropagation(); smartMenu($('smart')); };
 $('bTiny').onclick = () => { toggle('tiny'); try { if (prefs.tiny) window.resizeTo(Math.max(360, window.outerWidth), 92); else window.resizeTo(Math.max(380, window.outerWidth), 720); } catch {} };
-$('bClose').onclick = () => { window.close(); toast('Close this tab to end the player.'); };
+$('bClose').onclick = () => { window.close(); toast(t('Close this tab to end the player.')); };
 $('bSlash').onclick = () => { const b = $('msg'); if (!b.value.startsWith('/')) b.value = '/' + b.value; b.focus(); };
 $('bPlus').onclick = () => { const b = $('msg'); b.value = (b.value && !/\s$/.test(b.value) ? b.value + ' ' : b.value) + '@'; b.focus(); };
 // Speak a message (the browser's own speech recognition, where it has one).
 $('bMic').onclick = () => {
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) return toast('This browser cannot listen. Chrome and Edge can.');
+  if (!R) return toast(t('This browser cannot listen. Chrome and Edge can.'));
   const rec = new R(); rec.lang = navigator.language || 'en-US'; rec.interimResults = false;
   rec.onresult = (e) => { const b = $('msg'); b.value = (b.value ? b.value + ' ' : '') + e.results[0][0].transcript; b.dispatchEvent(new Event('input', { bubbles: true })); };
   rec.onerror = (e) => toast('Listening failed: ' + e.error);
-  rec.start(); toast('Listening… speak now.');
+  rec.start(); toast(t('Listening… speak now.'));
 };
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('.menu')) closeMenus();
   if (e.target.closest('#bFold')) { toggle('folded'); return; }
+  const lg = e.target.closest('[data-lang]');
+  if (lg) { store.set('lang', lg.dataset.lang); LANG = pickLang(lg.dataset.lang); applyLanguage(); closeSheet(); setPrefs(); toast(LANGS[LANG]); return; }
   const unq = e.target.closest('[data-unqueue]');
-  if (unq) { const r = await post('/outbox', { cancel: unq.dataset.unqueue }); toast(r.ok ? 'It will not be sent' : r.error); return; }
+  if (unq) { const r = await post('/outbox', { cancel: unq.dataset.unqueue }); toast(r.ok ? t('It will not be sent') : r.error); return; }
   const j = e.target.closest('[data-jump]');
   if (j) { e.stopPropagation(); const r = await post('/jump', { path: j.dataset.jump }); toast(r.ok ? 'Brought to the front (' + r.how + ')' : r.error); return; }
   const f =e.target.closest('[data-follow]');
   if (f) { e.stopPropagation(); await post('/follow', { path: f.dataset.follow }); follow = true; convKey = ''; return; }
   const p = e.target.closest('[data-perm]');
-  if (p) { const r = await post('/permission', { action: p.dataset.perm }); toast(r.ok ? (r.action === 'deny' ? 'Denied' : r.action === 'always' ? 'Always allowed' : 'Allowed') : r.error); return; }
-  const t = e.target.closest('[data-qtab]');
-  if (t) { qTab = Number(t.dataset.qtab); drawQuestion(); return; }
+  if (p) { const r = await post('/permission', { action: p.dataset.perm }); toast(r.ok ? (r.action === 'deny' ? t('Denied') : r.action === 'always' ? t('Always allowed') : t('Allowed')) : r.error); return; }
+  const qt = e.target.closest('[data-qtab]');
+  if (qt) { qTab = Number(qt.dataset.qtab); drawQuestion(); return; }
   const o = e.target.closest('[data-opt]');
   if (o) { e.preventDefault(); pickOption(o.dataset.opt); return; }
   if (e.target.id === 'qSubmit') return submitQuestion();
-  if (e.target.id === 'qCancel') { const r = await post('/question', { cancel: true }); toast(r.ok ? 'Question cancelled' : r.error); return; }
+  if (e.target.id === 'qCancel') { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
   if (e.target.closest('[data-sheet="close"]') || e.target.id === 'sheet') return closeSheet();
   if (e.target.id === 'sgo') return runSearch();
-  if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(r.error || 'Could not turn it on'); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? 'Phone over Wi-Fi is on' : 'Phone over Wi-Fi is off'); return phoneSheet(); }
+  if (e.target.id === 'lanOn' || e.target.id === 'lanOff') { e.target.disabled = true; const r = await post('/lan', { on: e.target.id === 'lanOn' }); if (!r.ok) { toast(r.error || 'Could not turn it on'); e.target.disabled = false; return; } toast(e.target.id === 'lanOn' ? t('Phone over Wi-Fi is on') : t('Phone over Wi-Fi is off')); return phoneSheet(); }
   const hit = e.target.closest('[data-hit]');
-  if (hit) { await post('/follow', { path: hit.dataset.hit }); follow = true; convKey = ''; closeSheet(); toast('Following that chat'); return; }
+  if (hit) { await post('/follow', { path: hit.dataset.hit }); follow = true; convKey = ''; closeSheet(); toast(t('Following that chat')); return; }
   const keep = e.target.closest('[data-keep]');
   if (keep) { const r = await post('/smart', { action: 'keepFile', id: changesId, file: keep.dataset.keep }); if (!r.ok) return toast(r.error); return openChanges(); }
   const back = e.target.closest('[data-putback]');
@@ -854,13 +885,13 @@ document.addEventListener('click', async (e) => {
   const snap = e.target.closest('[data-snap]');
   if (snap) return previewUndo(snap.dataset.snap);
   if (e.target.id === 'ugo' && undoPick) {
-    $('ugo').disabled = true; $('umsg').textContent = 'Undoing…';
+    $('ugo').disabled = true; $('umsg').textContent = t('Undoing…');
     const r = await post('/smart', { action: 'undo', id: undoPick });
     if (r.ok) { closeSheet(); toast('Undone: ' + r.result.restored + ' files put back, ' + r.result.removed + ' removed.'); } else $('umsg').textContent = r.error;
     return;
   }
   const c = e.target.closest('.copy');
-  if (c) { try { await navigator.clipboard.writeText(c.parentElement.querySelector('code').textContent); c.textContent = '✓'; setTimeout(() => { c.textContent = '⧉'; }, 2000); } catch { toast('Could not copy'); } }
+  if (c) { try { await navigator.clipboard.writeText(c.parentElement.querySelector('code').textContent); c.textContent = '✓'; setTimeout(() => { c.textContent = '⧉'; }, 2000); } catch { toast(t('Could not copy')); } }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'qOther') { const q = S.question.questions[qTab]; const p = qPicks[q.question] || (qPicks[q.question] = { set: [], other: '' }); p.other = e.target.value; if (!q.multiSelect && p.other) p.set = []; const all = S.question.questions.every((x) => qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other.trim())); $('qSubmit').disabled = !all; document.querySelectorAll('[data-opt]').forEach((i) => { if (!q.multiSelect && p.other) i.checked = false; }); }
@@ -869,15 +900,15 @@ document.addEventListener('input', (e) => {
 $('conv').addEventListener('scroll', () => { const el = $('conv'); follow = el.scrollHeight - el.scrollTop - el.clientHeight < 40; });
 async function sendMessage() {
   const box = $('msg'); const text = box.value.trim(); if (!text) return;
-  if (!S || !S.canSend) return toast('Open VS Code with the Mini Player add-on to send from here.');
+  if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.'));
   $('bSend').disabled = true;
   const r = await post('/send', { text });
   $('bSend').disabled = false;
-  if (r.ok) { box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); toast('Sent to Claude'); } else toast(r.error);
+  if (r.ok) { box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); toast(t('Sent to Claude')); } else toast(r.error);
 }
 $('bSend').onclick = sendMessage;
-$('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $('bCtx').title.replace(' Click to compact it now.', '') }, { id: 'compact', label: 'Compact now (sends /compact)', run: async () => { if (!S || !S.canSend) return toast('Open VS Code with the Mini Player add-on to send from here.'); const r = await post('/send', { text: '/compact' }); toast(r.ok ? 'Compacting the chat…' : r.error); } }]); };
-$('bLater').onclick = (e) => { e.stopPropagation(); openMenu($('bLater'), [{ id: 'fin', label: 'Send when this chat finishes', run: () => sendLater('finish') }, { id: 'time', label: 'Send at a time…', run: () => sendLater('time') }]); };
+$('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $('bCtx').title.replace(' Click to compact it now.', '') }, { id: 'compact', label: t('Compact now (sends /compact)'), run: async () => { if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.')); const r = await post('/send', { text: '/compact' }); toast(r.ok ? t('Compacting the chat…') : r.error); } }]); };
+$('bLater').onclick = (e) => { e.stopPropagation(); openMenu($('bLater'), [{ id: 'fin', label: t('Send when this chat finishes'), run: () => sendLater('finish') }, { id: 'time', label: t('Send at a time…'), run: () => sendLater('time') }]); };
 $('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
 document.addEventListener('keydown', async (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.chat[role=button]')) { e.preventDefault(); e.target.click(); return; }
@@ -885,7 +916,7 @@ document.addEventListener('keydown', async (e) => {
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) return closeSheet();
   if (e.key === 'Escape') closeMenus();
   const typing = e.target.matches('textarea, input[type=text]');
-  if (e.key === 'Escape' && S && S.question) { const r = await post('/question', { cancel: true }); toast(r.ok ? 'Question cancelled' : r.error); return; }
+  if (e.key === 'Escape' && S && S.question) { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (S && S.permission) {
     if (e.key === 'a') return document.querySelector('[data-perm="allow"]').click();
@@ -895,11 +926,13 @@ document.addEventListener('keydown', async (e) => {
   if (S && S.question && /^[1-9]$/.test(e.key)) { const q = S.question.questions[qTab]; const o = q.options && q.options[Number(e.key) - 1]; if (o) pickOption(o.label); return; }
   if (S && S.question && e.key === 'Enter' && !$('qSubmit').disabled) return submitQuestion();
   if (e.key === 'l' || e.key === 'L') $('bList').click();
-  else if (e.key === 's' || e.key === 'S') { toggle('sound'); toast(prefs.sound ? 'Sound on' : 'Sound off'); }
+  else if (e.key === 's' || e.key === 'S') { toggle('sound'); toast(prefs.sound ? t('Sound on') : t('Sound off')); }
   else if (e.key === 't' || e.key === 'T') { const all = ['system', 'dark', 'light', 'contrast']; prefs.theme = all[(all.indexOf(prefs.theme) + 1) % 4]; store.set('theme', prefs.theme); setTheme(); toast('Theme: ' + prefs.theme); }
   else if (e.key === 'm' || e.key === 'M') $('bTiny').click();
-  else if (e.key === 'n' || e.key === 'N') { await post('/follow', { path: '' }); toast('Following the newest chat'); }
+  else if (e.key === 'n' || e.key === 'N') { await post('/follow', { path: '' }); toast(t('Following the newest chat')); }
 });
+LANG = pickLang(store.get('lang', 'auto'));
+applyLanguage();
 setPrefs();
 connect();
 </script>

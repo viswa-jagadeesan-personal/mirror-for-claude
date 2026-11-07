@@ -403,6 +403,9 @@ $featThemes = @{
         '#FF2A2A2B' = '#FF000000'; '#FF3A3A3A' = '#FF6FC3DF'; '#FF37373D' = '#FF1A1A1A'; '#FF8A8A8A' = '#FFE0E0E0'
     }
 }
+# The readable grey of side notes and IN / OUT labels (mini_player.ps1 #8C8C8D).
+$featThemes.light['#FF8C8C8D'] = '#FF666666'
+$featThemes.contrast['#FF8C8C8D'] = '#FFD0D0D0'
 $script:featSwapped = New-Object System.Collections.ArrayList
 $featBrushProps = @('Background', 'Foreground', 'BorderBrush', 'Fill', 'Stroke')
 $featPaint = {

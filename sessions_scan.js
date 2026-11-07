@@ -125,9 +125,42 @@ function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8').
 // Every record file is looked at every 5 s (there can be hundreds); in
 // between only the recent ones are, plus any folder that changed (a new chat).
 let allFiles = []; let lastFull = 0; const folderTimes = new Map();
+
+// More places with Claude chats besides this computer's own folder:
+//  - setting "extraProjects" (settings.json, a list) or MINI_PLAYER_EXTRA_PROJECTS
+//    (folders split like PATH): another computer's ~/.claude/projects mounted
+//    over SSH (sshfs, a network drive) or a dev container's mounted folder;
+//  - on Windows, every RUNNING WSL Linux (\\wsl.localhost\<name>\home\<user>\.claude\projects).
+//    Stopped ones are never woken (asking would start the whole Linux).
+const wsl = { roots: [], at: 0, busy: false };
+function lookForWsl() {
+  if (process.platform !== 'win32' || process.env.MINI_PLAYER_NO_WSL || wsl.busy || Date.now() - wsl.at < 30000) return;
+  wsl.busy = true; wsl.at = Date.now();
+  require('child_process').execFile('wsl.exe', ['-l', '--running', '-q'], { windowsHide: true, encoding: 'buffer', timeout: 5000 }, (err, out) => {
+    wsl.busy = false;
+    if (err || !out) { wsl.roots = []; return; }
+    const names = out.toString('utf16le').split(/\r?\n/).map((x) => x.replace(/\0/g, '').trim()).filter((x) => x && !/^docker-desktop/i.test(x));
+    const found = [];
+    for (const name of names) {
+      const base = `\\\\wsl.localhost\\${name}`;
+      let users = []; try { users = fs.readdirSync(path.join(base, 'home')).map((u) => path.join(base, 'home', u)); } catch {}
+      users.push(path.join(base, 'root'));
+      for (const home of users) { const p = path.join(home, '.claude', 'projects'); try { if (fs.statSync(p).isDirectory()) found.push(p); } catch {} }
+    }
+    wsl.roots = found;
+  });
+}
+function projectRoots() {
+  const roots = [projects];
+  for (const p of String(process.env.MINI_PLAYER_EXTRA_PROJECTS || '').split(path.delimiter)) if (p.trim()) roots.push(p.trim());
+  const cfg = readJson(process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json'));
+  if (cfg && Array.isArray(cfg.extraProjects)) for (const p of cfg.extraProjects) if (String(p).trim()) roots.push(String(p).trim());
+  lookForWsl();
+  return [...new Set([...roots, ...wsl.roots])];
+}
 function listFiles(t) {
   let folders = [];
-  try { folders = fs.readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(projects, d.name)); } catch {}
+  for (const r of projectRoots()) { try { folders.push(...fs.readdirSync(r, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(r, d.name))); } catch {} }
   const full = once || Date.now() - lastFull > 5000;
   if (full) lastFull = Date.now();
   const files = new Set(full ? [] : allFiles);

@@ -669,6 +669,8 @@ function chime(kind) {
   } catch {}
 }
 function alertUser(kind, text) {
+  // Quiet hours (settings on the computer): silent, except "Claude needs you" if allowed.
+  if (S && S.quiet && S.quiet.now && !(kind === 'approval' && S.quiet.approval)) return;
   chime(kind);
   if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Claude Mini Player', { body: text, tag: 'mirror-' + kind, silent: true }); } catch {} }
 }

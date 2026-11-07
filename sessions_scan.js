@@ -311,8 +311,11 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
+const notify = require('./notify.js');
+const seen = new Map();          // chat id -> its state at the last look (alerts on a change)
+const startedWork = new Map();   // chat id -> when it started working (a "done" alert only for long tasks)
 function tick() {
   try {
     if (Date.now() - lastBeat > 4000 && codeStamp() !== startedStamp) { try { if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) fs.unlinkSync(pidFile); } catch {} process.exit(0); }
@@ -338,6 +341,22 @@ function tick() {
     if (Date.now() - lastBeat > 4000) { lastBeat = Date.now(); try { fs.writeFileSync(beat, String(process.pid)); } catch {} }
     // The plan's weekly usage for the usage bar (asks at most every 5 min).
     if (!process.env.MINI_PLAYER_NO_LIMITS) limits.tick(bridge);
+    // Alerts out of this computer (notify.js: phone, Slack / Discord / Teams /
+    // any web hook, quiet hours) when a chat starts needing you or a long task
+    // finishes. Stopping on an error is sent by failure_hook.js itself.
+    try {
+      for (const c of chats) {
+        const was = seen.get(c.id); seen.set(c.id, c.state);
+        if (!was || was === c.state) continue;
+        if (c.state === 'approval') {
+          // The phone already gets these from the player or the permission hook.
+          notify.notify('approval', 'Claude needs you', `${c.title} - ${c.activity}`, { noPhone: true }).catch(() => {});
+        } else if (c.state === 'done' && (was === 'working' || was === 'compacting') && Date.now() - (startedWork.get(c.id) || Date.now()) >= 5 * 60000) {
+          notify.notify('done', 'Claude finished', `${c.title} (${c.project})`, { noPhone: true }).catch(() => {});
+        }
+        if (c.state === 'working' && was !== 'working') startedWork.set(c.id, Date.now());
+      }
+    } catch {}
     // Continue by itself after a usage limit (setting autoContinue, off by default).
     try { autocontinue.tick(bridge, chats); } catch (e) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [auto-continue] ${e.message}\n`); } catch {} }
   } catch (error) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [sessions] ${error && error.message}\n`); } catch {} }

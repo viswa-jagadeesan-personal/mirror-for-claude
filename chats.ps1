@@ -713,7 +713,7 @@ $chatsTick = {
         foreach ($c in @($script:chatsList)) {
             $was = $script:chatsStates["$($c.id)"]
             if ("$($c.state)" -eq 'failed' -and $was -and $was -ne 'failed') {
-                try { & $featAlert 'Claude stopped on an error' "$($c.activity) - $($c.title)" } catch { & $featNote "failed alert: $_" }
+                try { & $featAlert 'Claude stopped on an error' "$($c.activity) - $($c.title)" -NoPhone } catch { & $featNote "failed alert: $_" }
             }
             $script:chatsStates["$($c.id)"] = "$($c.state)"
         }

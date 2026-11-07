@@ -24,6 +24,7 @@ const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
 const { qrSvg } = require('./qr.js');
 const autocontinue = require('./autocontinue.js');
+const notify = require('./notify.js');
 const { recent } = require('./record_view.js');
 const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
@@ -93,6 +94,8 @@ function state() {
     canSend: addonAlive(),
     limits: limits.read(bridge),
     autoContinue: autocontinue.config().on,
+    // Quiet hours (notify.js): the page stays silent too.
+    quiet: (() => { const c = notify.config(); return { now: notify.quietNow(c), approval: c.quietAllowApproval !== false }; })(),
     // Model, cache clock and the smart line read Claude's records only.
     meta: mine && mine.agent !== 'codex' ? metaOf(mine.path) : null,
     smart: mine && mine.agent !== 'codex' ? smartOf(mine.path) : null,

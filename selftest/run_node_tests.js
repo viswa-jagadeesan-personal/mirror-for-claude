@@ -3,7 +3,7 @@
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js', 'limits_test.js', 'failure_test.js', 'autocontinue_test.js', 'codex_test.js', 'qr_test.js', 'lan_test.js', 'extra_roots_test.js', 'jump_test.js', 'changes_test.js', 'web_visual.js', 'phone_web_test.js'];
+const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js', 'limits_test.js', 'failure_test.js', 'autocontinue_test.js', 'codex_test.js', 'qr_test.js', 'lan_test.js', 'extra_roots_test.js', 'jump_test.js', 'changes_test.js', 'notify_test.js', 'web_visual.js', 'phone_web_test.js'];
 let bad = 0;
 const started = Date.now();
 for (const t of tests) {

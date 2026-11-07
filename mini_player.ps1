@@ -4824,7 +4824,7 @@ namespace MiniPlayerLive {
         }
         if ($state -ne 'working' -and $script:lastState -eq 'working' -and -not $gaveUp) {
             # The sound can be turned off in the settings; the other alerts are in features.ps1.
-            if (-not $script:featCfg -or $script:featCfg.sound) { & $playDoneSound }
+            if ((-not $script:featCfg -or $script:featCfg.sound) -and -not ($featQuiet -and (& $featQuiet))) { & $playDoneSound }
             if ($featTick) { try { & $featTick 'done' } catch { try { "$(Get-Date -Format s)  features: $_" | Add-Content -Path $errorLog } catch { } } }
         }
         # A few seconds after Claude has finished, the memory the task used

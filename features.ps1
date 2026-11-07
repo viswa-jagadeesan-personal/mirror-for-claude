@@ -53,6 +53,8 @@ $featDefaults = [ordered]@{
     alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
     # Weekly usage bar under the top bar (usage.ps1) and the minimized chat list.
     usageBar = $true; chatsFolded = $false; failAlerts = $true; autoContinue = $false; autoContinueText = 'continue'; trayIcon = $true
+    # Quiet hours and chat-app alerts (notify.js uses the same settings).
+    quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval')
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
@@ -141,11 +143,25 @@ if (Test-Path $featPluginDir) {
 }
 
 # ---------------------------------------------------------------- alerts
+# Inside the quiet hours (settings quietFrom / quietTo, "22:00" / "07:00";
+# a range over midnight works)? Same rule as notify.js.
+$featQuiet = {
+    $f = "$($script:featCfg.quietFrom)".Trim(); $t = "$($script:featCfg.quietTo)".Trim()
+    if ($f -notmatch '^(\d{1,2}):(\d{2})$') { return $false }; $a = [int]$Matches[1] * 60 + [int]$Matches[2]
+    if ($t -notmatch '^(\d{1,2}):(\d{2})$') { return $false }; $b = [int]$Matches[1] * 60 + [int]$Matches[2]
+    if ($a -ge 1440 -or $b -ge 1440 -or $a -eq $b) { return $false }
+    $n = (Get-Date).Hour * 60 + (Get-Date).Minute
+    if ($a -lt $b) { return ($n -ge $a -and $n -lt $b) }
+    return ($n -ge $a -or $n -lt $b)
+}
 $script:featTray = $null
 $script:featVoice = $null
 $featAlert = {
-    param($title, $text, [switch]$Test)
+    param($title, $text, [switch]$Test, [switch]$NoPhone)
     $cfg = $script:featCfg
+    # Quiet hours: nothing (no flash, sound, voice or phone), except "Claude
+    # needs you" when quietAllowApproval is on (the default).
+    if (-not $Test -and (& $featQuiet) -and -not ($cfg.quietAllowApproval -ne $false -and "$title" -match 'question|needs you|Allow|allow')) { return }
     $front = $false
     try { $front = $window.IsVisible -and [MiniPlayerFeat.Flash]::IsFront((& $featHandle)) } catch { }
     if ($cfg.flash -and -not $front) { try { [MiniPlayerFeat.Flash]::Start((& $featHandle)) } catch { } }
@@ -185,7 +201,7 @@ $featAlert = {
     }
     $topic = "$($cfg.ntfy)".Trim()
     $script:featNtfyTest = [bool]$Test
-    if ($topic) {
+    if ($topic -and -not $NoPhone) {
         & $featRun {
             param($a)
             try {
@@ -746,6 +762,13 @@ $featSetXaml = @'
     <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBox x:Name="Ntfy"/><Button x:Name="NtfyTest" Grid.Column="1" Content="Test" Margin="6,0,0,0" Padding="10,2"/></Grid>
     <CheckBox x:Name="PhoneAnswers" Content="Answer Allow / Deny and Claude's questions from the phone (buttons in ntfy)"/>
+    <TextBlock Text="Slack, Discord or Teams: the channel's incoming web hook address (empty = off)" Margin="0,8,0,3" TextWrapping="Wrap" Foreground="#FFA1A1A1" FontSize="11.5"/>
+    <TextBox x:Name="WebhookUrl"/>
+    <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock Text="Quiet hours from" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox x:Name="QuietFrom" Grid.Column="1"/>
+      <TextBlock Text="to" Grid.Column="2" VerticalAlignment="Center" Margin="6,0"/><TextBox x:Name="QuietTo" Grid.Column="3"/>
+      <TextBlock Text="(22:00 and 07:00; empty = off)" Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#FFA1A1A1" FontSize="11.5"/></Grid>
+    <CheckBox x:Name="QuietAllowApproval" Content="In quiet hours, still alert me when Claude needs my OK or answer"/>
     <TextBlock Text="Safety and smart helpers" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <CheckBox x:Name="DangerGuard" Content="Danger guard: ask me before risky steps (rm -rf, force push, reset --hard ...)"/>
     <CheckBox x:Name="GuardPush" Content="Ask me before every git push too"/>
@@ -780,7 +803,7 @@ $featSetXaml = @'
   </StackPanel></ScrollViewer>
 </Window>
 '@
-$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels'; UsageBar = 'usageBar'; FailAlerts = 'failAlerts'; AutoContinue = 'autoContinue'; TrayIcon = 'trayIcon'
+$featChecks = @{ Sound = 'sound'; Toast = 'toast'; Flash = 'flash'; Nudge = 'nudge'; Speak = 'speak'; AlertOnAsk = 'alertOnAsk'; PermissionBox = 'permissionBox'; Hotkeys = 'hotkeys'; ButtonLabels = 'buttonLabels'; UsageBar = 'usageBar'; FailAlerts = 'failAlerts'; AutoContinue = 'autoContinue'; TrayIcon = 'trayIcon'; QuietAllowApproval = 'quietAllowApproval'
     PhoneAnswers = 'phoneAnswers'; DangerGuard = 'dangerGuard'; GuardPush = 'guardPush'; SecretGuard = 'secretGuard'; UndoSnapshots = 'undoSnapshots'; SmartLine = 'smartLine'; SmartAlerts = 'smartAlerts'; TaskSummary = 'taskSummary' }
 $featSoundNames = [ordered]@{ claude = "Claude Code's bell (as in its terminal)"; asterisk = 'Soft chime (Windows asterisk)' }
 $featChatListNames = [ordered]@{ auto = 'Show when another chat needs you'; always = 'Always show'; off = 'Never show (the list button still opens it)' }
@@ -789,6 +812,8 @@ $featOpenSettings = {
     $script:featSetWin = $w
     foreach ($k in $featChecks.Keys) { $w.FindName($k).IsChecked = [bool]$script:featCfg[$featChecks[$k]] }
     $w.FindName('Ntfy').Text = "$($script:featCfg.ntfy)"
+    $w.FindName('WebhookUrl').Text = "$($script:featCfg.webhookUrl)"
+    $w.FindName('QuietFrom').Text = "$($script:featCfg.quietFrom)"; $w.FindName('QuietTo').Text = "$($script:featCfg.quietTo)"
     $w.FindName('StuckMinutes').Text = "$($script:featCfg.stuckMinutes)"
     $w.FindName('BlockBudget').Text = "$($script:featCfg.blockBudgetUsd)"
     foreach ($t in 'dark', 'light', 'contrast') { [void]$w.FindName('Theme').Items.Add($t) }
@@ -824,6 +849,9 @@ $featOpenSettings = {
             $hotBefore = $script:featCfg.hotkeys
             foreach ($k in $featChecks.Keys) { $script:featCfg[$featChecks[$k]] = [bool]$sw.FindName($k).IsChecked }
             $script:featCfg.ntfy = ($sw.FindName('Ntfy').Text -replace '[^A-Za-z0-9_\-]', '')
+            $hook = $sw.FindName('WebhookUrl').Text.Trim(); $script:featCfg.webhookUrl = if ($hook -match '^https?://\S+$') { $hook } else { '' }
+            $v = $sw.FindName('QuietFrom').Text.Trim(); $script:featCfg.quietFrom = if ($v -match '^([01]?\d|2[0-3]):[0-5]\d$') { $v } else { '' }
+            $v = $sw.FindName('QuietTo').Text.Trim(); $script:featCfg.quietTo = if ($v -match '^([01]?\d|2[0-3]):[0-5]\d$') { $v } else { '' }
             $n = 0; if ([int]::TryParse($sw.FindName('StuckMinutes').Text.Trim(), [ref]$n) -and $n -ge 1) { $script:featCfg.stuckMinutes = $n }
             $d = 0.0; if ([double]::TryParse($sw.FindName('BlockBudget').Text.Trim().TrimStart('$'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d) -and $d -ge 0) { $script:featCfg.blockBudgetUsd = $d }
             $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"

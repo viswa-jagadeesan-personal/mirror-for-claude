@@ -837,8 +837,63 @@ function undo(id) {
   return { ok: true, root: s.root, restored: c.changed.length + c.added.length, removed: removed.length, backupId: backup.id || '' };
 }
 
+// ------------------------------------------------------------------ changes of a task, file by file
+// What a task changed since its snapshot (the one saved when you sent the
+// message), each file with its diff, to keep or put back one by one.
+function changes(id) {
+  const s = loadSnaps().find((x) => x.id === id);
+  if (!s) throw new Error('That snapshot was not found');
+  const now = treeOf(s.root);
+  const out = now === s.tree ? '' : git(s.root, ['diff', '--name-status', '--no-renames', s.tree, now]);
+  const kept = new Set(((readJson(path.join(bridgeDir(), 'changes_kept.json')) || {})[id]) || []);
+  const files = (out ? out.split('\n') : []).map((l) => { const [st, ...f] = l.split('\t'); return { file: f.join('\t'), status: st === 'A' ? 'added' : st === 'D' ? 'deleted' : 'changed' }; });
+  for (const f of files) {
+    let d = '';
+    try { d = git(s.root, ['diff', '--no-color', '--no-renames', '-U2', s.tree, now, '--', f.file]); } catch {}
+    const lines = d.split('\n');
+    f.binary = /^Binary files /m.test(d);
+    f.plus = lines.filter((x) => x.startsWith('+') && !x.startsWith('+++')).length;
+    f.minus = lines.filter((x) => x.startsWith('-') && !x.startsWith('---')).length;
+    f.diff = f.binary ? '' : lines.filter((x) => !/^(diff --git|index |--- |\+\+\+ )/.test(x)).slice(0, 300).join('\n');
+    f.kept = kept.has(f.file);
+  }
+  return { id, root: s.root, label: s.label, time: s.time, files };
+}
+// Keep: only remembered, so the list can grey it out.
+function keepFile(id, file) {
+  const f = path.join(bridgeDir(), 'changes_kept.json');
+  const all = readJson(f) || {}; const list = new Set(all[id] || []); list.add(String(file)); all[id] = [...list];
+  fs.mkdirSync(bridgeDir(), { recursive: true }); fs.writeFileSync(f, JSON.stringify(all));
+  return { ok: true };
+}
+// Put back one file as it was in the snapshot (a file the task made is
+// removed). Only a file the task really changed can be named, and how things
+// are now is saved first, so this can be undone like a whole undo.
+function putBack(id, file) {
+  const s = loadSnaps().find((x) => x.id === id);
+  if (!s) throw new Error('That snapshot was not found');
+  const c = changes(id);
+  const f = c.files.find((x) => x.file === file);
+  if (!f) throw new Error('That file was not changed by the task');
+  const backup = snapshot(s.root, s.session, `before putting back ${file}`);
+  const full = path.resolve(s.root, f.file);
+  if (!full.startsWith(path.resolve(s.root) + path.sep)) throw new Error('That file is outside the project');
+  if (f.status === 'added') {
+    fs.unlinkSync(full);
+    let dir = path.dirname(full);
+    while (dir.length > s.root.length) { try { fs.rmdirSync(dir); } catch { break; } dir = path.dirname(dir); }
+  } else {
+    const tmpIndex = path.join(os.tmpdir(), `mirror-file-${process.pid}-${Date.now()}`);
+    try {
+      git(s.root, ['read-tree', s.tree], { GIT_INDEX_FILE: tmpIndex });
+      git(s.root, ['checkout-index', '-f', '--', f.file], { GIT_INDEX_FILE: tmpIndex });
+    } finally { try { fs.unlinkSync(tmpIndex); } catch {} }
+  }
+  return { ok: true, file: f.file, was: f.status, backupId: backup.id || '' };
+}
+
 // ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, findBrowser, headless, repoRoot, unquoted, shot };
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot };
 
 if (require.main === module) {
   const [cmd, a, b, c] = process.argv.slice(2);
@@ -858,6 +913,9 @@ if (require.main === module) {
       case 'snapshots': print(snapshots(a)); break;
       case 'undo-preview': print(undoPreview(a)); break;
       case 'undo': print(undo(a)); break;
+      case 'changes': print(changes(a)); break;
+      case 'putback': print(putBack(a, b)); break;
+      case 'keep': print(keepFile(a, b)); break;
       default: print('usage: node smart.js status|summary|handoff|block|search|export|weekly|danger|snapshot|snapshots|undo-preview|undo ...'); process.exit(2);
     }
   } catch (error) { print({ error: String(error && error.message || error) }); process.exit(1); }

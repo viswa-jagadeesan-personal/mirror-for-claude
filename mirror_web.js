@@ -222,6 +222,10 @@ function smartAction(data) {
       case 'snapshots': return { ok: true, list: chat && chat.cwd ? smart.snapshots(chat.cwd) : [] };
       case 'undoPreview': return { ok: true, preview: smart.undoPreview(String(data.id || '')) };
       case 'undo': { const r = smart.undo(String(data.id || '')); note(`undo ${data.id}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
+      // The last task's changes, file by file (newest snapshot of the chat's project).
+      case 'changes': { const list = chat && chat.cwd ? smart.snapshots(chat.cwd) : []; const id = String(data.id || (list[0] && list[0].id) || ''); if (!id) return { ok: false, error: 'No snapshot yet for this project. One is saved each time you send Claude a message in a git project.' }; return { ok: true, changes: smart.changes(id) }; }
+      case 'keepFile': return smart.keepFile(String(data.id || ''), String(data.file || ''));
+      case 'undoFile': { const r = smart.putBack(String(data.id || ''), String(data.file || '')); note(`put back ${data.file}: ${JSON.stringify(r)}`); return r; }
       default: return { ok: false, error: 'Unknown action.' };
     }
   } catch (e) { return { ok: false, error: e.message }; }
@@ -413,7 +417,7 @@ async function main() {
       if (u.pathname === '/jump' && local) return sendJson(200, jump(String(data.path || '')));
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
-        if (!local && /^undo/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
+        if (!local && /^(undo|keepFile)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
         return sendJson(200, smartAction(data));
       }
       // Auto-continue after a usage limit: switched only from this computer.

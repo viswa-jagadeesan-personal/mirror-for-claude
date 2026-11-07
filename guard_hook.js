@@ -24,6 +24,16 @@ async function main() {
   const tool = String((call && call.tool_name) || '');
   if (!tool || tool === 'AskUserQuestion') return;
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^﻿/, '')); } catch {}
+  // Spending caps (caps.js) reached: ask before every step, or refuse it.
+  try {
+    const cap = require('./caps.js').check(bridge);
+    if (cap.over.length) {
+      const why = `Mirror spending cap: ${cap.over.join('; ')}.`;
+      note(`${tool}: cap reached (${cap.action}): ${cap.over.join('; ')}`);
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: cap.action === 'stop' ? 'deny' : 'ask', permissionDecisionReason: cap.action === 'stop' ? `${why} Steps are stopped until the cap is raised or the limit resets (setting capAction).` : `${why} Please confirm to go on.` } }));
+      return;
+    }
+  } catch (e) { note(`cap check failed: ${e && e.message}`); }
   const r = smart.check(tool, call.tool_input || {}, call.cwd || '');
   let risks = cfg.dangerGuard === false ? [] : r.danger;
   if (cfg.guardPush === false) risks = risks.filter((w) => w !== 'pushes to GitHub');

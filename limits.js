@@ -73,6 +73,11 @@ function fetchLimits(tok) {
 
 function write(bridge, data) {
   const out = path.join(bridge, 'limits.json');
+  // The weekly number at the start of the day, for the daily cap (caps.js):
+  // kept from the day's first reading.
+  const d0 = new Date(); const today = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  const old = readJson(out);
+  if (data.seven_day) data.day = old && old.day && old.day.date === today ? old.day : { date: today, used0: data.seven_day.used };
   const tmp = `${out}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data));
   fs.renameSync(tmp, out);

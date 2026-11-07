@@ -25,6 +25,7 @@ const limits = require('./limits.js');
 const { qrSvg } = require('./qr.js');
 const autocontinue = require('./autocontinue.js');
 const notify = require('./notify.js');
+const outbox = require('./outbox.js');
 const { recent } = require('./record_view.js');
 const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
@@ -94,7 +95,9 @@ function state() {
     canSend: addonAlive(),
     limits: limits.read(bridge),
     autoContinue: autocontinue.config().on,
+    caps: (() => { try { return require('./caps.js').check(bridge); } catch { return null; } })(),
     // Quiet hours (notify.js): the page stays silent too.
+    outbox: outbox.waiting(bridge).map((i) => ({ id: i.id, text: i.text.slice(0, 120), title: i.title, when: i.when, at: i.at })),
     quiet: (() => { const c = notify.config(); return { now: notify.quietNow(c), approval: c.quietAllowApproval !== false }; })(),
     // Model, cache clock and the smart line read Claude's records only.
     meta: mine && mine.agent !== 'codex' ? metaOf(mine.path) : null,
@@ -417,6 +420,12 @@ async function main() {
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
+      // Send later: when the followed chat finishes, or at a time; or cancel one.
+      if (u.pathname === '/outbox') {
+        if (data.cancel) return sendJson(200, outbox.cancel(bridge, String(data.cancel)));
+        const chat = chats.find((c) => c.path === (pinned || viewCache.path || ''));
+        return sendJson(200, outbox.add(bridge, { text: data.text, chat, when: data.when, time: data.time }));
+      }
       if (u.pathname === '/jump' && local) return sendJson(200, jump(String(data.path || '')));
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
@@ -460,7 +469,7 @@ async function main() {
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).
   if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
-  setInterval(() => { try { if (Date.now() - lastScan > 1500) state(); autocontinue.tick(bridge, chats); } catch (e) { note(`auto-continue: ${e.message}`); } }, 1000);
+  setInterval(() => { try { if (Date.now() - lastScan > 1500) state(); autocontinue.tick(bridge, chats); outbox.tick(bridge, chats); } catch (e) { note(`auto-continue / outbox: ${e.message}`); } }, 1000);
   setInterval(() => {
     if (!stay && !clients.size && Date.now() - lastClientLeft > LINGER_MS) leave();
   }, 1000);

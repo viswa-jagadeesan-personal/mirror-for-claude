@@ -44,6 +44,7 @@ const server = http.createServer((req, res) => {
   check('tick: asks the usage address once', ok === true && calls.length === 1 && calls[0].url === '/api/oauth/usage', JSON.stringify(calls));
   check('tick: sends the login as a Bearer header with the OAuth beta', calls[0] && calls[0].auth === 'Bearer secret-token-123' && calls[0].beta === 'oauth-2025-04-20');
   check('tick: writes 93% and 42%', d && d.seven_day.used === 93 && d.five_hour.used === 42, JSON.stringify(d));
+  check('tick: notes the weekly number at the start of the day (daily cap)', d && d.day && d.day.used0 === 93 && /^\d{4}-\d\d-\d\d$/.test(d.day.date), JSON.stringify(d && d.day));
   check('tick: the login is never written to the bridge', !fs.readdirSync(bridge).some((f) => fs.readFileSync(path.join(bridge, f), 'utf8').includes('secret-token')));
   check('read: shows it', limits.read(bridge) && limits.read(bridge).seven_day.used === 93);
 

@@ -99,7 +99,8 @@ $usageApply = {
     }
     $p = [Math]::Max(0, [Math]::Min(100, [int][Math]::Round([double]$d.seven_day.used)))
     $script:usageTiny = $p
-    $key = "$p|$($d.seven_day.resets_at)|$($d.time)|$(if ($d.five_hour) { $d.five_hour.used })"
+    $capStamp = ''; try { $capStamp = [System.IO.File]::GetLastWriteTimeUtc((Join-Path $dir 'bridge\caps.json')).Ticks } catch { }
+    $key = "$p|$($d.seven_day.resets_at)|$($d.time)|$(if ($d.five_hour) { $d.five_hour.used })|$capStamp"
     if ($usageStrip.Visibility -ne 'Visible') { $usageStrip.Visibility = 'Visible' }
     if ($key -eq $script:usageKey) { return }
     $script:usageKey = $key
@@ -109,6 +110,15 @@ $usageApply = {
     $tip = "Weekly limit (7 days): $p% used, $(100 - $p)% left"
     if ($d.seven_day.resets_at) { $tip += "`nResets $(& $usageWhen $d.seven_day.resets_at)" }
     if ($d.five_hour) { $tip += "`n5-hour window: $($d.five_hour.used)% used"; if ($d.five_hour.resets_at) { $tip += ", resets $(& $usageWhen $d.five_hour.resets_at)" } }
+    # Spending caps (caps.js via the scanner's bridge\caps.json): amber near a
+    # cap, red at it, the reason in the tooltip.
+    $cap = $null; try { $cf = Join-Path $dir 'bridge\caps.json'; if (Test-Path $cf) { $cap = [System.IO.File]::ReadAllText($cf) | ConvertFrom-Json } } catch { }
+    $over = @($cap.over | Where-Object { $_ }); $warn = @($cap.warn | Where-Object { $_ })
+    $usageFill.Background = & $featBrush $(if ($over.Count) { '#FFF14C4D' } elseif ($warn.Count) { '#FFCCA701' } else { $usageFillHex })
+    $usageLabel.Text = if ($over.Count) { 'Weekly (7 day) - cap reached' } else { 'Weekly (7 day)' }
+    if ($cap -and $null -ne $cap.today) { $tip += "`nUsed today: $($cap.today)% of the week" }
+    if ($over.Count) { $tip += "`nCap reached: $($over -join '; ')$(if ($cap.action -eq 'stop') { ' - steps are stopped' } else { ' - Claude asks before each step' })" }
+    elseif ($warn.Count) { $tip += "`nNear a cap: $($warn -join '; ')" }
     $tip += "`nUpdated $((& $usageWhen $d.time) -replace '^today ', '')"
     $usageStrip.ToolTip = $tip
     $script:tinyKey = ''     # the tiny bar shows the new percent too

@@ -311,9 +311,12 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
 const notify = require('./notify.js');
+const outbox = require('./outbox.js');
+const caps = require('./caps.js');
+let lastCaps = ''; let lastCapAlert = '';
 const seen = new Map();          // chat id -> its state at the last look (alerts on a change)
 const startedWork = new Map();   // chat id -> when it started working (a "done" alert only for long tasks)
 function tick() {
@@ -357,6 +360,21 @@ function tick() {
         if (c.state === 'working' && was !== 'working') startedWork.set(c.id, Date.now());
       }
     } catch {}
+    // Spending caps (caps.js): bridge/caps.json for the players, one alert when
+    // a cap is near (80 %) or reached.
+    try {
+      const cap = caps.check(bridge);
+      const text = JSON.stringify(cap);
+      if (text !== lastCaps) {
+        lastCaps = text;
+        fs.writeFileSync(path.join(bridge, 'caps.json'), text);
+        const key = cap.over.length ? `over:${cap.over.join('|')}` : cap.warn.length ? `warn:${cap.warn.join('|')}` : '';
+        if (key && key !== lastCapAlert) { lastCapAlert = key; notify.notify('cap', cap.over.length ? 'Spending cap reached' : 'Spending cap nearly reached', (cap.over.length ? cap.over : cap.warn).join('; ')).catch(() => {}); }
+        if (!key) lastCapAlert = '';
+      }
+    } catch {}
+    // Messages waiting to be sent later (outbox.js).
+    try { outbox.tick(bridge, chats); } catch {}
     // Continue by itself after a usage limit (setting autoContinue, off by default).
     try { autocontinue.tick(bridge, chats); } catch (e) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [auto-continue] ${e.message}\n`); } catch {} }
   } catch (error) { try { fs.appendFileSync(path.join(bridge, 'log.txt'), `${new Date().toISOString()} [sessions] ${error && error.message}\n`); } catch {} }

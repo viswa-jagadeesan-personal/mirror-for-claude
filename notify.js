@@ -31,7 +31,9 @@ function quietNow(cfg, when) {
   return a < b ? n >= a && n < b : n >= a || n < b;
 }
 function allowed(cfg, event, when) {
-  const on = Array.isArray(cfg.notifyOn) ? cfg.notifyOn : ['failed', 'approval'];
+  const on = Array.isArray(cfg.notifyOn) ? cfg.notifyOn : ['failed', 'approval', 'cap'];
+  // A cap alert follows "failed" (both mean Claude may stop) when notifyOn is set by hand.
+  if (event === 'cap' && on.includes('failed') && !on.includes('cap') && Array.isArray(cfg.notifyOn)) on.push('cap');
   if (!on.includes(event)) return false;
   if (quietNow(cfg, when) && !(event === 'approval' && cfg.quietAllowApproval !== false)) return false;
   return true;

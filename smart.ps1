@@ -66,6 +66,8 @@ $smartShow = {
         elseif ($s.estimate.how) { [void]$bits.Add("$($s.estimate.how)") }
     }
     if ($s.task -and [double]$s.task.cost -gt 0) { [void]$bits.Add("task $(& $smartMoney $s.task.cost)") }
+    # Chat memory gauge (Compact now is in the smart menu).
+    if ($s.context -and $s.context.window) { [void]$bits.Add("memory $([int]([double]$s.context.share * 100))%") }
     # The real 5-hour number from Claude (limits.js via usage.ps1) beats the
     # API-price estimate; the estimate stays for API-key use (no real number).
     $real5 = $null
@@ -546,6 +548,39 @@ $smartVoiceDo = {
     }
 }
 
+# ---------------------------------------------------------------- compact now, send later
+# Compact: Claude Code's own /compact command, sent like a typed message.
+$smartCompact = { $ui.MessageInput.Text = '/compact'; & $sendMessage }
+# Send later (outbox.js reads bridge\outbox.json and sends through the add-on):
+# the text in the message box goes to the chat in view, when it finishes or
+# at a time.
+$smartQueue = {
+    param($when)
+    $text = $ui.MessageInput.Text.Trim()
+    if (-not $text) { & $say 'Write the message first, then choose when to send it.'; return }
+    $mine = @($script:chatsList | Where-Object { & $chatsIsMine $_ }) | Select-Object -First 1
+    if (-not $mine) { & $say 'No chat in view to send it to.'; return }
+    if ("$($mine.entrypoint)" -notmatch 'vscode') { & $say 'Only VS Code chats can get messages sent later.'; return }
+    $at = ''
+    if ($when -eq 'time') {
+        Add-Type -AssemblyName Microsoft.VisualBasic
+        $t = [Microsoft.VisualBasic.Interaction]::InputBox('Send at what time? (for example 02:05 or 14:30)', 'Send later', '')
+        if (-not $t) { return }
+        if ($t.Trim() -notmatch '^([01]?\d|2[0-3]):([0-5]\d)$') { & $say 'Write the time as 02:05 or 14:30.'; return }
+        $d = (Get-Date).Date.AddHours([int]$Matches[1]).AddMinutes([int]$Matches[2])
+        if ($d -le (Get-Date)) { $d = $d.AddDays(1) }
+        $at = $d.ToUniversalTime().ToString('o')
+    }
+    $file = Join-Path $dir 'bridge\outbox.json'
+    $items = New-Object System.Collections.ArrayList
+    try { if (Test-Path $file) { foreach ($i in @($jsonReader.DeserializeObject([System.IO.File]::ReadAllText($file)))) { if ($i) { [void]$items.Add($i) } } } } catch { }
+    [void]$items.Add(@{ id = [guid]::NewGuid().ToString('N').Substring(0, 12); text = $text; chat = "$($mine.path)"; chatId = "$($mine.id)"; cwd = "$($mine.cwd)"; title = "$($mine.title)"; when = $when; at = $at; created = (Get-Date).ToUniversalTime().ToString('o'); state = 'waiting' })
+    [System.IO.File]::WriteAllText("$file.tmp", $jsonReader.Serialize(@($items)), (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -Force "$file.tmp" $file
+    $ui.MessageInput.Text = ''
+    & $say $(if ($when -eq 'time') { "Will be sent at $(([datetime]::Parse($at)).ToLocalTime().ToString('t'))" } else { 'Will be sent when this chat finishes' })
+}
+
 # ---------------------------------------------------------------- the smart menu
 $smartMenu = New-Object System.Windows.Controls.ContextMenu
 $smartItem = {
@@ -560,6 +595,9 @@ $smartOpenMenu = {
     param($target)
     $smartMenu.Items.Clear()
     foreach ($i in @(
+            (& $smartItem 'Send the message box text when this chat finishes' { & $smartQueue 'finish' }),
+            (& $smartItem 'Send the message box text at a time...' { & $smartQueue 'time' }),
+            (& $smartItem 'Compact the chat now (/compact)' { & $smartCompact }),
             (& $smartItem 'Undo a task (put files back)...' { & $smartOpenUndo }),
             (& $smartItem 'Copy a hand-off note for a new chat' { & $smartHandoff }),
             (& $smartItem 'Search all chats...' { & $smartOpenSearch }),

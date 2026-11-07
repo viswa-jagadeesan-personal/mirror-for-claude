@@ -54,7 +54,9 @@ $featDefaults = [ordered]@{
     # Weekly usage bar under the top bar (usage.ps1) and the minimized chat list.
     usageBar = $true; chatsFolded = $false; failAlerts = $true; autoContinue = $false; autoContinueText = 'continue'; trayIcon = $true
     # Quiet hours and chat-app alerts (notify.js uses the same settings).
-    quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval')
+    quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval', 'cap')
+    # Spending caps in percent of the plan's limits (caps.js; 0 = off), and what happens at a cap.
+    capWeekly = 0; capFiveHour = 0; capDaily = 0; capAction = 'ask'
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
@@ -769,6 +771,12 @@ $featSetXaml = @'
       <TextBlock Text="to" Grid.Column="2" VerticalAlignment="Center" Margin="6,0"/><TextBox x:Name="QuietTo" Grid.Column="3"/>
       <TextBlock Text="(22:00 and 07:00; empty = off)" Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#FFA1A1A1" FontSize="11.5"/></Grid>
     <CheckBox x:Name="QuietAllowApproval" Content="In quiet hours, still alert me when Claude needs my OK or answer"/>
+    <TextBlock Text="Spending caps, in % of your plan's limits (empty or 0 = off). At 80% of a cap you are warned; at the cap Claude must ask before each step." Margin="0,8,0,3" TextWrapping="Wrap" Foreground="#FFA1A1A1" FontSize="11.5"/>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+      <TextBlock Text="Week" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox x:Name="CapWeekly" Grid.Column="1"/>
+      <TextBlock Text="5 hours" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,6,0"/><TextBox x:Name="CapFiveHour" Grid.Column="3"/>
+      <TextBlock Text="One day" Grid.Column="4" VerticalAlignment="Center" Margin="10,0,6,0"/><TextBox x:Name="CapDaily" Grid.Column="5"/></Grid>
+    <CheckBox x:Name="CapStop" Content="At a cap, stop Claude's steps instead of asking me"/>
     <TextBlock Text="Safety and smart helpers" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <CheckBox x:Name="DangerGuard" Content="Danger guard: ask me before risky steps (rm -rf, force push, reset --hard ...)"/>
     <CheckBox x:Name="GuardPush" Content="Ask me before every git push too"/>
@@ -814,6 +822,8 @@ $featOpenSettings = {
     $w.FindName('Ntfy').Text = "$($script:featCfg.ntfy)"
     $w.FindName('WebhookUrl').Text = "$($script:featCfg.webhookUrl)"
     $w.FindName('QuietFrom').Text = "$($script:featCfg.quietFrom)"; $w.FindName('QuietTo').Text = "$($script:featCfg.quietTo)"
+    foreach ($c in 'CapWeekly', 'CapFiveHour', 'CapDaily') { $v = $script:featCfg[$c.Substring(0, 1).ToLower() + $c.Substring(1)]; $w.FindName($c).Text = if ([double]$v -gt 0) { "$v" } else { '' } }
+    $w.FindName('CapStop').IsChecked = ("$($script:featCfg.capAction)" -eq 'stop')
     $w.FindName('StuckMinutes').Text = "$($script:featCfg.stuckMinutes)"
     $w.FindName('BlockBudget').Text = "$($script:featCfg.blockBudgetUsd)"
     foreach ($t in 'dark', 'light', 'contrast') { [void]$w.FindName('Theme').Items.Add($t) }
@@ -852,6 +862,8 @@ $featOpenSettings = {
             $hook = $sw.FindName('WebhookUrl').Text.Trim(); $script:featCfg.webhookUrl = if ($hook -match '^https?://\S+$') { $hook } else { '' }
             $v = $sw.FindName('QuietFrom').Text.Trim(); $script:featCfg.quietFrom = if ($v -match '^([01]?\d|2[0-3]):[0-5]\d$') { $v } else { '' }
             $v = $sw.FindName('QuietTo').Text.Trim(); $script:featCfg.quietTo = if ($v -match '^([01]?\d|2[0-3]):[0-5]\d$') { $v } else { '' }
+            foreach ($c in 'CapWeekly', 'CapFiveHour', 'CapDaily') { $n = 0; $t = $sw.FindName($c).Text.Trim().TrimEnd('%'); $script:featCfg[$c.Substring(0, 1).ToLower() + $c.Substring(1)] = if ([int]::TryParse($t, [ref]$n) -and $n -gt 0 -and $n -le 100) { $n } else { 0 } }
+            $script:featCfg.capAction = if ($sw.FindName('CapStop').IsChecked) { 'stop' } else { 'ask' }
             $n = 0; if ([int]::TryParse($sw.FindName('StuckMinutes').Text.Trim(), [ref]$n) -and $n -ge 1) { $script:featCfg.stuckMinutes = $n }
             $d = 0.0; if ([double]::TryParse($sw.FindName('BlockBudget').Text.Trim().TrimStart('$'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d) -and $d -ge 0) { $script:featCfg.blockBudgetUsd = $d }
             $script:featCfg.theme = "$($sw.FindName('Theme').SelectedItem)"

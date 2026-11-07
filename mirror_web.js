@@ -23,6 +23,7 @@ const { spawn, spawnSync, execFile } = require('child_process');
 const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
 const { qrSvg } = require('./qr.js');
+const lanHelp = require('./lan.js');
 const autocontinue = require('./autocontinue.js');
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
@@ -361,13 +362,16 @@ async function main() {
   // Phone over Wi-Fi (off until turned on from the page on this computer):
   // a second listener on this computer's home-network addresses, with its own
   // key, made new each time it is turned on and dead once it is turned off.
-  const lan = { on: false, token: '', servers: [], hosts: new Set(), urls: [] };
+  const lan = { on: false, token: '', servers: [], hosts: new Set(), urls: [], firewall: null, seen: new Set() };
   const same = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+  // Real Wi-Fi / network cable first, virtual adapters (WSL, Hyper-V, Docker ...) left out (lan.js).
   // MIRROR_LAN_ADDRESSES (tests): pretend these are the home-network addresses.
-  const lanAddresses = () => process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !/^169.254./.test(i.address)).map((i) => i.address);
+  const lanAddresses = () => process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : lanHelp.pickAddresses().map((a) => a.ip);
   async function lanOn() {
     if (lan.on) return { ok: true };
     lan.token = crypto.randomBytes(24).toString('hex');
+    lan.firewall = { checked: false, verdict: 'checking' };
+    lanHelp.firewall((f) => { lan.firewall = f; note(`phone over Wi-Fi: firewall ${f.verdict} (network ${f.category || '?'})`); });
     const opened = [];
     for (const ip of lanAddresses()) {
       const srv = http.createServer(handle);
@@ -382,7 +386,7 @@ async function main() {
   function lanOff() {
     for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
     for (const c of [...clients]) if (c.lan) { try { c.res.end(); } catch {} clients.delete(c); }
-    lan.on = false; lan.token = ''; lan.servers = []; lan.hosts = new Set(); lan.urls = [];
+    lan.on = false; lan.token = ''; lan.servers = []; lan.hosts = new Set(); lan.urls = []; lan.firewall = null; lan.seen = new Set();
     note('phone over Wi-Fi off');
     return { ok: true };
   }
@@ -399,6 +403,8 @@ async function main() {
     if (local ? (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) : !(lan.on && lan.hosts.has(host))) return sendJson(403, { error: 'wrong host' });
     const key = u.searchParams.get('t') || req.headers['x-mirror-key'];
     if (!same(key, local ? token : lan.token)) return sendJson(403, { error: 'wrong key' });
+    // Each phone noted once per switch-on, with the address it came from (proves a real Wi-Fi visit).
+    if (!local && !lan.seen.has(req.socket.remoteAddress)) { lan.seen.add(req.socket.remoteAddress); note(`phone over Wi-Fi: ${String(req.socket.remoteAddress).replace(/^::ffff:/, '')} connected to ${host}`); }
 
     if (req.method === 'GET' && u.pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:" });
@@ -445,7 +451,7 @@ async function main() {
       if (u.pathname === '/lan' && local) return sendJson(200, data.on ? await lanOn() : lanOff());
     }
     if (req.method === 'GET' && u.pathname === '/lan' && local) {
-      return sendJson(200, { on: lan.on, urls: lan.urls, svg: lan.on && lan.urls[0] ? qrSvg(lan.urls[0], { ecc: 'M', margin: 4 }) : '' });
+      return sendJson(200, { on: lan.on, urls: lan.urls, firewall: lan.firewall, phones: [...lan.seen].map((a) => String(a).replace(/^::ffff:/, '')), svg: lan.on && lan.urls[0] ? qrSvg(lan.urls[0], { ecc: 'M', margin: 4 }) : '' });
     }
     sendJson(404, { error: 'not found' });
   }

@@ -82,7 +82,34 @@ const json = (r) => { try { return JSON.parse(r.body); } catch { return {}; } };
     // ---- the page offers the switch only on the computer
     const page = (await ask('127.0.0.1', port, `/?t=${key}`)).body;
     check('page: Phone over Wi-Fi item and QR panel are in the page, only for this computer', /Phone over Wi-Fi \(QR code\)/.test(page) && /onThisComputer \? \[/.test(page) && /qrbox/.test(page));
+    // ---- the firewall verdict and the phone seen are reported to the page
+    const st = json(await ask('127.0.0.1', port, `/lan?t=${key}`));
+    check('on: the firewall check is reported', st.firewall && typeof st.firewall.verdict === 'string', JSON.stringify(st.firewall));
+    await ask('127.0.0.2', port, `/state?t=${key2}`);
+    const st2 = json(await ask('127.0.0.1', port, `/lan?t=${key}`));
+    check('on: the phone that connected is listed with its address', Array.isArray(st2.phones) && st2.phones.includes('127.0.0.1'), JSON.stringify(st2.phones));
   } catch (e) { check('ran to the end', false, e.stack); }
+  // ---- lan.js: address choice (no server needed)
+  const { pickAddresses, judge } = require('../lan.js');
+  const v4 = (address) => [{ family: 'IPv4', internal: false, address }];
+  let pick = pickAddresses({ 'vEthernet (WSL (Hyper-V firewall))': v4('172.21.96.1'), 'Wi-Fi': v4('192.168.1.8') });
+  check('addresses: WSL\'s virtual adapter is left out, the Wi-Fi is used (the real laptop\'s case)', pick.length === 1 && pick[0].ip === '192.168.1.8', JSON.stringify(pick));
+  pick = pickAddresses({ 'vEthernet (Default Switch)': v4('172.30.0.1'), 'VirtualBox Host-Only Network': v4('192.168.56.1'), 'VMware Network Adapter VMnet8': v4('192.168.40.1'), docker0: v4('172.17.0.1'), Ethernet: v4('10.0.0.5'), 'Wi-Fi 2': v4('192.168.0.20') });
+  check('addresses: Hyper-V, VirtualBox, VMware and Docker left out; Wi-Fi before the cable', pick.map((a) => a.ip).join() === '192.168.0.20,10.0.0.5', JSON.stringify(pick));
+  pick = pickAddresses({ en0: v4('192.168.1.30'), utun3: v4('100.64.0.2'), bridge100: v4('192.168.64.1') });
+  check('addresses (Mac): en0 first', pick[0].ip === '192.168.1.30', JSON.stringify(pick));
+  pick = pickAddresses({ 'vEthernet (WSL)': v4('172.21.96.1') });
+  check('addresses: only a virtual adapter left -> still offered (better than nothing)', pick.length === 1, JSON.stringify(pick));
+  pick = pickAddresses({ 'Wi-Fi': [{ family: 'IPv4', internal: false, address: '169.254.3.4' }, { family: 'IPv6', internal: false, address: 'fe80::1' }] });
+  check('addresses: no address from a Wi-Fi without a network (169.254) or IPv6', pick.length === 0, JSON.stringify(pick));
+  const J = (category, rules, firewallOn = true) => judge({ category, rules, firewallOn }).verdict;
+  check('firewall: an Allow rule for Public on a Public Wi-Fi -> allowed', J('Public', [{ profile: 'Public', action: 'Allow' }]) === 'allowed');
+  check('firewall: only Private allowed on a Public Wi-Fi -> Windows will ask', J('Public', [{ profile: 'Private', action: 'Allow' }]) === 'ask');
+  check('firewall: a Block rule (Cancel pressed earlier) wins over Allow', J('Private', [{ profile: 'Private', action: 'Allow' }, { profile: 'Private, Public', action: 'Block' }]) === 'blocked');
+  check('firewall: Any covers every network type', J('Domain', [{ profile: 'Any', action: 'Allow' }]) === 'allowed');
+  check('firewall: no rule -> ask', J('Private', []) === 'ask' && J('Private', null) === 'ask');
+  check('firewall: firewall switched off -> off', J('Public', [{ profile: 'Public', action: 'Block' }], false) === 'off');
+  check('firewall: one rule comes as an object, not a list', judge({ category: 'Public', rules: { profile: 'Public', action: 'Allow' }, firewallOn: true }).verdict === 'allowed');
   server.kill();
   setTimeout(() => { try { fs.rmSync(work, { recursive: true, force: true }); } catch {} }, 500);
   console.log(`lan: ${checks} checks, ${fails} failed`);

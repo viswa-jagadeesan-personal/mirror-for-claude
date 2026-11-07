@@ -689,10 +689,34 @@ const onThisComputer = location.hostname === '127.0.0.1' || location.hostname ==
 async function phoneSheet() {
   let r = {}; try { r = await (await fetch('/lan?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
   if (!r.on) {
-    sheet('<h3>Phone over Wi-Fi</h3><div class="msg">Open this player on your phone: scan a QR code with its camera. The phone must be on the same Wi-Fi as this computer. It gets its own secret key, which stops working when you turn this off.\n\nWindows may ask once whether Node.js may use the network: choose Private networks and Allow.</div><div class="row"><button class="btn main" id="lanOn">Turn on</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    sheet('<h3>' + t('Phone over Wi-Fi') + '</h3><div class="msg">' + esc(t('Open this player on your phone: scan a QR code with its camera. The phone must be on the same Wi-Fi as this computer. It gets its own secret key, which stops working when you turn this off.')) + '\n\n' + esc(t('Windows may ask once whether Node.js may use the network: tick the network type it names and press Allow.')) + '</div><div class="row"><button class="btn main" id="lanOn">' + t('Turn on') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
     return;
   }
-  sheet('<h3>Phone over Wi-Fi is on</h3><div class="qrbox">' + r.svg + '</div><div class="msg">Scan this with the phone\'s camera (same Wi-Fi). Or type the address:</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div><div class="row"><button class="btn danger" id="lanOff">Turn off</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  const more = r.urls.slice(1).map((u) => '<div class="what mono" style="user-select:all">' + esc(u) + '</div>').join('');
+  sheet('<h3>' + t('Phone over Wi-Fi is on') + '</h3><div class="qrbox">' + r.svg + '</div><div class="msg">' + esc(t('Scan this with the phone\'s camera (same Wi-Fi). Or type the address:')) + '</div><div class="what mono" style="user-select:all">' + esc(r.urls[0]) + '</div>' + (more ? '<div class="msg">' + esc(t('Other addresses of this computer:')) + '</div>' + more : '') + '<div class="msg" id="lanState">' + esc(lanWords(r)) + '</div><div class="row"><button class="btn danger" id="lanOff">' + t('Turn off') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  // Keeps the firewall verdict and "phone connected" line fresh while the sheet is open.
+  clearInterval(phoneSheet.timer);
+  phoneSheet.timer = setInterval(async () => {
+    const box = $('lanState'); if (!box) return clearInterval(phoneSheet.timer);
+    let s = {}; try { s = await (await fetch('/lan?t=' + encodeURIComponent(key))).json(); } catch { return; }
+    if (!s.on) return clearInterval(phoneSheet.timer);
+    const w = lanWords(s); if (box.textContent !== w) box.textContent = w;
+  }, 1500);
+}
+// Plain words for the firewall check (lan.js) and the phones seen so far.
+function lanWords(r) {
+  const f = r.firewall || {}; const kind = { Public: t('Public'), Private: t('Private'), Domain: t('Domain (work)') }[f.category] || f.category || '';
+  const fw = {
+    checking: t('Checking Windows\' firewall…'),
+    allowed: t('Windows\' firewall lets the phone in on this network.'),
+    off: t('Windows\' firewall is off for this network.'),
+    ask: t('Windows may ask now whether Node.js may use the network: tick this network type and press Allow.'),
+    blocked: t('Windows\' firewall blocks Node.js on this network, so the phone cannot connect. To fix it: Start > "Allow an app through Windows Firewall" > Change settings > tick Node.js (node.exe) for this network type.'),
+  }[f.verdict] || '';
+  const lines = [];
+  if (fw) lines.push(fw + (kind ? '\n' + t('Network type:') + ' ' + kind : ''));
+  lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
+  return lines.join('\n\n');
 }
 // Language: Automatic (the browser's) or one of the page's languages.
 function langSheet() {

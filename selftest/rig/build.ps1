@@ -83,6 +83,7 @@ Copy-Item (Join-Path (Split-Path $Source) 'features.ps1') (Join-Path $home2 'fea
 Copy-Item (Join-Path (Split-Path $Source) 'usage_scan.js') (Join-Path $home2 'usage_scan.js') -ErrorAction SilentlyContinue
 # The chat list, phase tag and tiny bar (chats.ps1) and their scanner.
 Copy-Item (Join-Path (Split-Path $Source) 'chats.ps1') (Join-Path $home2 'chats.ps1') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path (Split-Path $Source) 'live_child.ps1') (Join-Path $home2 'live_child.ps1') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'sessions_scan.js') (Join-Path $home2 'sessions_scan.js') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps1') -ErrorAction SilentlyContinue
 # The smart helpers (smart.ps1) and the engine they use.

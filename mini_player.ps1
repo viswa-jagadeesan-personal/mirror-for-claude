@@ -4161,6 +4161,78 @@ namespace MiniPlayerLive {
         }
         [MiniPlayerLive.Reader]::Run($shared)
     }
+
+    # The helper thread does not read VS Code itself any more: reading it
+    # through UI Automation made the player grow by 2 to 4 MB a minute while
+    # Claude worked, memory Windows gives back only when the process ends
+    # (the player ran out of memory twice on 2026-11-07, after 11.6 and 5.7
+    # hours). $liveReader now runs in live_child.ps1, a hidden process of
+    # its own, and this relay passes orders to it and its words back here.
+    # It replaces that process once it has grown (at a quiet moment when it
+    # can), and starts it again if it ends. Same $shared fields as before.
+    $liveRelay = {
+        Add-Type -AssemblyName System.Web.Extensions
+        $json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        $json.MaxJsonLength = [int]::MaxValue
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        $myGen = [int]$shared.gen
+        $note = { param($t) try { [System.IO.File]::AppendAllText($logFile, "$(Get-Date -Format HH:mm:ss.fff)  helper  $t`r`n", [System.Text.Encoding]::ASCII) } catch { } }
+        $child = $null; $writer = $null; $pending = $null; $sent = ''; $mb = 0; $nextStart = [datetime]::MinValue; $why = ''
+        while (-not $shared.stop -and [int]$shared.gen -eq $myGen) {
+            $shared.beat = Get-Date
+            if ($child -and ($child.HasExited -or $why)) {
+                if ($why) { & $note "reader process replaced: $why" } else { & $note "reader process ended by itself; starting a new one" }
+                try { if (-not $child.HasExited) { $writer.WriteLine('stop'); if (-not $child.WaitForExit(2000)) { $child.Kill() } } } catch { }
+                try { $child.Dispose() } catch { }
+                $child = $null; $why = ''; $mb = 0
+            }
+            if (-not $child -and (Get-Date) -ge $nextStart) {
+                try {
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+                    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$childScript`" -Folder `"$(Split-Path $playerScript)`" -Parent $playerPid"
+                    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+                    $psi.StandardOutputEncoding = $utf8
+                    $child = [System.Diagnostics.Process]::Start($psi)
+                    $writer = New-Object System.IO.StreamWriter $child.StandardInput.BaseStream, $utf8
+                    $writer.AutoFlush = $true
+                    $pending = $child.StandardOutput.ReadLineAsync(); $sent = ''
+                }
+                catch { & $note "reader process could not start: $_"; $child = $null; $nextStart = (Get-Date).AddSeconds(10) }
+            }
+            if (-not $child) { Start-Sleep -Milliseconds 200; continue }
+            $order = "want=$(if ($shared.want) { 1 } else { 0 })|leaf=$($shared.leaf)"
+            if ($order -ne $sent) { try { $writer.WriteLine($order); $sent = $order } catch { } }
+            try {
+                if ($pending.Wait(40)) {
+                    while ($pending.IsCompleted) {
+                        $text = $pending.Result
+                        if ($null -eq $text) { break }
+                        $msg = $json.DeserializeObject($text)
+                        if ($msg['t'] -eq 'items') {
+                            $items = foreach ($i in @($msg['items'])) {
+                                $h = New-Object System.Collections.Hashtable ([System.StringComparer]::OrdinalIgnoreCase)
+                                $h['label'] = "$($i['label'])"; $h['text'] = "$($i['text'])"; $h['state'] = "$($i['state'])"; $h['link'] = "$($i['link'])"
+                                $h['parts'] = [string[]]@($i['parts'] | ForEach-Object { "$_" })
+                                $h
+                            }
+                            if ([int]$shared.gen -eq $myGen) { $shared.items = [object[]]@($items); $shared.version = [int]$shared.version + 1 }
+                        }
+                        elseif ($msg['t'] -eq 'beat') {
+                            $shared.finds = [int]$msg['finds']; $shared.findMs = [int]$msg['findMs']; $shared.found = [bool]$msg['found']; $mb = [int]$msg['mb']
+                        }
+                        $pending = $child.StandardOutput.ReadLineAsync()
+                    }
+                }
+            }
+            catch { $why = "its words could not be read ($($_.Exception.Message))" }
+            # Grown: replaced while Claude is idle, or at once when it is large.
+            if ($mb -gt 450) { $why = "it had grown to $mb MB" }
+            elseif ($mb -gt 250 -and -not $shared.want) { $why = "it had grown to $mb MB (Claude idle)" }
+        }
+        if ($child) { try { if (-not $child.HasExited) { $writer.WriteLine('stop'); if (-not $child.WaitForExit(2000)) { $child.Kill() } } } catch { } }
+    }
     $startLiveHelper = {
         try {
             if ($script:liveShell) { [void]$script:oldHelpers.Add($script:liveShell) }
@@ -4170,7 +4242,11 @@ namespace MiniPlayerLive {
             $liveSpace.Open()
             $liveSpace.SessionStateProxy.SetVariable('shared', $liveWords)
             $script:liveShell = [powershell]::Create(); $script:liveShell.Runspace = $liveSpace
-            [void]$script:liveShell.AddScript($liveReader.ToString())
+            $liveSpace.SessionStateProxy.SetVariable('childScript', (Join-Path $dir 'live_child.ps1'))
+            $liveSpace.SessionStateProxy.SetVariable('playerScript', (Join-Path $dir 'mini_player.ps1'))
+            $liveSpace.SessionStateProxy.SetVariable('playerPid', $PID)
+            $liveSpace.SessionStateProxy.SetVariable('logFile', (Join-Path $dir 'live.log'))
+            [void]$script:liveShell.AddScript($liveRelay.ToString())
             [void]$script:liveShell.BeginInvoke()
         }
         catch { try { "$(Get-Date -Format s)  live words helper: $_" | Add-Content -Path $errorLog } catch { } }

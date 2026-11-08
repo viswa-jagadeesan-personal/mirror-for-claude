@@ -7,6 +7,8 @@ const path = require('path');
 const http = require('http');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'notify-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const settings = path.join(work, 'settings.json');
 process.env.MINI_PLAYER_SETTINGS = settings;
 let checks = 0; let fails = 0;

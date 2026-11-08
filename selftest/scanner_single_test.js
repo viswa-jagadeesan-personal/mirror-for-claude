@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scanner-single-'));
+require('./cleanup.js')(dir);   // deleted when the test ends, pass or fail (no leftovers)
 const bridge = path.join(dir, 'bridge'); const projects = path.join(dir, 'projects');
 fs.mkdirSync(bridge, { recursive: true }); fs.mkdirSync(projects, { recursive: true });
 const alive = path.join(bridge, 'player_alive.txt');

@@ -32,6 +32,7 @@ if (!claude) { console.log('SKIP  no Claude Code found (set CLAUDE_BIN)'); proce
 const version = String(spawnSync(claude, ['--version'], { encoding: 'utf8', windowsHide: true }).stdout || '').trim();
 console.log(`      Claude Code: ${version}`);
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-format-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const word = `mirror-format-check-${Date.now()}`;
 const t0 = Date.now();
 const r = spawnSync(claude, ['-p', `Reply with exactly the word OK and nothing else. (${word})`, '--model', 'haiku', '--max-turns', '1'], { cwd: work, encoding: 'utf8', timeout: 180000, windowsHide: true });

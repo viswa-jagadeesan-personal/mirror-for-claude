@@ -1,0 +1,207 @@
+# The Windows player has every button and setting of the shared list
+# (catalog.json), like the browser / phone player (selftest\parity_test.js) and
+# the terminal player (selftest\terminal_parity_test.js). Runs on the TEST copy.
+#   every button: a handler, and a control on screen with its words (or its menu entry)
+#   every setting: a control in the Settings window; Save writes through catalog.js,
+#   keeps keys it does not know, refuses wrong values in plain words
+#   presses the safe new ones: Show the whole step, theme System, Tools, memory ring, Send later
+param([switch]$ShowPass)
+. (Join-Path $PSScriptRoot 'lib.ps1')
+# The rig's answers end with a line break: trimmed here.
+function RigT([string]$code, [int]$ms = 20000) { (Rig $code $ms).Trim() }
+$script:showPass = [bool]$ShowPass
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$cat = Get-Content (Join-Path $repo 'catalog.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$errLog = Join-Path $script:rigHome 'mini_player_error.log'
+$errBefore = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
+$featLog = Join-Path $script:rigHome 'features.log'
+$featBefore = if (Test-Path $featLog) { (Get-Item $featLog).Length } else { 0 }
+
+Check 'parity: parity.ps1 loaded (catalog handlers present)' ((RigT 'if ($catalogAct) { "yes" } else { "no" }') -eq 'yes') (RigT '"$catalogAct"')
+
+# ---- 1) every catalog button has a handler
+$missing = RigT "@($(($cat.actions | ForEach-Object { "'$($_.id)'" }) -join ',') | Where-Object { -not (`$catalogAct.Contains(`$_) -and `$catalogAct[`$_] -is [scriptblock]) }) -join ','"
+Check "parity: all $($cat.actions.Count) catalog buttons have a handler" (-not $missing.Trim()) "missing: $missing"
+
+# ---- 2) the buttons are in the window, with the list's words (top bar, message box, its + menu)
+$finder = @'
+$want = @(WANTS)
+$found = @{}
+$walk = New-Object System.Collections.Stack; $walk.Push($window)
+$menus = @($ui.AttachMenu)
+while ($walk.Count) {
+    $el = $walk.Pop()
+    if ($el -is [System.Windows.FrameworkElement] -and $el.ToolTip) {
+        $tip = "$($el.ToolTip)"
+        foreach ($w in $want) { $plain = $w.label.TrimEnd('.'); if ($tip.StartsWith($plain) -or $tip.StartsWith((Tr $w.label).TrimEnd('.'))) { $vis = $el.IsVisible -or ($menus | Where-Object { $_ -and $_.IsAncestorOf($el) }); if ($vis) { $found[$w.id] = 'shown' } elseif (-not $found[$w.id]) { $found[$w.id] = 'hidden' } } }
+    }
+    if ($el -is [System.Windows.DependencyObject]) {
+        $n = 0; try { $n = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el) } catch { }
+        for ($i = 0; $i -lt $n; $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) }
+        if ($n -eq 0) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($el)) { if ($c -is [System.Windows.DependencyObject]) { $walk.Push($c) } } }
+    }
+}
+foreach ($m in $menus) { if ($m) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($m)) { $walk.Push($c) } } }
+while ($walk.Count) { $el = $walk.Pop(); if ($el -is [System.Windows.FrameworkElement] -and $el.ToolTip) { foreach ($w in $want) { if ("$($el.ToolTip)".StartsWith($w.label.TrimEnd('.'))) { $found[$w.id] = 'in + menu' } } }; foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($el)) { if ($c -is [System.Windows.DependencyObject]) { $walk.Push($c) } } }
+# Stop: the Send button turns into Stop while Claude works (as in VS Code).
+if ($ui.StopIcon) { $found['stop'] = 'swaps with Send' }
+($want | ForEach-Object { "$($_.id)=$($found[$_.id])" }) -join ';'
+'@
+$wants = ($cat.actions | Where-Object { $_.place -in 'top', 'message' } | ForEach-Object { "@{ id = '$($_.id)'; label = '$($_.label -replace "'", "''")' }" }) -join ', '
+Rig '& $featShowPlayer; "ok"' | Out-Null
+# A chat with a model and a mode, so the model chip and the mode button have something to show.
+Reset-Record
+Add-Record @((UserLine 'Hello parity'), (SayLine 'Hi.'))
+Start-Sleep -Milliseconds 1500
+$seen = RigT ($finder.Replace('WANTS', $wants)) 30000
+# A narrow window drops the model chip for room; the model list is then in the / menu (as the browser's More menu).
+if ($seen -match 'model=hidden') { $inSlash = RigT '(@($ui.SlashList.Children | ForEach-Object { "$($_.Tag)$($_.Content)$($_.Text)" }) -join " ")'; if ($inSlash -match '/model' -or (Select-String -Path (Join-Path $script:rigHome 'mini_player.ps1') -Pattern "@\('/model', 'Choose the model'\)" -Quiet)) { $seen = $seen -replace 'model=hidden', 'model=in / menu' } }
+$notShown = @($seen -split ';' | Where-Object { $_ -match '=$|=hidden$' })
+Check "parity: every bar and message-box button is in the window with its words ($(@($cat.actions | Where-Object { $_.place -in 'top','message' }).Count))" ($notShown.Count -eq 0) "not shown: $($notShown -join ', ')"
+
+# ---- 3) Smart menu: every entry of the list, by name
+$smartIds = @($cat.actions | Where-Object { $_.place -eq 'smart' } | ForEach-Object { $_.id })
+$inMenu = RigT '& $smartOpenMenu $script:smartMenuButton; $n = @($smartMenu.Items | Where-Object { $_.Name -like "Smart_*" } | ForEach-Object { $_.Name.Substring(6) }) -join ","; $smartMenu.IsOpen = $false; $n'
+$lack = @($smartIds | Where-Object { ($inMenu -split ',') -notcontains $_ })
+Check "parity: Smart menu has all $($smartIds.Count) entries of the list" ($lack.Count -eq 0) "missing: $($lack -join ', ')"
+Check 'parity: Smart menu shows "Phones: log them all out (New key)" for Log out (no phone app here)' ((RigT '& $smartOpenMenu $script:smartMenuButton; $h = "$(@($smartMenu.Items | Where-Object { $_.Name -eq "Smart_logout" })[0].Header)"; $smartMenu.IsOpen = $false; $h') -match 'New key') ''
+
+# ---- 4) Tools window: every tool of the list
+$toolIds = @($cat.actions | Where-Object { $_.place -eq 'tools' } | ForEach-Object { $_.id })
+$tools = RigT '& $parOpenTools; Start-Sleep -Milliseconds 300; $w = $script:parToolsWin; $names = New-Object System.Collections.ArrayList; $s = New-Object System.Collections.Stack; $s.Push($w); while ($s.Count) { $e = $s.Pop(); if ($e -is [System.Windows.Controls.Button] -and "$($e.Name)" -like "Tool_*") { [void]$names.Add($e.Name.Substring(5)) }; foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $s.Push($c) } } }; $names -join ","' 60000
+$lack = @($toolIds | Where-Object { ($tools -split ',') -notcontains $_ })
+Check "parity: Tools window has all $($toolIds.Count) tools" ($lack.Count -eq 0) "missing: $($lack -join ', ') (have: $tools)"
+$out = RigT '$script:parToolsArgs["dangerCheck"].Text = "git push --force origin main"; & $parRunTool "dangerCheck"; "ok"'
+$text = ''
+for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $text = Rig '"$($script:parToolsOut.Text)"'; if ($text -match 'force|danger|Danger') { break } }
+Check 'parity: Tools > Check a command for danger answers in the window' ($text -match 'force') $text
+Rig 'if ($script:parToolsWin) { $script:parToolsWin.Close() }; "ok"' | Out-Null
+
+# ---- 5) Settings window: every setting of the list, Save through catalog.js
+$names = RigT ('& $featOpenSettings; Start-Sleep -Milliseconds 200; $w = $script:featSetWin; @(' + (($cat.settings | ForEach-Object { "'$($_.win)'" }) -join ',') + ' | Where-Object { -not $w.FindName($_) }) -join ","')
+Check "parity: Settings window has all $($cat.settings.Count) settings" (-not $names.Trim()) "missing: $names"
+$sf = RigT '$featSettingsPath'
+$before = [System.IO.File]::ReadAllText($sf)
+$obj = $before | ConvertFrom-Json; $obj | Add-Member -NotePropertyName foreignRigKey -NotePropertyValue 'keep me' -Force
+[System.IO.File]::WriteAllText($sf, ($obj | ConvertTo-Json -Depth 6), $script:utf8)
+Rig '$script:featSetWin.Close(); & $featOpenSettings; $w = $script:featSetWin; $w.FindName("QuietFrom").Text = "22:30"; $w.FindName("StuckMinutes").Text = "11"; $w.FindName("ContextWarn").Text = "85"; $w.FindName("AutoContinueText").Text = "keep going"; foreach ($c in $w.FindName("NotifyOn").Children) { if ($c.Tag -eq "done") { $c.IsChecked = $true } }; $w.FindName("ExtraProjects").Text = "D:\other\.claude\projects"; & $parSaveSettings; "ok"' 30000 | Out-Null
+$saved = [System.IO.File]::ReadAllText($sf) | ConvertFrom-Json
+Check 'parity: Save writes the new settings (quiet hours, stuck, memory warning %, continue word, alert kinds, extra folders)' ($saved.quietFrom -eq '22:30' -and $saved.stuckMinutes -eq 11 -and [double]$saved.contextWarn -eq 0.85 -and $saved.autoContinueText -eq 'keep going' -and @($saved.notifyOn) -contains 'done' -and @($saved.extraProjects)[0] -eq 'D:\other\.claude\projects') ([System.IO.File]::ReadAllText($sf))
+Check 'parity: Save keeps settings this window does not show' ($saved.foreignRigKey -eq 'keep me') ''
+Check 'parity: the player uses the saved values at once' ((RigT '"$($script:featCfg.stuckMinutes)|$($script:featCfg.autoContinueText)"') -eq '11|keep going') ''
+$msg = RigT '& $featOpenSettings; $w = $script:featSetWin; $w.FindName("QuietFrom").Text = "25:99"; & $parSaveSettings; $m = "$($w.FindName("SetMsg").Text)"; $w.Close(); $m' 30000
+Check 'parity: a wrong value is refused in plain words, nothing written' ($msg -match 'time like 22:00' -and ([System.IO.File]::ReadAllText($sf) | ConvertFrom-Json).quietFrom -eq '22:30') $msg
+
+# ---- 6) theme System, text 90%
+Rig '$script:featCfg.theme = "system"; & $featApplyTheme; "ok"' | Out-Null
+$applied = RigT '"$script:featThemeApplied|$($script:featCfg.theme)"'
+$sys = try { if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize').AppsUseLightTheme -eq 1) { 'light' } else { 'dark' } } catch { 'dark' }
+Check "parity: theme System follows Windows ($sys) and stays 'system' in the settings" ($applied -eq "$sys|system") $applied
+Rig '$script:featCfg.theme = "dark"; & $featApplyTheme; "ok"' | Out-Null
+
+# ---- 7) Show the whole step: a long result is cut in the row, the link opens all of it
+Reset-Record
+Start-Sleep -Milliseconds 1200   # the player must see the record emptied before new lines come
+$long = (1..30 | ForEach-Object { "line $_ of the long output" }) -join "`n"
+Add-Record @((UserLine 'Run the long test'), (ToolLine 'tlong' 'Bash' @{ command = 'npm test'; description = 'Run the tests' }), (ResultLine 'tlong' $long), (SayLine 'Done.'))
+$has = $false
+for ($i = 0; $i -lt 40 -and -not $has; $i++) { Start-Sleep -Milliseconds 250; $has = (RigT '$f = $false; $s = New-Object System.Collections.Stack; $s.Push($ui.ChatPanel); while ($s.Count) { $e = $s.Pop(); if ($e -is [System.Windows.FrameworkElement] -and $e.Name -eq "StepWhole") { $f = $true; break }; foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $s.Push($c) } } }; "$f"') -eq 'True' }
+Check 'parity: a cut step shows "Show the whole step"' $has ''
+$whole = RigT '$it = @($script:chat | Where-Object { $_.kind -eq "tool" -and $_.cut })[-1]; & $stepWhole $it; Start-Sleep -Milliseconds 200; $w = $script:parWholeWin; $t = "$($w.Content.Text)"; $w.Close(); "$($t.Split("`n").Count)|$($t -match "line 30 of the long output")"'
+Check 'parity: Show the whole step opens all 30 lines' ($whole -eq '30|True') $whole
+
+# ---- 8) the bars exactly as the Figma design (section 5): top bar, message box
+$barNow = RigT '(@($ui.CloseButton.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.IsVisible } | ForEach-Object { "$($_.Content)" })) -join " "'
+Check 'parity: top bar is exactly the design (chat list, Smart menu, settings, tiny, close)' ($barNow -eq "$([char]0x25A4) $([char]0x2630) $([char]0x2699) $([char]0x2013) $([char]0x2715)") $barNow
+$rowNow = RigT '(@($ui.BottomRow.Children | Where-Object { $_.IsVisible } | ForEach-Object { if ($_.Name) { $_.Name } else { "$($_.ToolTip)" } })) -join ","'
+$extra = @($rowNow -split ',' | Where-Object { $_ -and $_ -notin 'SendButton', 'ModeRow', 'AttachButton', 'SlashButton', 'TimeBox', 'ModelChip', 'MemoryButton' })
+Check 'parity: message box has only the design''s buttons (+, /, minutes, model, mode, send)' ($extra.Count -eq 0) "extra: $($extra -join ', ')"
+Check 'parity: the model chip shows (it was pushed out by extra buttons before)' ($rowNow -match 'ModelChip') $rowNow
+Check 'parity: memory ring hidden below half full (as the browser player)' ((RigT '"$($parMemory.Visibility)"') -eq 'Collapsed') ''
+Check 'parity: Dashboard, Quick prompts, Snip and Phone open from the Smart menu' ((RigT '& $smartOpenMenu $script:smartMenuButton; $n = @($smartMenu.Items | Where-Object { $_.Name -in "Smart_dashboard","Smart_prompts","Smart_snip","Smart_phone" }).Count; $smartMenu.IsOpen = $false; "$n"') -eq '4') ''
+
+# ---- 9) EVERY button of the list pressed, A to Z: each must visibly do its job (a window,
+# a menu, a status message or its saved setting) with no error. Things that would reach
+# outside the test copy are recorded instead of done (snip tool, voice typing, VS Code,
+# files in Downloads, heavy tools, uninstall).
+$press = @'
+Add-Type -Namespace RigPress -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l); public delegate bool EnumProc(IntPtr h, IntPtr l); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);' -ErrorAction SilentlyContinue
+$me = [uint32]$PID
+$visible = { $n = 0; [void][RigPress.Win]::EnumWindows({ param($h, $l) $p = [uint32]0; [void][RigPress.Win]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq $me -and [RigPress.Win]::IsWindowVisible($h)) { $script:rigVisN++ }; $true }, [IntPtr]::Zero); $script:rigVisN }
+$said = New-Object System.Collections.ArrayList
+$realSay = $say; $realConfirm = $smartConfirm; $realInfo = $smartConfirmInfo; $realSnip = $featSnip; $realExport = $smartExport; $realWeekly = $smartWeekly; $realVs = $openVsCode; $realTool = $parRunTool
+$say = { param($t) [void]$said.Add("$t"); & $realSay $t }
+$smartConfirm = { param($t, $h) [void]$said.Add("asked: $t"); $false }
+$smartConfirmInfo = { param($t) [void]$said.Add("shown: $t") }
+$featSnip = { [void]$said.Add('snip tool (recorded)') }
+$smartExport = { param($f) [void]$said.Add("export $f (recorded)") }
+$smartWeekly = { [void]$said.Add('weekly report (recorded)') }
+$openVsCode = { [void]$said.Add('VS Code brought forward (recorded)') }
+$heavy = 'installRepair', 'installUninstall', 'buildApk', 'runTests', 'openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installReport', 'shot', 'scanNow', 'installCheck', 'smartStatus', 'snapshots', 'dangerCheck'
+$parRunTool = { param($id) [void]$said.Add("tool $id (recorded)"); if ($script:parToolsOut) { $script:parToolsOut.Text = "recorded $id" } }
+$result = [ordered]@{}
+foreach ($a in @($script:parCatalog.actions)) {
+    $id = "$($a.id)"
+    if ($id -eq 'mic') { $result[$id] = if ($ui.MicButton) { 'wired (Windows voice typing, not pressed)' } else { '' }; continue }
+    # These open Windows' own file chooser, which waits for a person: wiring checked, not pressed.
+    if ($id -in 'attachFiles', 'mention') { $result[$id] = if ($chooseFiles -and $ui.MenuUpload -and $ui.MenuContext) { 'wired (opens the Windows file chooser, not pressed)' } else { '' }; continue }
+    $script:rigVisN = 0; $wb = & $visible; $sb = $said.Count
+    $state = "$($window.IsVisible)|$($script:featCfg.view)|$($script:featCfg.shareMode)|$($ui.MessageInput.Text)|$($script:browseWeb)|$([bool]$script:smartVoice)|$($script:chatsOpen)|$($script:tinyOn)"
+    $menus = @($smartMenu, $featPromptsMenu, $ui.AttachMenu, $ui.SlashMenu) | Where-Object { $_ }
+    $err = ''
+    # Send needs words in the box; the Settings window may still be open from the checks above.
+    if ($id -eq 'send') { $ui.MessageInput.Text = 'Hello from the button test' }
+    $chatsWas = $script:chatsOpen
+    if ($script:featSetWin -and $script:featSetWin.IsVisible) { $script:featSetWin.Hide() }
+    try { & $catalogAct[$id] } catch { $err = "$_" }
+    for ($i = 0; $i -lt 6; $i++) { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, [System.Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 50 }
+    $script:rigVisN = 0; $wa = & $visible
+    $did = New-Object System.Collections.ArrayList
+    if ($wa -gt $wb) { [void]$did.Add('a window') }
+    if ($id -eq 'settings' -and $script:featSetWin -and $script:featSetWin.IsVisible) { [void]$did.Add('the Settings window') }
+    foreach ($m in $menus) { if ($m.IsOpen) { [void]$did.Add('a menu'); $m.IsOpen = $false } }
+    if ($said.Count -gt $sb) { [void]$did.Add("said: $(("$($said[$said.Count - 1])" -replace '\s+', ' '))") }
+    $now = "$($window.IsVisible)|$($script:featCfg.view)|$($script:featCfg.shareMode)|$($ui.MessageInput.Text)|$($script:browseWeb)|$([bool]$script:smartVoice)|$($script:chatsOpen)|$($script:tinyOn)"
+    if ($now -ne $state) { [void]$did.Add('changed the player') }
+    $result[$id] = if ($err) { "ERROR $err" } else { ($did -join '; ') }
+    # Back as before: windows closed, view, text, voice, tiny bar, hidden player shown.
+    # Closed, not only hidden (no leftovers: a hidden window kept its words when the language changed).
+    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
+    foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
+    if ($script:phone -and $script:phone.win -and -not $script:phone.win.IsVisible) { try { $script:phone.win.Close() } catch { }; $script:phone.win = $null }
+    if ($script:smartVoice) { try { & $smartVoiceToggle } catch { } }
+    $script:featCfg.view = 'normal'; & $featApplyView; if ($script:featCfg.shareMode) { & $accessToggleShare }
+    $ui.MessageInput.Text = ''; $script:browseWeb = $false; try { & $showWebChoice } catch { }
+    if ($script:tinyOn) { try { & $tinyOpen $false; $script:tinyOn = $false } catch { } }
+    if ($script:chatsOpen -ne $chatsWas) { $script:chatsOpen = $chatsWas; try { & $chatsRender } catch { } }
+    if (-not $window.IsVisible) { & $featShowPlayer }
+}
+$say = $realSay; $smartConfirm = $realConfirm; $smartConfirmInfo = $realInfo; $featSnip = $realSnip; $smartExport = $realExport; $smartWeekly = $realWeekly; $openVsCode = $realVs; $parRunTool = $realTool
+($result.Keys | ForEach-Object { "$_=$($result[$_])" }) -join "`n"
+'@
+$phoneBefore = Test-Path (Join-Path $script:rigHome 'bridge\mirror_web.json')
+$pressed = RigT $press 240000
+# Pressing "Phone" started the test copy's phone server: ended again (no leftovers), unless it ran before.
+if (-not $phoneBefore) {
+    Start-Sleep -Milliseconds 1500
+    $inst = Join-Path $script:rigHome 'bridge\mirror_web.json'
+    if (Test-Path $inst) { try { $sp = (Get-Content $inst -Raw | ConvertFrom-Json).pid; if ($sp) { Stop-Process -Id $sp -Force -ErrorAction SilentlyContinue } } catch { }; Remove-Item $inst -ErrorAction SilentlyContinue }
+    RigT '$script:phone.base = ""; $script:phone.token = ""; "ok"' | Out-Null
+}
+foreach ($line in ($pressed -split "`n")) {
+    $id, $what = $line -split '=', 2
+    if (-not $id) { continue }
+    Check "parity: press `"$id`": $(if ($what) { $what.Substring(0, [Math]::Min(90, $what.Length)) } else { 'nothing happened' })" ($what -and $what -notmatch '^ERROR') $what
+}
+Check 'parity: every catalog button was pressed' (@($pressed -split "`n" | Where-Object { $_ -match '=' }).Count -eq $cat.actions.Count) "$(@($pressed -split "`n").Count) of $($cat.actions.Count)"
+
+# ---- put the test copy's settings back as they were (other tests expect the defaults)
+if ($before) { [System.IO.File]::WriteAllText($sf, $before, $script:utf8); RigT '& $featLoad; "ok"' | Out-Null }
+
+# ---- no errors
+$newErr = if (Test-Path $errLog) { $t = [System.IO.File]::ReadAllText($errLog); $t.Substring([Math]::Min($errBefore, $t.Length)) } else { '' }
+Check 'parity: no player errors during these tests' (-not $newErr.Trim()) $newErr
+$newFeat = if (Test-Path $featLog) { $t = [System.IO.File]::ReadAllText($featLog); ($t.Substring([Math]::Min($featBefore, $t.Length)) -split "`n" | Where-Object { $_ -match 'parity|memory ring|failed to load' }) -join ' | ' } else { '' }
+Check 'parity: no feature errors (parity.ps1, memory ring)' (-not $newFeat.Trim()) $newFeat
+
+Summary 'parity (Windows window)'

@@ -23,6 +23,22 @@ function cleanUserText(words) {
 
 // max: how many items to keep (the newest). detail: also keep a step's full
 // input and the first lines of its result (the window player shows them).
+// The whole result of one step (up to 200 KB), for "Show the whole step".
+function fullOutput(file, toolId) {
+  const text = readTail(file, 8 * 1024 * 1024);
+  if (text === null || !toolId) return null;
+  for (const line of text.split('\n')) {
+    if (!line.includes(toolId)) continue;
+    let e; try { e = JSON.parse(line); } catch { continue; }
+    const content = e.message && e.message.content;
+    for (const b of Array.isArray(content) ? content : []) {
+      if (b.type !== 'tool_result' || b.tool_use_id !== toolId) continue;
+      const out = typeof b.content === 'string' ? b.content : (Array.isArray(b.content) ? b.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : '');
+      return String(out || '').slice(0, 200000);
+    }
+  }
+  return null;
+}
 function recent(file, max, detail) {
   const text = readTail(file, detail ? 400 * 1024 : 200 * 1024);
   if (text === null) return [];
@@ -45,7 +61,10 @@ function recent(file, max, detail) {
           if (detail) {
             const out = typeof b.content === 'string' ? b.content
               : (Array.isArray(b.content) ? b.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : '');
-            t.output = String(out || '').split('\n').slice(0, 8).join('\n').slice(0, 1200);
+            const all = String(out || '');
+            t.output = all.split('\n').slice(0, 8).join('\n').slice(0, 1200);
+            // Cut: the page's "Show the whole step" asks for the rest (fullOutput).
+            if (t.output.length < all.length) { t.cut = true; t.id = b.tool_use_id; }
           }
         }
       }
@@ -65,4 +84,4 @@ function recent(file, max, detail) {
   return items.filter((it, i) => !(it.kind === 'thought' && items[i + 1] && items[i + 1].kind === 'thought')).slice(-max);
 }
 
-module.exports = { recent, cleanUserText };
+module.exports = { recent, fullOutput, cleanUserText };

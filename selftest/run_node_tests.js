@@ -1,18 +1,70 @@
 // Runs every plain Node test (any system): npm test, or node selftest/run_node_tests.js
 // The Windows window player has its own full run: selftest\rig\run_all.ps1.
+// No leftovers (2026-11-08): after each test, any new folder in Temp and any
+// program still running from it (a server, a headless Chrome, a tunnel
+// stand-in) is ended and deleted, and counted as a failure of that test.
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { remove } = require('./cleanup.js');
 
-const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js', 'limits_test.js', 'failure_test.js', 'autocontinue_test.js', 'codex_test.js', 'qr_test.js', 'lan_test.js', 'extra_roots_test.js', 'wsl_test.js', 'jump_test.js', 'changes_test.js', 'notify_test.js', 'outbox_test.js', 'caps_test.js', 'report_test.js', 'web_visual.js', 'phone_web_test.js', 'phone_wifi_test.js', 'tunnel_test.js', 'remote_test.js', 'push_test.js', 'phone_push_test.js', 'apk_phone_test.js','i18n_check.js', 'terminal_lang_test.js'];
+const tests = ['mirror_test.js', 'permission_hook_test.js', 'hook_wait_test.js', 'usage_scan_test.js', 'install_test.js', 'extension_test.js', 'mirror_web_test.js', 'smart_test.js', 'scanner_single_test.js', 'limits_test.js', 'failure_test.js', 'autocontinue_test.js', 'codex_test.js', 'qr_test.js', 'lan_test.js', 'extra_roots_test.js', 'wsl_test.js', 'jump_test.js', 'changes_test.js', 'notify_test.js', 'outbox_test.js', 'caps_test.js', 'report_test.js', 'web_visual.js', 'phone_web_test.js', 'phone_wifi_test.js', 'tunnel_test.js', 'remote_test.js', 'push_test.js', 'phone_push_test.js', 'apk_phone_test.js', 'apk_remember_test.js', 'apk_autoconnect_test.js', 'i18n_check.js', 'terminal_lang_test.js', 'catalog_test.js', 'parity_test.js', 'terminal_parity_test.js'];
+const only = process.argv.slice(2).filter((a) => a.endsWith('.js'));
+const tmp = os.tmpdir();
+const here = __dirname;
+
+// Programs whose command line names one of these folders, or a test stand-in of this folder.
+function programs() {
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
+    return String(r.stdout || '').split(/\r?\n/).map((l) => { const i = l.indexOf('\t'); return { pid: Number(l.slice(0, i)), cmd: l.slice(i + 1) }; }).filter((p) => p.pid && p.cmd);
+  }
+  const r = spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 10000, maxBuffer: 32 * 1024 * 1024 });
+  return String(r.stdout || '').split('\n').map((l) => { const m = /^\s*(\d+)\s+(.*)$/.exec(l); return m ? { pid: Number(m[1]), cmd: m[2] } : null; }).filter(Boolean);
+}
+const tempFolders = () => new Set(fs.readdirSync(tmp, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
+const strays = (folders) => programs().filter((p) => p.pid !== process.pid && (
+  [...folders].some((f) => p.cmd.toLowerCase().includes(path.join(tmp, f).toLowerCase())) ||
+  (/tunnel_standin\.js/.test(p.cmd) && p.cmd.toLowerCase().includes(here.toLowerCase()))));
+const endProgram = (pid) => { try { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }); else process.kill(pid, 'SIGKILL'); } catch {} };
+// Folders the tests (and the player parts they run) make: other programs' Temp folders are not judged.
+const ours = /^(apk-|auto-test-|caps-test-|catalog-|changes-test-|codex-test-|mirror-|extra-roots-|failure-test-|hook-wait-|jump-test-|lan-test-|limits-test-|notify-test-|outbox-test-|parity-|perm-hook-|phone-|push-test-|remote-test-|report-test-|scanner-single-|smart-test-|term-|tunnel-test-|usage-scan-|web-visual-|window-shot-|wsl-test-|mini_player_|mp_)/;
+// Folders that are results on purpose (pictures to look at), kept between runs.
+const keep = /^(web_visual|phone_web|phone_wifi|phone_push|remote_test|usage_shots|apk_phone|claude)$/;
+
+// The phone's port links (adb reverse / forward) a test made and did not remove.
+const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe')].find((p) => fs.existsSync(p)) || '';
+const adbLinks = () => {
+  if (!adb) return new Set();
+  const lines = (args) => String(spawnSync(adb, args, { encoding: 'utf8', timeout: 10000, windowsHide: true }).stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return new Set([...lines(['reverse', '--list']).map((l) => 'reverse ' + l.split(/\s+/).slice(-2).join(' ')), ...lines(['forward', '--list']).map((l) => 'forward ' + l.split(/\s+/).slice(-2).join(' '))]);
+};
+const dropLink = (l) => { const [kind, local] = l.split(' '); spawnSync(adb, [kind, '--remove', local], { timeout: 10000, windowsHide: true }); };
+
 let bad = 0;
 const started = Date.now();
-for (const t of tests) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
+for (const t of (only.length ? only : tests)) {
+  const before = tempFolders();
+  const linksBefore = adbLinks();
+  // The long ones (every width x view x button, real phone runs) get 15 minutes, the rest 5.
+  const long = /^(parity_test|phone_|apk_|remote_test|web_visual)/.test(t);
+  const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
-  const summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || '(no summary)';
-  console.log(`${r.status === 0 ? 'ok  ' : 'FAIL'}  ${t.padEnd(26)} ${summary.trim()}`);
-  if (r.status !== 0) bad++;
+  let summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || (r.error && r.error.code === 'ETIMEDOUT' ? `(stopped: took longer than ${long ? 15 : 5} minutes)` : '(no summary)');
+  // Leftovers of this test: new folders in Temp, programs still running from them.
+  const added = [...tempFolders()].filter((f) => !before.has(f) && !keep.test(f) && ours.test(f));
+  const running = strays(added);
+  for (const p of running) endProgram(p.pid);
+  const stuck = added.filter((f) => !remove(path.join(tmp, f)));
+  const newLinks = [...adbLinks()].filter((l) => !linksBefore.has(l));
+  for (const l of newLinks) dropLink(l);
+  const left = [...running.map((p) => `program ${p.pid} (${p.cmd.slice(0, 90)})`), ...added.map((f) => `folder ${f}${stuck.includes(f) ? ' (could not be deleted)' : ''}`), ...newLinks.map((l) => `phone link ${l}`)];
+  if (left.length) { console.log(`  FAIL  ${t} left behind: ${left.join('; ')}`); summary += `  + left ${left.length} thing(s) behind (now cleaned)`; }
+  const ok = r.status === 0 && !left.length;
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${t.padEnd(26)} ${summary.trim()}`);
+  if (!ok) bad++;
 }
-console.log(bad ? `\n${bad} test file(s) failed.` : `\nAll ${tests.length} test files passed in ${Math.round((Date.now() - started) / 1000)} s.`);
+console.log(bad ? `\n${bad} test file(s) failed.` : `\nAll ${(only.length ? only : tests).length} test files passed in ${Math.round((Date.now() - started) / 1000)} s, nothing left behind.`);
 process.exit(bad ? 1 : 0);

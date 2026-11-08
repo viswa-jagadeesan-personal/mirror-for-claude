@@ -12,6 +12,7 @@ const { qrSvg } = require('../qr.js');
 
 const root = path.join(__dirname, '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-test-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo'), { recursive: true }); fs.mkdirSync(bridge);
 fs.writeFileSync(path.join(projects, 'C--demo', 'one.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd: 'C:\\demo', message: { role: 'user', content: 'Hello' } }) + '\n');

@@ -7,7 +7,10 @@ const path = require('path');
 let checks = 0, fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(`FAIL  ${name} -> ${detail}`); } else console.log(`PASS  ${name}`); };
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-scan-'));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-scan-'));
+
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); fs.mkdirSync(path.join(projects, 'p1'), { recursive: true }); fs.mkdirSync(path.join(projects, 'p2'));
 process.env.MINI_PLAYER_PROJECTS = projects;
 const load = () => { delete require.cache[require.resolve('../usage_scan.js')]; return require('../usage_scan.js'); };

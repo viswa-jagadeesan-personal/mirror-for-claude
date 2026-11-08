@@ -44,7 +44,8 @@ public class AlertService extends Service {
     private static final String CH_QUIET = "quiet";
     private static final String CH_SERVICE = "listening";
     private static final int ID_SERVICE = 1, ID_APPROVAL = 2;
-    private static final int[] WAITS = { 2000, 5000, 15000, 30000, 60000 };
+    // Back within seconds when the computer returns (was up to 60 s); still gentle on the battery later on.
+    private static final int[] WAITS = { 1000, 2000, 3000, 5000, 10000, 20000 };
     private volatile boolean stop = false;
     private volatile HttpURLConnection conn;
     private Thread worker;

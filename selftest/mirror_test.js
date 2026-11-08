@@ -9,6 +9,7 @@ const { spawnSync, spawn } = require('child_process');
 const root = path.join(__dirname, '..');
 const mirror = path.join(root, 'mirror.js');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, '-Users-anna-work-site'), { recursive: true });
 fs.mkdirSync(path.join(projects, 'C--work-api'), { recursive: true });

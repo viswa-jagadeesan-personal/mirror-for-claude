@@ -30,11 +30,13 @@ const lanHelp = require('./lan.js');
 const autocontinue = require('./autocontinue.js');
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
-const { recent } = require('./record_view.js');
+const { recent, fullOutput } = require('./record_view.js');
 const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
 const tunnel = require('./tunnel.js');
 const autostart = require('./autostart.js');
+const catalog = require('./catalog.js');
+const dashboard = require('./dashboard.js');
 const webpush = require('./webpush.js');
 const appIcon = require('./app_icon.js');
 
@@ -52,7 +54,7 @@ process.env.MINI_PLAYER_PROJECTS = projects; process.env.MINI_PLAYER_BRIDGE = br
 fs.mkdirSync(bridge, { recursive: true });
 
 const file = (name) => path.join(bridge, name);
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^ï»¿/, '')); } catch { return null; } };
 const writeJson = (f, value) => { fs.writeFileSync(`${f}.tmp`, JSON.stringify(value)); fs.renameSync(`${f}.tmp`, f); };
 function note(text) { try { fs.appendFileSync(file('log.txt'), `${new Date().toISOString()} [web] ${text}\n`); } catch {} }
 
@@ -101,6 +103,7 @@ function state() {
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
     canSend: addonAlive(),
+    hotkey: lastHotkey,
     limits: limits.read(bridge),
     autoContinue: autocontinue.config().on,
     caps: (() => { try { return require('./caps.js').check(bridge); } catch { return null; } })(),
@@ -165,6 +168,9 @@ function smartOf(file) {
 }
 // The smart menu: hand-off note, search, export, weekly report, undo.
 function openFile(f) {
+  // Only the person's own player opens files on the screen; a test copy (its own bridge folder)
+  // never does (a weekly report once opened in Chrome on the desktop during a button test).
+  if (path.resolve(bridge).toLowerCase() !== path.resolve(__dirname, 'bridge').toLowerCase() || process.env.MIRROR_NO_OPEN === '1') { note(`would open ${path.basename(f)} (test copy: not opened)`); return; }
   try {
     const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', f]] : process.platform === 'darwin' ? ['open', [f]] : ['xdg-open', [f]];
     spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -287,6 +293,101 @@ async function send(text) {
   return { ok: false, error: 'VS Code did not answer in time.' };
 }
 
+// Stop Claude (Escape) or switch its mode (Shift+Tab): the add-on puts the
+// cursor in Claude's box of the followed chat's window and presses the key.
+async function sendKey(key) {
+  if (key !== 'escape' && key !== 'shift+tab') return { ok: false, error: 'Unknown key.' };
+  if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
+  const id = `web-key-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
+  writeJson(file('request.json'), { id, text: '', key, cwd: chat ? chat.cwd : '', focusDelayMs: 60 });
+  const started = Date.now();
+  while (Date.now() - started < 8000) {
+    await new Promise((r) => setTimeout(r, 15));
+    const ack = readJson(file('ack.json'));
+    if (ack && ack.id === id) { note(`key ${key}: ${ack.ok ? 'pressed' : 'failed ' + (ack.error || '')}`); return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not press the key.' }; }
+  }
+  try { fs.unlinkSync(file('request.json')); } catch {}
+  return { ok: false, error: 'VS Code did not answer in time.' };
+}
+
+// Live preview: a picture of a web page (smart.js shot runs a headless browser;
+// in a child process, so the server keeps answering for its 2 to 3 s).
+let previewBusy = false;
+async function previewShot(url) {
+  if (!/^https?:\/\/[^\s]+$/.test(url)) return { ok: false, error: 'Type a web address (http://... or https://...).' };
+  if (previewBusy) return { ok: false, error: 'Taking a picture of the page...' };
+  previewBusy = true;
+  const out = path.join(os.tmpdir(), `mirror-preview-${process.pid}-${Date.now()}.png`);
+  try {
+    const r = await new Promise((done) => execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'shot', url, out, '1280', '800'], { windowsHide: true, timeout: 45000 }, (e, so) => done({ e, so })));
+    if (!fs.existsSync(out)) { let why = ''; try { why = JSON.parse(r.so).error || ''; } catch {} return { ok: false, error: why || 'The page could not be pictured (is it running?).' }; }
+    return { ok: true, data: `data:image/png;base64,${fs.readFileSync(out).toString('base64')}` };
+  } finally { previewBusy = false; try { fs.unlinkSync(out); } catch {} }
+}
+
+// Shortcuts anywhere (Ctrl+Alt + M D S P Q V) for the browser player, on
+// Windows: a hidden key listener (hotkeys_helper.ps1) while a page on this
+// computer wants them. When the Windows player is open it holds these keys
+// itself; the listener then simply cannot take them (RegisterHotKey fails).
+let lastHotkey = null;
+let hotkeyChild = null;
+function hotkeysWanted(on) {
+  if (process.platform !== 'win32' || process.env.MIRROR_NO_HOTKEYS === '1') return;
+  // Only the person's own player (its own bridge folder) holds keys of the whole computer, never a test copy.
+  if (path.resolve(bridge).toLowerCase() !== path.resolve(__dirname, 'bridge').toLowerCase()) return;
+  if (!on) { if (hotkeyChild) { try { hotkeyChild.kill(); } catch {} hotkeyChild = null; note('shortcuts anywhere: off'); } return; }
+  if (hotkeyChild) return;
+  let child;
+  try { child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'hotkeys_helper.ps1'), '-Parent', String(process.pid)], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); } catch { return; }
+  hotkeyChild = child; let buf = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (d) => {
+    buf += d; let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      const m = /^key ([MDSPQV])$/.exec(line);
+      if (m) { lastHotkey = { key: m[1], at: Date.now() }; raiseAppWindow(); if (typeof kickAll === 'function') kickAll(); }
+      else if (line) note(`shortcuts anywhere: ${line}`);
+    }
+  });
+  child.on('exit', () => { if (hotkeyChild === child) hotkeyChild = null; });
+  note('shortcuts anywhere: on');
+}
+let kickAll = null;
+// The player's app window to the front (Ctrl+Alt+M and the others open it).
+function raiseAppWindow() {
+  if (process.platform !== 'win32') return;
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'vscode_button', 'keys_windows.ps1'), '-Raise', 'Claude Mini Player', '-Exe', path.basename(findAppBrowser() || 'chrome.exe').replace(/\.exe$/i, '')], { windowsHide: true, timeout: 8000 }, () => {});
+}
+
+// A picture or file for the next message (pasted, chosen, dropped or snipped in
+// the page): saved under attachments\ (the Windows player's folder for the same;
+// it clears files older than 7 days), its location goes into the message text.
+const attachDir = () => process.env.MINI_PLAYER_ATTACHMENTS || path.join(__dirname, 'attachments');
+function saveAttachment(data) {
+  const raw = String(data.data || '');
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(raw);
+  if (!m || !m[2]) return { ok: false, error: 'Not a file.' };
+  const buf = Buffer.from(m[3], 'base64');
+  if (!buf.length) return { ok: false, error: 'The file is empty.' };
+  if (buf.length > 20 * 1024 * 1024) return { ok: false, error: 'That file is too big (at most 20 MB).' };
+  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }[m[1]] || '';
+  let name = path.basename(String(data.name || '')).replace(/[^\w.\- ()]+/g, '_').replace(/^\.+/, '').slice(0, 80) || `picture${ext || '.bin'}`;
+  if (ext && !/\.\w{1,5}$/.test(name)) name += ext;
+  const dir = attachDir();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const out = path.join(dir, `${stamp}-${name}`);
+    fs.writeFileSync(out, buf);
+    // Old ones go after 7 days, as in the Windows player.
+    for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); try { if (Date.now() - fs.statSync(p).mtimeMs > 7 * 864e5) fs.unlinkSync(p); } catch {} }
+    note(`attachment saved (${buf.length} bytes)`);
+    return { ok: true, path: out, name };
+  } catch (e) { return { ok: false, error: `Could not save it (${e.message}).` }; }
+}
+
 // ---------------------------------------------------------------- opening the window
 // Chrome first: a fresh Edge profile shows its own sign-in / sync popup over
 // the window (seen 2026-11-06). --browser <path> or MIRROR_BROWSER picks one.
@@ -366,10 +467,15 @@ async function main() {
       const data = fs.readFileSync(path.join(__dirname, 'web_assets', name));
       return `data:${name.endsWith('.png') ? 'image/png' : 'image/svg+xml'};base64,${data.toString('base64')}`;
     } catch { return ''; }
+  }).replace('{{more}}', () => {
+    // The buttons and settings from the shared list (catalog.json).
+    try { return fs.readFileSync(path.join(__dirname, 'mirror_web_more.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   }).replace('{{i18n}}', () => {
     // The page's words in other languages (web_i18n.json; English is the key).
     try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8'))).replace(/</g, '\\u003c'); } catch { return '{}'; }
   });
+  const pageGz = require('zlib').gzipSync(Buffer.from(page), { level: 9 });
+  const pageTag = `"${crypto.createHash('sha1').update(page).digest('hex').slice(0, 20)}"`;
   const clients = new Set();
   let lastClientLeft = Date.now();
   let lastLocalAsk = 0;
@@ -594,7 +700,9 @@ async function main() {
   // turned them on in the player: Claude needs you, stopped on an error, finished.
   // settings: pushEvents (default ["approval", "failed", "done"]); quiet hours obeyed.
   const pushFile = file('push.json');
-  const pushBefore = new Map(); let pushNeed = null; let pushTestAt = 0;
+  // pushNeed starts empty (not "unknown"): a request already waiting when the server starts
+  // is pushed too. Before 2026-11-08 one that came in the first second never rang the phone.
+  const pushBefore = new Map(); let pushNeed = ''; let pushTestAt = 0;
   const pushLink = () => (remote.on && remote.reach === 'yes' ? remoteLink() : '');
   function pushOut(kind, title, body, extra = {}) {
     if (!webpush.list(pushFile).length) return;
@@ -616,7 +724,7 @@ async function main() {
     pushOut('address', 'Claude Mini Player', 'Ready on this phone. Tap to open.', { tag: 'mirror-address' });
   }
   function pushWatch() {
-    let st; try { st = state(); } catch { return; }
+    let st; try { st = state(); } catch (e) { if (pushWatch.lastErr !== e.message) { pushWatch.lastErr = e.message; note(`push: could not read the state (${e.message})`); } return; }
     for (const c of st.chats || []) {
       const was = pushBefore.get(c.id);
       if (was !== undefined && was !== c.state) {
@@ -626,7 +734,7 @@ async function main() {
       pushBefore.set(c.id, c.state);
     }
     const need = st.permission ? `p:${st.permission.id}` : st.question ? `q:${st.question.id}` : '';
-    if (pushNeed !== null && need && need !== pushNeed) {
+    if (need && need !== pushNeed) {
       if (st.permission) pushOut('approval', 'Claude needs your OK', `${st.permission.tool}: ${st.permission.words || ''}`.trim(), { tag: 'mirror-approval' });
       else pushOut('approval', 'Claude has a question', ((st.question.questions || [])[0] || {}).question || '', { tag: 'mirror-approval' });
     }
@@ -636,7 +744,16 @@ async function main() {
   const server = http.createServer((q, s) => handle(q, s, 'local'));
   async function handle(req, res, via) {
     const u = new URL(req.url, 'http://127.0.0.1');
-    const sendJson = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
+    const sendJson = (code, value) => {
+      const body = JSON.stringify(value);
+      // Bigger answers (/state ~40 KB) gzipped for phones on Wi-Fi or mobile data.
+      if (body.length > 4096 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        const gz = require('zlib').gzipSync(body);
+        res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Content-Length': gz.length });
+        return res.end(gz);
+      }
+      res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(body);
+    };
     // Only this computer (or, when turned on, a phone on the home network),
     // only with the right key; the Host check stops other web pages from
     // reaching it through a renamed address.
@@ -660,7 +777,12 @@ async function main() {
     }
 
     if (req.method === 'GET' && u.pathname === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'" });
+      // Speed (2026-11-08): the page is 630 KB; it is sent gzipped (~6x smaller) and the
+      // phone / browser keeps a copy: opening the app again costs a 304 with no body.
+      const head = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: pageTag, Vary: 'Accept-Encoding', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'" };
+      if (req.headers['if-none-match'] === pageTag) { res.writeHead(304, head); return res.end(); }
+      if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) { res.writeHead(200, { ...head, 'Content-Encoding': 'gzip', 'Content-Length': pageGz.length }); return res.end(pageGz); }
+      res.writeHead(200, head);
       return res.end(page);
     }
     // The player as an app: manifest, icons, background helper (all behind the key).
@@ -716,12 +838,51 @@ async function main() {
       // A header of our own: other web pages cannot send it without asking first.
       if (!req.headers['x-mirror-key']) return sendJson(403, { error: 'missing header' });
       let body = '';
-      for await (const chunk of req) { body += chunk; if (body.length > 200000) return sendJson(413, { error: 'too big' }); }
+      // A picture or file sent with a message may be big; everything else is small.
+      const most = u.pathname === '/attach' ? 28e6 : 200000;
+      for await (const chunk of req) { body += chunk; if (body.length > most) return sendJson(413, { error: u.pathname === '/attach' ? 'That file is too big (at most 20 MB).' : 'too big' }); }
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
       if (u.pathname === '/follow') { pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
+      // Stop (Escape) or the next mode (Shift+Tab) in Claude's box, through the add-on.
+      if (u.pathname === '/key') return sendJson(200, await sendKey(String(data.key || '')));
+      // The shared settings (catalog.json): a phone may not change computer-only ones.
+      if (u.pathname === '/settings' && data.test === 'ntfy') {
+        if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself' });
+        const topic = String(data.topic || '').trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(topic)) return sendJson(200, { ok: false, error: 'Type your ntfy topic first (letters, digits, - and _).' });
+        const base = (process.env.MIRROR_NTFY_URL || 'https://ntfy.sh').replace(/\/$/, '');
+        const ok = await require('./notify.js').postJson(`${base}/${encodeURIComponent(topic)}`, 'This is a test alert from the Claude Mini Player.', { Title: 'Mini player test', Priority: '4', Tags: 'warning' });
+        note(`ntfy test ${ok ? 'sent' : 'failed'}`);
+        return sendJson(200, ok ? { ok: true } : { ok: false, error: 'ntfy.sh could not be reached.' });
+      }
+      // Shortcuts anywhere (Ctrl+Alt + M D S P Q V) for this page: a small key listener (Windows).
+      if (u.pathname === '/settings' && 'hotkeys' in data && !data.values) { if (local) hotkeysWanted(!!data.hotkeys); return sendJson(200, { ok: true }); }
+      if (u.pathname === '/settings') { const r = catalog.save(data.values || {}, { local }); if (r.ok) note(`settings changed ${via === 'local' ? 'here' : 'from a phone (' + via + ')'}: ${r.saved.join(', ')}`); return sendJson(200, r); }
+      // Live preview: a picture of the page Claude is building (headless browser, in a child process).
+      if (u.pathname === '/preview') return sendJson(200, await previewShot(String(data.url || '')));
+      // The Tools buttons: a fixed list, only on this computer.
+      if (u.pathname === '/tool') {
+        if (!local) return sendJson(200, { ok: false, out: 'Tools work only on the computer itself.' });
+        const id = String(data.id || '');
+        note(`tool ${id}`);
+        if (id === 'openPlugins') {
+          const dir = path.join(__dirname, 'plugins'); try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+          const opener = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+          try { const p = spawn(opener, [dir], { detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref(); return sendJson(200, { ok: true }); } catch (e) { return sendJson(200, { ok: false, out: e.message }); }
+        }
+        return sendJson(200, await catalog.tool(id, data.arg, { bridge }));
+      }
+      // A picture or file to send with the next message: kept in attachments\, its location given back.
+      if (u.pathname === '/attach') return sendJson(200, saveAttachment(data));
+      // Dashboard: git push of the followed chat's folder (the page asked first).
+      if (u.pathname === '/dashboard' && data.push === true) {
+        if (!local) return sendJson(200, { ok: false, out: 'Push works only on the computer itself.' });
+        const d = dashboard.of(viewCache.path || ''); note(`dashboard: push ${d.cwd}`);
+        return sendJson(200, await dashboard.push(d.cwd));
+      }
       // Send later: when the followed chat finishes, or at a time; or cancel one.
       if (u.pathname === '/outbox') {
         if (data.cancel) return sendJson(200, outbox.cancel(bridge, String(data.cancel)));
@@ -769,6 +930,20 @@ async function main() {
       // Phone anywhere: from this computer or from a phone already let in.
       if (u.pathname === '/remote') { if (via !== 'local') note(`remote: changed from a phone (${via}): ${Object.keys(data).join(', ')}`); return sendJson(200, await remoteChange(data)); }
     }
+    if (req.method === 'GET' && u.pathname === '/settings') {
+      const c = catalog.catalog;
+      return sendJson(200, { groups: c.groups, settings: c.settings, actions: c.actions.map((a) => ({ ...a, why: a.place === 'tools' ? catalog.why(a.id) : '' })), values: catalog.view(), local, platform: process.platform });
+    }
+    // The whole output of one step of the followed chat ("Show the whole step").
+    if (req.method === 'GET' && u.pathname === '/step') {
+      const out = fullOutput(viewCache.path || '', String(u.searchParams.get('id') || ''));
+      return sendJson(200, out === null ? { ok: false, error: 'That step is no longer in the chat.' } : { ok: true, output: out });
+    }
+    if (req.method === 'GET' && u.pathname === '/dashboard') {
+      const d = dashboard.of(viewCache.path || '');
+      const tab = u.searchParams.get('tab') || 'files';
+      return sendJson(200, { ...d, git: tab === 'project' ? dashboard.git(d.cwd) : null, usage: tab === 'usage' ? dashboard.usage() : null, chats: tab === 'sessions' ? chats : null, local });
+    }
     if (req.method === 'GET' && u.pathname === '/remote') return sendJson(200, { ...remoteInfo(), via });
     if (req.method === 'GET' && u.pathname === '/lan') return sendJson(200, { ...lanInfo(), via });
     // A small QR picture (PNG) for the Windows window, which cannot draw SVG.
@@ -815,6 +990,7 @@ async function main() {
   // request) sends the new picture at once, not at the next quarter second.
   let kickTimer = null;
   const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; for (const c of clients) push(c); }, 8); };
+  kickAll = kick;
   try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) kick(); }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
   try { fs.watch(bridge, (e, f) => { if (!f || /^(permission|question|guard)\.json$|^failed|^compacting/.test(String(f))) kick(); }); } catch {}
   setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);

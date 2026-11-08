@@ -223,7 +223,7 @@ $phoneChanged = {
     param($v)
     $script:phone.busy = $false
     if ($v -and "$($v.need)" -eq 'download') {
-        $a = [System.Windows.MessageBox]::Show($script:phone.win, 'cloudflared is not installed. Download it now from Cloudflare (about 40 MB)?', 'Phone anywhere', 'YesNo', 'Question')
+        $a = [System.Windows.MessageBox]::Show($script:phone.win, (Tr 'cloudflared is not installed. Download it now from Cloudflare (about 40 MB)?'), 'Phone anywhere', 'YesNo', 'Question')
         if ("$a" -eq 'Yes') { & $phoneChange '/remote' @{ on = $true; download = $true } 'anywhere on (downloaded cloudflared)'; return }
     }
     elseif (-not $v -or -not $v.ok) { $script:phone.error = $(if ($v -and $v.error) { "$($v.error)" } else { 'Could not change it.' }) }
@@ -240,8 +240,8 @@ $phoneOpen = {
         $script:phone.win = $w; $script:phone.ui = $u
         $u.LanSwitch.Add_Click({ $on = $script:phone.lan -and $script:phone.lan.on; & $phoneChange '/lan' @{ on = (-not $on) } $(if ($on) { 'Wi-Fi off' } else { 'Wi-Fi on' }) })
         $u.RemSwitch.Add_Click({ $on = $script:phone.rem -and $script:phone.rem.on; & $phoneChange '/remote' @{ on = (-not $on) } $(if ($on) { 'anywhere off' } else { 'anywhere on' }) })
-        $u.LanKey.Add_Click({ if ([System.Windows.MessageBox]::Show($script:phone.win, 'Make a new key? Links and QR codes shown before stop working, and every phone must scan again.', 'Phone over Wi-Fi', 'YesNo', 'Question') -eq 'Yes') { & $phoneChange '/lan' @{ newKey = $true } 'Wi-Fi new key' } })
-        $u.RemKey.Add_Click({ if ([System.Windows.MessageBox]::Show($script:phone.win, 'Make a new key? Links and QR codes shown before stop working, and every phone must scan again.', 'Phone anywhere', 'YesNo', 'Question') -eq 'Yes') { & $phoneChange '/remote' @{ newKey = $true } 'anywhere new key' } })
+        $u.LanKey.Add_Click({ if ([System.Windows.MessageBox]::Show($script:phone.win, (Tr 'Make a new key? Links and QR codes shown before stop working, and every phone must scan again.'), 'Phone over Wi-Fi', 'YesNo', 'Question') -eq 'Yes') { & $phoneChange '/lan' @{ newKey = $true } 'Wi-Fi new key' } })
+        $u.RemKey.Add_Click({ if ([System.Windows.MessageBox]::Show($script:phone.win, (Tr 'Make a new key? Links and QR codes shown before stop working, and every phone must scan again.'), 'Phone anywhere', 'YesNo', 'Question') -eq 'Yes') { & $phoneChange '/remote' @{ newKey = $true } 'anywhere new key' } })
         $u.LanLogin.Add_Click({ & $phoneChange '/lan' @{ atLogin = [bool]$script:phone.ui.LanLogin.IsChecked } 'Wi-Fi start with the computer changed' })
         $u.RemLogin.Add_Click({ & $phoneChange '/remote' @{ atLogin = [bool]$script:phone.ui.RemLogin.IsChecked } 'anywhere start with the computer changed' })
         $u.RemKeep.Add_Click({ & $phoneChange '/remote' @{ keep = [bool]$script:phone.ui.RemKeep.IsChecked } 'anywhere keep on changed' })

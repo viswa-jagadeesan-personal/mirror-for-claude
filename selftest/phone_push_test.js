@@ -26,6 +26,8 @@ const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`$
 const waitFor = async (fn, ms, step = 300) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(step); } return null; };
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-push-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo-shop'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
 const settingsFile = path.join(work, 'settings.json'); fs.writeFileSync(settingsFile, '{}');
@@ -190,8 +192,10 @@ function chromeNotes() {
     try { cdp && cdp.close(); } catch {}
     run(['reverse', '--remove', `tcp:${port}`]); run(['forward', '--remove', `tcp:${devPort}`]);
     server.kill();
+    // Wait until the server has really ended (its folder stays locked until then).
+    await new Promise((done) => { if (server.exitCode !== null) return done(); server.once('exit', done); setTimeout(done, 5000); });
   }
   console.log(`phone push: ${checks} checks, ${fails} failed. Pictures: ${outDir}`);
-  try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
   process.exit(fails ? 1 : 0);
 })();

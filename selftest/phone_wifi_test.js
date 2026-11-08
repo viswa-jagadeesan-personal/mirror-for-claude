@@ -28,6 +28,7 @@ const post = (url, body, key) => new Promise((res) => { const u = new URL(url); 
 
 // ---------------------------------------------------------------- made-up chats
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-wifi-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
 const at = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -158,7 +159,12 @@ fs.writeFileSync(rec, [U('Check the player over Wi-Fi', 3), A(2, 'end_turn', 'Wi
     await post(`${base}/lan?t=${key}`, { on: true }, key);
     const lan2 = await getJson(`${base}/lan?t=${key}`);
     check('on again: the same address and key as before', lan2.urls && lan2.urls[0] === url, `${lan2.urls && lan2.urls[0]} vs ${url}`);
-    const same = await ev(`fetch('/state?t=' + new URLSearchParams(location.search).get('t')).then((r) => r.status, () => 'no connection')`);
+    // The phone may need a few seconds to reach the door again over the air (once it failed on the first try): up to 10 s.
+    let same = 'no connection';
+    for (let i = 0; i < 20 && same !== 200; i++) {
+      same = await ev(`fetch('/state?t=' + new URLSearchParams(location.search).get('t')).then((r) => r.status, () => 'no connection')`);
+      if (same !== 200) await new Promise((r) => setTimeout(r, 500));
+    }
     check('on again: the phone\'s old link works again over the real Wi-Fi (no new scan)', same === 200, same);
     // ---- New key from this computer: the old link dies, the new one works
     await post(`${base}/lan?t=${key}`, { newKey: true }, key);

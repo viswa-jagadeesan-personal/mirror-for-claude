@@ -7,6 +7,8 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'outbox-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const bridge = path.join(work, 'bridge'); fs.mkdirSync(bridge);
 const o = require('../outbox.js');
 let checks = 0; let fails = 0;

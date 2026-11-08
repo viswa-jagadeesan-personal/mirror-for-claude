@@ -333,7 +333,10 @@ function check() {
       const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
       line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
     }
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally {
+    // Windows may hold a just-written file for a moment (virus scanner, indexer): retried, so nothing is left in Temp.
+    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch {}
+  }
   try { const b = path.join(folder, 'bridge'); fs.mkdirSync(b, { recursive: true }); const t = path.join(b, '.write_check'); fs.writeFileSync(t, 'x'); fs.unlinkSync(t); line(true, `bridge folder writable: ${b}`); } catch (e) { line(false, `bridge folder not writable (${e.message})`, 'check the folder permissions'); }
   const note = readJson(noteFile);
   line(note && note.folder && path.resolve(note.folder) === path.resolve(folder) ? true : 'warn', `folder note ${noteFile}${note && note.folder ? ` -> ${note.folder}` : ' (missing)'}`, 'node install.js');

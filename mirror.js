@@ -11,7 +11,8 @@
 // Keys: Up/Down pick a chat, Enter follow it, n follow the newest,
 //       a allow / A always allow / d deny a step Claude asks about,
 //       1-9 pick an answer to Claude's question, t tiny view, s sound on/off,
-//       q quit.
+//       q quit; m every button (the same list as the window players),
+//       o every setting, w write a message to Claude (mirror_menu.js).
 // While it runs it counts as an open player, so the permission and question
 // hooks (permission_hook.js, question_hook.js) wait for an answer here too;
 // the editor still asks as usual, and whichever is answered first wins.
@@ -62,12 +63,24 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').rep
 
 // ---------------------------------------------------------------- the chosen chat's latest steps
 const { recent } = require('./record_view.js');
+// View (normal / chat only / compact) and screen-share mode, as in the window players.
+const savedSetting = (k, d) => { try { const v = JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^﻿/, ''))[k]; return v === undefined ? d : v; } catch { return d; } };
+let view = savedSetting('view', 'normal'); let share = !!savedSetting('shareMode', false);
+const mask = (s) => (share ? String(s).replace(/[A-Za-z]:\\[^\s"']+|\/(?:Users|home)\/[^\s"']+/g, '…').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '…@…').replace(/\b(sk|ghp|gho|xox[bp])[-_][A-Za-z0-9_-]{8,}/g, '…') : String(s));
 
 // ---------------------------------------------------------------- state
 let chats = []; let selected = 0; let pinned = ''; let sound = true; let folded = false;
 const lastState = new Map();
 let message = ''; let messageUntil = 0;
 const say = (s) => { message = s; messageUntil = Date.now() + 3000; };
+// Every button and setting of the shared list (mirror_menu.js): m buttons, o settings, w write.
+const menu = require('./mirror_menu.js').create({
+  bridge, t: (s, v) => t(s, v), followed: () => followed(), say, chats: () => chats, recent,
+  view: () => view, setView: (v) => { view = v; try { require('./catalog.js').save({ view: v }); } catch {} },
+  toggleShare: () => { share = !share; try { require('./catalog.js').save({ shareMode: share }); } catch {} say(t(share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off')); },
+  toggleChats: () => { folded = !folded; }, toggleTiny: () => { tiny = !tiny; }, quit: () => { try { leave(); } catch { process.exit(0); } },
+  setLanguage: (v) => { LANG = lang.choose({ setting: v }); t = lang.translator(LANG); },
+});
 function followed() {
   if (pinned) { const c = chats.find((x) => x.path === pinned); if (c) return c; pinned = ''; }
   return chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0];
@@ -123,6 +136,7 @@ function picture() {
   // Narrow terminals: shorter words first, so the line never wraps.
   let head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  ' + t('terminal'))}`;
   if (cols(head) + 10 > W) head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}`;
+  // The design's own key line (Figma section 5); m buttons, o settings, w write are in the help (top of this file).
   const keys = [t('q quit  t tiny  c chats  s sound'), t('q quit  t tiny  s sound'), 'q t c s', ''].find((k) => cols(head) + 1 + cols(k) <= W);
   lines.push(head + ' '.repeat(Math.max(1, W - cols(head) - cols(keys))) + fg(C.dimmer, keys));
   const label = t('Weekly (7 day)') + ' ';
@@ -132,7 +146,9 @@ function picture() {
   const busy = chats.filter((c) => c.rank <= 1).length;
   lines.push(fg(C.dim, bold(t('CHATS ({n})', { n: chats.length }) + (busy ? ' - ' + t('{n} busy', { n: busy }) : ''))) + (pinned ? fg(C.blue, '   ' + t('n: follow newest')) : '') + (folded ? fg(C.dimmer, '   ' + t('(c shows them)')) : ''));
   const mine = followed();
-  if (!folded) {
+  // A menu, the settings or the typing line takes the lower part of the screen.
+  if (menu.isOpen()) { for (const l of menu.draw(W, height - lines.length, fg, C, bold, cut)) lines.push(mask(l)); return lines; }
+  if (!folded && view !== 'compact') {
   if (!chats.length) lines.push('  ' + fg(C.dim, t('No sessions  -  Run claude in a terminal or in your editor')));
   const room = Math.max(3, Math.min(8, height - 16));
   const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
@@ -150,7 +166,7 @@ function picture() {
   if (chats.length > room) lines.push(fg(C.dimmer, '  ' + t('... {n} more (Up/Down)', { n: chats.length - room })));
   }
   lines.push(fg(C.line, '─'.repeat(W)));
-  if (mine) {
+  if (mine && view !== 'compact') {
     // Room for the tag and "(followed)" measured in the chosen language (Arabic's tag is 14 columns).
     const after = '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  ' + t('(followed)')) : '');
     lines.push(bold(fg(C.text, cut(mine.title, Math.max(8, W - cols(after))))) + after);
@@ -158,12 +174,13 @@ function picture() {
     const rows = [];
     for (const it of (mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14))) {
       if (it.kind === 'user') { rows.push(''); for (const l of wrap(it.text, W - 4, 2)) rows.push(fg(C.text, bg('#3C3C3C', ` ${pad(l, W - 4)} `))); }
+      else if (it.kind === 'tool' && view === 'chat') continue;
       else if (it.kind === 'tool') rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${bold(fg(C.text, it.name))} ${fg(C.dim, cut(it.text, W - cols(it.name) - 5))}`);
       else if (it.kind === 'claude') { const w = wrap(it.text, W - 3, 4); w.forEach((l, j) => rows.push(`${j ? ' ' : fg(C.text, '●')} ${fg(C.text, l)}`)); }
       else if (it.kind === 'thought') rows.push(`${fg(C.dimmer, '●')} ${fg(C.dim, t('Thinking...'))}`);
       else rows.push(fg(C.dim, `  ${t(it.text)}`));
     }
-    for (const r of rows.slice(-room2)) lines.push(r);
+    for (const r of rows.slice(-room2)) lines.push(mask(r));
     if (mine.state === 'working' || mine.state === 'compacting') lines.push(`${fg(C.spin, FRAMES[frame % FRAMES.length])} ${bold(fg('#BABABA', mine.state === 'compacting' ? t('Compacting conversation...') : `${cut(t(mine.activity || 'Working'), W - 10)}...`))}`);
   }
   // Claude asks for an OK or a choice: the box with its keys.
@@ -209,6 +226,7 @@ function answerQuestion(n) {
 
 // ---------------------------------------------------------------- keys
 function key(k) {
+  if (menu.key(k)) return;
   if (k === '\x1b[A' || k === 'k') selected = Math.max(0, selected - 1);
   else if (k === '\x1b[B' || k === 'j') selected = Math.min(chats.length - 1, selected + 1);
   else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(t('Following: {x}', { x: cut(chats[selected].title, 50) })); } }
@@ -226,7 +244,8 @@ function key(k) {
 // ---------------------------------------------------------------- run
 refresh();
 // Tests: --keys "jj\r" presses keys (j/k = down/up, \r = Enter) before the one picture.
-if (once) { for (const k of opt('--keys', '').replace(/\\r/g, '\r')) key(k); process.stdout.write(picture().join('\n') + '\n'); process.exit(0); }
+// \e = Esc.  Each key is one press (so "\x1b" closes a menu).
+if (once) { for (const k of opt('--keys', '').replace(/\\r/g, '\r').replace(/\\e/g, '\x1b')) key(k); process.stdout.write(picture().join('\n') + '\n'); process.exit(0); }
 const out = process.stdout;
 let lastPicture = '';
 function draw() {
@@ -244,8 +263,9 @@ out.on('resize', () => { width = out.columns || width; height = out.rows || heig
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.setEncoding('utf8');
   process.stdin.on('data', (k) => {
-    if (k === 'q' || k === '\u0003') return leave();
-    if (k === 't') out.write('\x1b[2J');
+    if (k === '\u0003') return leave();
+    if (k === 'q' && !menu.isOpen()) return leave();
+    if (k === 't' && !menu.isOpen()) out.write('\x1b[2J');
     key(k);
     lastPicture = ''; draw();
   });

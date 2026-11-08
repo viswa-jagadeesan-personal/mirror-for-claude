@@ -123,6 +123,13 @@ async function raiseWindow() {
   }
   return run('xdotool', ['search', '--onlyvisible', '--name', title ? `${title}.*${vscode.env.appName || 'Visual Studio Code'}` : (vscode.env.appName || 'Visual Studio Code'), 'windowactivate', '--sync']);
 }
+// Escape (stop Claude) or Shift+Tab (next mode) in the window in front.
+async function pressKey(name) {
+  if (name !== 'escape' && name !== 'shift+tab') return { ok: false, err: `unknown key ${name}` };
+  if (process.platform === 'win32') return keyOrder(`key\t${name}`, ['-Key', name]);
+  if (process.platform === 'darwin') return run('osascript', ['-e', name === 'escape' ? 'tell application "System Events" to key code 53' : 'tell application "System Events" to key code 48 using shift down']);
+  return run('xdotool', ['key', name === 'escape' ? 'Escape' : 'shift+Tab']);
+}
 async function pressEnter() {
   if (process.platform === 'win32') return keyOrder('enter', ['-Enter']);
   if (process.platform === 'darwin') return run('osascript', ['-e', 'tell application "System Events" to key code 36']);
@@ -131,11 +138,11 @@ async function pressEnter() {
 
 // ---------------------------------------------------------------- delivering a message
 async function deliver(request, tools) {
-  const t = tools || { raiseWindow, pressEnter };
+  const t = { raiseWindow, pressEnter, pressKey, ...(tools || {}) };
   const began = Date.now();
   // A message from a player in its own window: that window is in front, so
   // this VS Code window is brought forward first (paste needs the focus).
-  if (request.submit && !vscode.window.state.focused) {
+  if ((request.submit || request.key) && !vscode.window.state.focused) {
     const r = await t.raiseWindow();
     log(`request ${request.id}: window brought forward: ${r.ok ? r.out : `no (${r.err})`}`);
     await sleep(80);
@@ -149,6 +156,13 @@ async function deliver(request, tools) {
   await sleep(request.focusDelayMs || 500);
   // A request without text only wants the cursor in Claude's box.
   if (!request.text) {
+    // A key from the browser / phone player: Stop (Escape) or the next mode (Shift+Tab).
+    if (request.key) {
+      const r = await t.pressKey(String(request.key));
+      log(`request ${request.id}: key ${request.key} pressed by the add-on: ${r.ok ? 'yes' : `no (${r.err})`}`);
+      if (!r.ok) throw new Error(`The key could not be pressed (${r.err}).`);
+      return;
+    }
     log(`request ${request.id}: focus only`);
     return;
   }

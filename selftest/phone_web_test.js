@@ -26,6 +26,7 @@ const check = (name, ok, detail) => { checks++; if (!ok) fails++; lines.push(`${
 
 // ---------------------------------------------------------------- made-up chats
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-web-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(path.join(bridge, 'failed'), { recursive: true });
 const at = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -108,7 +109,13 @@ fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Da
       r = await ev(`(() => { const m = document.querySelector('.menu'); if (!m) return null; const x = m.getBoundingClientRect(); return { top: x.top, left: x.left, right: x.right, bottom: x.bottom, W: innerWidth, H: innerHeight }; })()`);
       check(`phone: a touch on ${b} opens its menu fully on screen`, r && r.left >= 0 && r.top >= 0 && r.right <= r.W + 0.5 && r.bottom <= r.H + 0.5, JSON.stringify(r));
       await shot(`phone_menu_${b.slice(2)}`);
-      await tapOn('#conv'); await sleep(200);
+      // Close it with a touch beside the menu (the Smart menu is tall on a phone: a touch
+      // in the middle of the page would land on one of its entries).
+      const away = await ev(`(() => { const m = document.querySelector('.menu'); const c = document.getElementById('conv').getBoundingClientRect(); if (!m) return { x: c.left + 8, y: c.top + 8 }; const r = m.getBoundingClientRect(); return r.left > 30 ? { x: 10, y: Math.min(r.bottom - 10, c.bottom - 10) } : { x: Math.min(innerWidth - 10, r.right + 10), y: c.top + 20 }; })()`);
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [away] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(400);
+      check(`phone: a touch beside the ${b.slice(1)} menu closes it, nothing else happens`, await ev(`!document.querySelector('.menu') && !document.getElementById('sheet').classList.contains('on')`));
     }
     // Tiny view by touch and back.
     await tapOn('#bTiny');

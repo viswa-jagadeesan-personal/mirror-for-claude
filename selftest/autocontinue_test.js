@@ -7,6 +7,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const bridge = path.join(work, 'bridge'); fs.mkdirSync(path.join(bridge, 'failed'), { recursive: true });
 const settings = path.join(work, 'settings.json');
 process.env.MINI_PLAYER_SETTINGS = settings;

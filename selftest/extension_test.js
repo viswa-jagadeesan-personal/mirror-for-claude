@@ -11,6 +11,8 @@ const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-ext-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const config = path.join(work, 'claude'); const player = path.join(work, 'somewhere', 'player');
 fs.mkdirSync(path.join(player, 'bridge'), { recursive: true }); fs.mkdirSync(config, { recursive: true });
 fs.writeFileSync(path.join(config, 'mirror-for-claude.json'), JSON.stringify({ folder: player, node: process.execPath }));
@@ -75,6 +77,19 @@ async function main() {
   try { await t.deliver({ id: 'd', text: 'hi', submit: true, focusDelayMs: 5, pasteDelayMs: 5 }, { raiseWindow: tools.raiseWindow, pressEnter: async () => ({ ok: false, err: 'xdotool not installed' }) }); } catch (e) { error = e.message; }
   check('ext: if Enter cannot be pressed it says so plainly', /Press Enter in VS Code/.test(error) && /xdotool/.test(error), error);
   await sleep(300);
+
+  // ---- Stop and Mode from the browser / phone / terminal player: raise, focus, the key; nothing pasted
+  for (const k of ['escape', 'shift+tab']) {
+    order.length = 0; calls.length = 0;
+    await t.deliver({ id: 'k' + k, text: '', key: k, focusDelayMs: 5 }, { ...tools, pressKey: async (name) => { order.push('key:' + name); return { ok: true }; } });
+    check(`ext: key ${k} -> window raised, Claude focused, the key pressed, nothing pasted`, order.join(' > ') === `raise > claude-vscode.focus > key:${k}` && !calls.some((c) => /^clip:|Paste/.test(c)), order.join(' > '));
+  }
+  error = '';
+  try { await t.deliver({ id: 'kx', text: '', key: 'escape', focusDelayMs: 5 }, { ...tools, pressKey: async () => ({ ok: false, err: 'no helper' }) }); } catch (e) { error = e.message; }
+  check('ext: a key that cannot be pressed says so', /key could not be pressed/.test(error), error);
+  error = '';
+  try { await t.deliver({ id: 'ky', text: '', key: 'alt+f4', focusDelayMs: 5 }, { ...tools }); } catch (e) { error = e.message; }
+  check('ext: only Escape and Shift+Tab are pressed (anything else refused)', /unknown key/.test(error), error);
 
   // ---- requests: the window with the chat's folder takes it at once
   const bridge = path.join(player, 'bridge');

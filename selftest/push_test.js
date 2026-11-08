@@ -18,6 +18,7 @@ const root = path.join(__dirname, '..');
 const webpush = require('../webpush.js');
 const appIcon = require('../app_icon.js');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'push-test-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 400) : ''}`); };

@@ -11,6 +11,7 @@ const { spawn, spawnSync } = require('child_process');
 const out = path.resolve(process.argv[2] || 'window.png');
 const root = path.join(__dirname, '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'window-shot-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, '-Users-anna-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
 const at = (min) => new Date(Date.now() - min * 60000).toISOString();

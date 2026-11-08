@@ -172,4 +172,6 @@ $logText = if (Test-Path $featLog) { [System.IO.File]::ReadAllText($featLog).Sub
 $bad = @($logText -split "`n" | Where-Object { $_ -match '(smart|control room|preview|voice|smart poll|smart red box|smart line)[^:]*: .*(Exception|error|cannot|not recognized)' })
 Check 'no smart errors in features.log' ($bad.Count -eq 0) ($bad | Select-Object -First 3 | Out-String)
 Check 'no new errors in the player''s error log' ((ErrSize) -eq $errBefore) (Get-Content $errLog -Tail 5 -ErrorAction SilentlyContinue | Out-String)
+# No leftovers: the windows this test opened are closed (a hidden one kept its words when a later test changed the language).
+[void](Rig 'foreach ($n in "smartUndoWin", "smartRoom", "smartPreview", "smartSearchWin") { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }; "ok"')
 Summary 'smart'

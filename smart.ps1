@@ -46,6 +46,8 @@ $smartClock = { param($iso) try { ([datetime]::Parse("$iso")).ToLocalTime().ToSt
 $smartLine = New-Object System.Windows.Controls.TextBlock
 $smartLine.FontSize = 11; $smartLine.Foreground = & $featBrush '#FF8A8A8A'; $smartLine.TextTrimming = 'CharacterEllipsis'
 $smartLine.Margin = '6,4,6,0'; $smartLine.Visibility = 'Collapsed'; $smartLine.Cursor = 'Hand'
+# Built from translated pieces plus the person's own words (file names, commit messages): the walker leaves it alone.
+$smartLine.Name = 'LangSkip'
 $smartLine.Add_MouseLeftButtonUp({ & $smartOpenMenu $smartLine })
 try { $at = $ui.InputBorder.Parent; $at.Children.Insert($at.Children.IndexOf($ui.InputBorder), $smartLine) } catch { & $featNote "smart line: $_" }
 $script:smartStatus = $null
@@ -82,6 +84,8 @@ $smartShow = {
         if ($s.block.share) { $w += " ($([int]([double]$s.block.share * 100))%)" }
         [void]$bits.Add("$w, resets $(& $smartClock $s.block.end)")
     }
+    # Built again each time from the summary, so it follows a language switch.
+    if ($script:smartSummaryText -and $script:smartLastSummary) { $script:smartSummaryText = (Tr 'Done in {m} min:').Replace('{m}', "$($script:smartLastSummary.minutes)") + ' ' + ((@($script:smartLastSummary.lines) | ForEach-Object { Tr "$_" }) -join ' | ') }
     if ($script:smartSummaryText -and ((Get-Date) - $script:smartSummaryAt).TotalMinutes -lt 10 -and -not $s.working) { $bits.Insert(0, $script:smartSummaryText) }
     # Each piece in the chosen language (keys such as 'about {n} min left').
     $smartLine.Text = (($bits | ForEach-Object { Tr "$_" }) -join $dot)
@@ -275,6 +279,7 @@ $smartOpenUndo = {
 # ---------- hand-off note, export, weekly report
 $smartHandoff = {
     if (-not "$($live.path)") { & $say 'No chat to write a hand-off note for.'; return }
+    & $say 'Writing the hand-off note...'   # at once, so the click visibly did something
     & $smartRun @('handoff', "$($live.path)") {
         param($out)
         $t = "$out".Trim()

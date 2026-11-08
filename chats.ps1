@@ -118,12 +118,20 @@ $chatsFindWindow = {
     $cwd = "$($chat.cwd)"
     $leaf = if ($cwd) { Split-Path $cwd -Leaf } else { "$($chat.project)" }
     $isCli = "$($chat.entrypoint)" -match '^(cli|sdk)'
-    if (-not $isCli -and $leaf) { $h = [MiniPlayerChats.Windows]::Find('Visual Studio Code', $leaf); if ($h -ne [IntPtr]::Zero) { return $h } }
-    # A terminal shows the folder or "claude" in its title.
+    if (-not $isCli) {
+        # A VS Code chat: its folder's VS Code window, else any VS Code window - never a
+        # terminal or browser search (a Chrome tab "Claude weekly report" was picked, 2026-11-08).
+        if ($leaf) { $h = [MiniPlayerChats.Windows]::Find('Visual Studio Code', $leaf); if ($h -ne [IntPtr]::Zero) { return $h } }
+        return [MiniPlayerChats.Windows]::Find('Visual Studio Code', '')
+    }
+    # A terminal shows the folder or "claude" in its title; web browsers are never taken.
+    $browsers = 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'iexplore', 'vivaldi'
     foreach ($t in @($leaf, 'claude')) {
         if (-not $t) { continue }
         $h = [MiniPlayerChats.Windows]::Find($t, '')
-        if ($h -ne [IntPtr]::Zero) { return $h }
+        if ($h -eq [IntPtr]::Zero) { continue }
+        $prog = ''; try { $prog = (Get-Process -Id ([MiniPlayerChats.Windows]::Pid($h)) -ErrorAction Stop).ProcessName } catch { }
+        if ($prog -notin $browsers) { return $h }
     }
     [MiniPlayerChats.Windows]::Find('Visual Studio Code', '')
 }

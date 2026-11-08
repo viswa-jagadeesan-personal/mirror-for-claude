@@ -227,6 +227,55 @@ textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focu
 .diff .del { color: var(--failed); background: color-mix(in srgb, var(--failed) 12%, transparent); display: inline-block; min-width: 100%; }
 .diff .hunk { color: var(--link); }
 /* the QR code always on white with its quiet edge, whatever the theme */
+/* The shared list's parts (mirror_web_more.js): settings, dashboard, tools, control room, preview. */
+header .icon[hidden], #send [hidden] { display: none !important; }
+/* A long menu (the Smart menu on a phone) scrolls inside the screen. */
+.menu { max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; }
+#sheet .panel { overflow-y: auto; }
+#sheet .panel.settings { max-width: 560px; }
+#sheet h4 { margin: 10px 0 2px; font-size: 12.5px; color: var(--strong); }
+#sheet .sgroup { border-top: 1px solid var(--edge); padding-top: 4px; }
+#sheet .srow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 3px 6px; }
+#sheet .srow.col { flex-direction: column; align-items: stretch; }
+#sheet .srow > span:first-child { flex: 1 1 140px; }
+#sheet .srow input[type=text], #sheet .srow input[type=password], #sheet .srow textarea { flex: 1 1 160px; min-width: 0; }
+#sheet input[type=number] { width: 84px; }
+#sheet select, #sheet input[type=text], #sheet input[type=password], #sheet input[type=number], #sheet textarea { background: var(--box); color: var(--text); border: 1px solid var(--edge); border-radius: 4px; padding: 4px 6px; font: inherit; min-height: 28px; max-width: 100%; }
+#sheet .opt.sub { padding-left: 18px; }
+#sheet .desc { color: var(--boxdim); font-size: 12px; }
+#sheet .row.sticky { position: sticky; bottom: -12px; background: var(--bg); padding: 8px 0 4px; }
+#sheet .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+#sheet .drow { background: var(--list); border-radius: 4px; padding: 5px 7px; margin-bottom: 2px; overflow-wrap: anywhere; }
+#sheet .drow[data-hit] { cursor: pointer; }
+#sheet .drow.completed > div:first-child { color: var(--done); }
+#sheet .room { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+#sheet .tile { background: var(--list); border: 1px solid var(--edge); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 3px; }
+#sheet .tile.working { border-color: var(--working); } #sheet .tile.approval { border-color: var(--approval); } #sheet .tile.done { border-color: var(--done); } #sheet .tile.failed { border-color: var(--failed); }
+#sheet .tile .tt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sheet .tile .reply { flex: 1 1 100%; }
+#sheet img.preview { max-width: 100%; border: 1px solid var(--edge); border-radius: 4px; }
+#sheet .srow.tool { border-bottom: 1px solid var(--listedge); padding: 5px 2px; }
+#sheet .srow.tool .mono { flex-basis: 100%; font-size: 11px; color: var(--label); }
+#sheet pre#toolOut { max-height: 220px; overflow: auto; margin: 0; }
+#attached { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 0; }
+#attached[hidden] { display: none; }
+.achip { background: var(--chip); border-radius: 4px; padding: 2px 4px 2px 8px; font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.achip button { background: none; border: 0; color: var(--text); cursor: pointer; padding: 0 4px; min-width: 20px; min-height: 20px; }
+.go.stop { background: var(--red); }
+.go.stop[hidden] { display: none; }
+#chip, #modeBox { cursor: pointer; }
+#conv .io pre.clamp { max-height: 7.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+#conv .whole { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 11.5px; padding: 2px 0; min-height: 24px; }
+body.view-chat #conv .item:has(.head), body.view-chat #conv .item:has(.thought) { display: none; }
+body.view-compact #conv, body.view-compact #usage, body.view-compact #chats, body.view-compact #smart { display: none !important; }
+body.nousage #usage { display: none !important; }
+body.labels #send .bottom button[title]::after, body.labels #send .bottom [data-act][title]::after { content: attr(data-name); }
+body.nudge { animation: nudge .45s; }
+@keyframes nudge { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+#snipper { position: fixed; inset: 0; z-index: 50; background: #000; cursor: crosshair; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+#snipper img { max-width: 100%; max-height: calc(100% - 30px); user-select: none; -webkit-user-drag: none; }
+#snipper .snipbar { color: #fff; font-size: 12px; padding: 6px; }
+#snipper .snipbox { position: fixed; display: none; border: 2px solid var(--link); background: rgba(55, 148, 255, .15); pointer-events: none; }
 #sheet .qrbox { background: #fff; border-radius: 6px; padding: 6px; align-self: center; width: min(240px, 70vw); }
 #sheet .qrbox svg { display: block; width: 100%; height: auto; }
 
@@ -859,7 +908,13 @@ async function pushTurnOn() {
   return true;
 }
 async function installApp() {
-  if (installAsk) { installAsk.prompt(); const c = await installAsk.userChoice.catch(() => ({})); installAsk = null; if (c.outcome === 'accepted') toast(t('Installed: open Claude Player from the home screen')); return; }
+  // Chrome's own install prompt when it offers one; when it cannot show it (no real tap,
+  // already shown once), the steps below instead of waiting for an answer that never comes.
+  if (installAsk) {
+    const ask = installAsk; installAsk = null;
+    let shown = true; try { await ask.prompt(); } catch { shown = false; }
+    if (shown) { const c = await ask.userChoice.catch(() => ({})); if (c.outcome === 'accepted') toast(t('Installed: open Claude Player from the home screen')); return; }
+  }
   const how = /iPhone|iPad/.test(navigator.userAgent) ? t('In Safari: tap Share, then "Add to Home Screen".')
     : !isSecureContext ? t('Installing needs a secure (https) address: open the player through Phone anywhere (mobile data).')
     : t('Open the browser menu (⋮) and choose "Install app" or "Add to Home screen".');
@@ -1166,5 +1221,6 @@ applyLanguage();
 setPrefs();
 connect();
 </script>
+<script>{{more}}</script>
 </body>
 </html>

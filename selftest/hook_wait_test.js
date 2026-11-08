@@ -16,6 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 const bridge = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-wait-'));
+
+require('./cleanup.js')(bridge);   // deleted when the test ends, pass or fail (no leftovers)
 const env = { ...process.env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_SETTINGS: path.join(bridge, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '60000' };
 const aliveFile = path.join(bridge, 'player_alive.txt');
 const keepOpen = setInterval(() => fs.writeFileSync(aliveFile, String(Date.now())), 1000);

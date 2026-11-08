@@ -10,6 +10,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tunnel-test-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 process.env.MIRROR_TOOLS_DIR = path.join(work, 'tools');
 process.env.MIRROR_AUTOSTART_NAME = 'MirrorForClaudeRemoteTEST';
 process.env.MIRROR_AUTOSTART_HOME = path.join(work, 'home');

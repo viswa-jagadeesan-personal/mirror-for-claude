@@ -1498,6 +1498,9 @@ try {
         $kept = @($head -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 5 | ForEach-Object {
                 if ($_.Length -gt 160) { $_.Substring(0, 160) + '...' } else { $_ } })
         $item.output = $kept -join "`n"
+        # Cut short: "Show the whole step" (parity.ps1) reads the rest from the record by this id.
+        $item.toolId = "$id"
+        $item.cut = ("$out".Length -gt 4000) -or (@($head -split "`r?`n" | Where-Object { $_.Trim() }).Count -gt 5)
         $at = $script:chat.IndexOf($item)
         if ($at -ge 0) { & $touchRow $at }
     }
@@ -2132,6 +2135,15 @@ try {
                 }
                 $box.Child = $inner
                 [void]$stack.Children.Add($box)
+                if ($item.cut -and $item.toolId -and $stepWhole) {
+                    # The result was cut to its first lines: the whole of it in a window (parity.ps1).
+                    $whole = [System.Windows.Controls.TextBlock]::new()
+                    $whole.Text = Tr 'Show the whole step'; $whole.Name = 'StepWhole'; $whole.Tag = $item
+                    $whole.Foreground = $look.note; $whole.FontSize = 11.5
+                    $whole.Margin = [System.Windows.Thickness]::new(0, 4, 0, 0); $whole.Cursor = [System.Windows.Input.Cursors]::Hand; $whole.HorizontalAlignment = 'Left'
+                    $whole.Add_PreviewMouseLeftButtonDown({ param($source, $e) $e.Handled = $true; & $stepWhole $source.Tag })
+                    [void]$stack.Children.Add($whole)
+                }
             }
             if ($item.slow -and -not $item.done) {
                 # In VS Code this moves the command to the background; from

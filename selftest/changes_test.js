@@ -7,6 +7,8 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'changes-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const repo = path.join(work, 'repo'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(repo); fs.mkdirSync(bridge);
 process.env.MINI_PLAYER_BRIDGE = bridge;

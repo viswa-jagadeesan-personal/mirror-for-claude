@@ -10,6 +10,7 @@ const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-test-'));
+require('./cleanup.js')(tmp);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(tmp, 'projects');
 const bridge = path.join(tmp, 'bridge');
 const settingsFile = path.join(tmp, 'settings.json');

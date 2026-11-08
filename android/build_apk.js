@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds Claude Remote (the Android app) with the Android SDK's own tools and a
 // JDK; no Gradle, no Android Studio, no Google services.
-//   node android/build_apk.js [--install] [--version 1.1.0]
+//   node android/build_apk.js [--install] [--version 1.2.0]
 // Needs: Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT / %LOCALAPPDATA%\Android\Sdk
 // / ~/Library/Android/sdk / ~/Android/Sdk) with build-tools and a platform >= 34,
 // and a JDK 17+ (JAVA_HOME, or java on PATH, or Android Studio's jbr).
@@ -17,7 +17,7 @@ const appIcon = require('../app_icon.js');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const here = __dirname; const root = path.join(here, '..');
-const version = opt('--version', '1.1.0');
+const version = opt('--version', '1.2.0');
 const code = version.split('.').reduce((a, v) => a * 100 + Number(v || 0), 0);
 const win = process.platform === 'win32';
 const say = (s) => console.log(s);

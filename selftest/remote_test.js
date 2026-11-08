@@ -17,11 +17,13 @@ const standin = path.join(__dirname, 'tunnel_standin.js');
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'remote_test'));
 fs.mkdirSync(outDir, { recursive: true });
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-test-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
 const settingsFile = path.join(work, 'settings.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
+const strays = [];   // programs this test starts on purpose outside the server (ended at the end)
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 400) : ''}`); };
 const waitFor = async (fn, ms, step = 80) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(step); } return null; };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -247,6 +249,9 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     r = await ask(`http://127.0.0.1:${doorPort}/state?t=${nkey}`);
     check('off: the remote door is closed', r.status === 0, r.status);
     check('off: the phone\'s live stream ended', s1.ended());
+    // Turning it off also unticks "Keep it on" (it must not come back by itself after you switched it off).
+    check('off: "Keep it on" is unticked too', readJson(settingsFile).remote === false && (await L('/remote')).json.keep === false, JSON.stringify(readJson(settingsFile)));
+    await L('/remote', { method: 'POST', body: { keep: true } });
     check('off: the computer\'s own window still works', (await L('/state')).status === 200);
     s1.close(); s2.close();
     server.child.kill(); await sleep(500);
@@ -267,6 +272,8 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     check('keep: once off and no window, the server stops as usual', !!gone);
 
     // ---- a tunnel left over from a crash is ended before a new one starts
+    // ("Turn off" above unticked "Keep it on"; ticked again so the next start turns it on.)
+    fs.writeFileSync(settingsFile, JSON.stringify({ ...readJson(settingsFile), remote: true }));
     server = await startServer(['--stay']);
     const L3 = (p, o = {}) => ask(`${server.base}${p}?t=${server.key}`, { ...o, headers: { 'X-Mirror-Key': server.key } });
     await waitFor(async () => (await L3('/remote')).json.reach === 'yes', 15000);
@@ -274,7 +281,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     // On Windows the tunnel dies with its parent (Node's job object); on Mac / Linux
     // it lives on. A tunnel started on its own stands in for that left-over one.
     const lone = spawn(process.execPath, [standin, 'tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:9'], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...env, STANDIN_PROXY_PORT: '0' } });
-    lone.unref(); await sleep(400);
+    lone.unref(); strays.push(lone.pid); await sleep(400);
     fs.writeFileSync(path.join(bridge, 'remote.json'), JSON.stringify({ ...readJson(path.join(bridge, 'remote.json')), pid: lone.pid }));
     const orphan = lone.pid;
     check('crash: the old tunnel is still running', pidAlive(orphan));
@@ -335,6 +342,8 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
   finally {
     try { server && server.child.kill(); } catch {}
     const saved = readJson(path.join(bridge, 'remote.json')); if (saved && saved.pid && pidAlive(saved.pid)) { try { process.kill(saved.pid); } catch {} }
+    // The stand-in "left-over tunnel" of the crash check is ended even when that check failed (no leftovers).
+    for (const pid of strays) if (pidAlive(pid)) { try { process.kill(pid); } catch {} }
     ntfySrv.close();
   }
   console.log(`remote: ${checks} checks, ${fails} failed. Pictures: ${outDir}`);

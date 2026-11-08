@@ -3,7 +3,8 @@
 #   -Raise <title part> -Exe <program name>   bring that VS Code window forward
 #   -Enter                                     press Enter in the window in front
 #   -Serve                                     stay running, take orders on stdin (fast path)
-param([string]$Raise = '', [string]$Exe = 'Code', [switch]$Enter, [switch]$Serve)
+#   -Key escape | shift+tab                    press that key (Stop / next mode)
+param([string]$Raise = '', [string]$Exe = 'Code', [switch]$Enter, [switch]$Serve, [string]$Key = '')
 # Compiled once into a small file: compiling takes about 2 s, loading 0.1 s.
 $dll = Join-Path $env:TEMP 'mirror_keys_v2.dll'
 if (-not (Test-Path $dll)) {
@@ -55,6 +56,19 @@ function Do-Enter {
     [MirrorKeys.Native]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
     return 'enter'
 }
+# Escape stops Claude; Shift+Tab switches its mode (as in Claude's own box).
+function Do-Key([string]$name) {
+    switch ($name) {
+        'escape' { [MirrorKeys.Native]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [MirrorKeys.Native]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero); return 'escape' }
+        'shift+tab' {
+            [MirrorKeys.Native]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+            [MirrorKeys.Native]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero); [MirrorKeys.Native]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero)
+            [MirrorKeys.Native]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
+            return 'shift+tab'
+        }
+        default { return 'unknown' }
+    }
+}
 # -Serve: stays running for the add-on and takes one order a line
 # ("enter", or "raise<TAB>title part<TAB>program"), answering one line each.
 # Starting PowerShell for every message cost 0.46 to 0.84 s here; an order
@@ -63,7 +77,7 @@ if ($Serve) {
     [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
     while ($null -ne ($line = [Console]::In.ReadLine())) {
         $f = $line.Split("`t")
-        $reply = switch ($f[0]) { 'enter' { Do-Enter } 'raise' { Do-Raise $f[1] $f[2] } 'ping' { 'pong' } default { 'unknown' } }
+        $reply = switch ($f[0]) { 'enter' { Do-Enter } 'raise' { Do-Raise $f[1] $f[2] } 'key' { Do-Key $f[1] } 'ping' { 'pong' } default { 'unknown' } }
         [Console]::Out.WriteLine($reply); [Console]::Out.Flush()
     }
     exit 0
@@ -74,5 +88,6 @@ if ($Raise) {
     if ($r -eq 'not found') { exit 2 }
 }
 if ($Enter) { Write-Output (Do-Enter) }
+if ($Key) { Write-Output (Do-Key $Key) }
 # (Plain exit: [Environment]::Exit takes about 2.5 s here.)
 exit 0

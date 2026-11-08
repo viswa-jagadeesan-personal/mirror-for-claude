@@ -14,6 +14,8 @@ let failed = 0; let count = 0;
 function check(name, ok, detail) { count++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : `  -> ${String(detail).slice(0, 300)}`}`); }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-install-'));
+
+require('./cleanup.js')(tmp);   // deleted when the test ends, pass or fail (no leftovers)
 const config = path.join(tmp, 'claude');
 const extDir = path.join(tmp, 'editor', 'extensions');
 fs.mkdirSync(path.dirname(extDir), { recursive: true });

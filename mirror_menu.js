@@ -1,0 +1,230 @@
+// The terminal player's menus from the shared list (catalog.json), so it has
+// every button and setting the window players have (2026-11-08):
+//   m  every button (bar, message box, steps, Smart menu, Tools); Enter runs it
+//   o  every setting; Enter changes it (on/off, next choice, or type a value)
+//   w  write a message to Claude (Enter sends; Esc cancels)
+// What a terminal can do runs here (send, stop, mode, model, compact, send
+// later, dashboard, search, export, undo, changes, tools ...); what needs a
+// window (snip a picture, the microphone, push notifications) opens that same
+// sheet in the browser player, so the button is never missing.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const catalog = require('./catalog.js');
+
+const PLACES = [['top', 'Bar'], ['message', 'Message box'], ['step', 'Steps'], ['smart', 'Smart menu'], ['tools', 'Tools']];
+// Done by the browser player (opened at that sheet), because a terminal cannot.
+const IN_BROWSER = { snip: 'snip', mic: 'mic', voice: 'voice', push: 'push', installApp: 'installApp', attachCopied: 'attachCopied', preview: 'preview', phone: 'phone', room: 'room' };
+
+function create(ctx) {
+  // ctx: { bridge, t, followed(), say(text), chats(), view, setView(v), toggleShare(), toggleChats(), toggleTiny(), quit(), recent(file, n) }
+  const m = { open: '', pick: 0, input: null, out: [], browseWeb: false, attached: [] };
+  const t = (s, v) => ctx.t(s, v);
+  const actions = catalog.catalog.actions;
+  const list = () => PLACES.flatMap(([place, name]) => [{ head: t(name) }, ...actions.filter((a) => a.place === place).map((a) => ({ a }))]);
+  const settingsList = () => catalog.catalog.groups.flatMap((g) => [{ head: t(g.label) }, ...catalog.catalog.settings.filter((s) => s.group === g.id).map((s) => ({ s }))]);
+  const rows = () => (m.open === 'buttons' ? list() : m.open === 'settings' ? settingsList() : []);
+  const say = (s) => ctx.say(s);
+  const show = (title, lines) => { m.open = 'text'; m.out = [title, ...lines]; };
+
+  // ---------------------------------------------------------------- sending through the add-on (as the browser player)
+  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  const addonAlive = () => { try { return fs.readdirSync(ctx.bridge).some((n) => /^alive\.\d+\.json$/.test(n) && Date.now() - Number((readJson(path.join(ctx.bridge, n)) || {}).time) < 6000); } catch { return false; } };
+  async function request(body) {
+    if (!addonAlive()) { say(t('Open VS Code with the Mini Player add-on to send from here.')); return false; }
+    const id = `term-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const chat = ctx.followed();
+    const f = path.join(ctx.bridge, 'request.json');
+    fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30, ...body })); fs.renameSync(`${f}.tmp`, f);
+    for (let i = 0; i < 530; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+      const ack = readJson(path.join(ctx.bridge, 'ack.json'));
+      if (ack && ack.id === id) { if (!ack.ok) say(ack.error || t('Could not do it')); return !!ack.ok; }
+    }
+    try { fs.unlinkSync(f); } catch {}
+    say(t('VS Code did not answer in time.')); return false;
+  }
+  async function sendText(text) {
+    if (m.browseWeb && text) text += '\n\nPlease browse the web for this.';
+    if (m.attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from the mini player (open these files to see them):' + m.attached.map((p) => '\n- ' + p).join(''); }
+    if (!text) return;
+    if (await request({ text, submit: true })) { say(t('Sent to Claude')); m.attached = []; m.browseWeb = false; }
+  }
+  // The browser player, opened at one sheet (for what a terminal cannot show).
+  function inBrowser(sheet) {
+    const inst = readJson(path.join(ctx.bridge, 'mirror_web.json'));
+    let alive = false; try { alive = !!(inst && process.kill(inst.pid, 0)); } catch {}
+    if (!alive) { catalog.tool('openBrowserPlayer'); say(t('Opening the browser player... press it again in a moment.')); return; }
+    const url = `${inst.url}#sheet=${sheet}`;
+    const opener = process.platform === 'win32' ? ['cmd.exe', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+    try { const p = spawn(opener[0], opener[1], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref(); } catch {}
+    say(t('Opened in the browser player'));
+  }
+  const smart = () => require('./smart.js');
+  const chatFile = () => { const c = ctx.followed(); return c ? c.path : ''; };
+  const chatCwd = () => { const c = ctx.followed(); return c ? c.cwd : ''; };
+
+  // ---------------------------------------------------------------- each catalog button in the terminal
+  const run = {
+    chats: () => ctx.toggleChats(), settings: () => { m.open = 'settings'; m.pick = 1; }, tiny: () => ctx.toggleTiny(), close: () => ctx.quit(),
+    smart: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'smart'); },
+    dashboard: () => {
+      const d = require('./dashboard.js').of(chatFile()); const g = require('./dashboard.js').git(d.cwd);
+      show(t('Claude Dashboard'), [`${t('Files')}:`, ...d.files.slice(0, 12).map((f) => `  ${f.changed ? '✎' : '·'} ${f.path}`), `${t('Tasks')}:`, ...d.tasks.map((x) => `  ${x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '▶' : '○'} ${x.text}`),
+        `${t('Project')}:`, g.inside ? `  ${t('Branch {x}', { x: g.branch })}  ·  ${g.changed} ${t('files changed, not committed')}  ·  ${g.ahead} ${t('commits not pushed yet')}` : `  ${t('This chat\'s folder is not a git project.')}`, ...(g.log || []).slice(0, 5).map((l) => '  ' + l)]);
+    },
+    prompts: () => { m.open = 'prompts'; m.pick = 0; },
+    attachFiles: () => { m.input = { label: t('Path of a file to attach (Enter adds it)'), text: '', done: (v) => { if (v && fs.existsSync(v)) { m.attached.push(path.resolve(v)); say(t('Attached: {x}', { x: path.basename(v) })); } else if (v) say(t('No such file: {x}', { x: v })); } }; },
+    mention: () => { m.input = { label: t('Message to Claude'), text: '@', done: sendText }; },
+    webSearch: () => { m.browseWeb = !m.browseWeb; say(t(m.browseWeb ? 'Browse the web  (on)' : 'Browse the web')); },
+    slash: () => { m.input = { label: t('Message to Claude'), text: '/', done: sendText }; },
+    mode: async () => { if (await request({ text: '', key: 'shift+tab' })) say(t('Mode switched in VS Code')); },
+    model: () => sendText('/model'),
+    memory: () => { const c = smart().contextOf ? smart().status(chatFile()) : null; const ctxs = c && c.context; show(t('Chat memory'), [ctxs && ctxs.window ? t('Chat memory: {n}% of {k}K', { n: Math.round(ctxs.share * 100), k: Math.round(ctxs.window / 1000) }) : t('Chat memory'), '', `Enter  ${t('Compact now (sends /compact)')}`]); m.onEnter = () => sendText('/compact'); },
+    later: () => { m.open = 'later'; m.pick = 0; },
+    send: () => { m.input = { label: t('Message to Claude'), text: '', done: sendText }; },
+    stop: async () => { if (await request({ text: '', key: 'escape' })) say(t('Asked Claude to stop.')); },
+    details: () => { const it = ctx.recent(chatFile(), 40).filter((x) => x.kind === 'tool' && x.cut).pop(); if (!it) return say(t('No step was cut short.')); const out = require('./record_view.js').fullOutput(chatFile(), it.id) || ''; show(`${it.name}  ${it.text}`, out.split('\n').slice(0, 400)); },
+    queueFinish: () => { m.input = { label: t('Send the message box text when this chat finishes'), text: '', done: (v) => queue(v, 'finish') }; },
+    queueTime: () => { m.input = { label: t('Time to send (22:00), then the text: 22:00 Run the tests'), text: '', done: (v) => { const x = /^(\d{1,2}:\d{2})\s+(.+)$/.exec(v || ''); if (!x) return say(t('Use a time like 22:00, then the text.')); queue(x[2], 'time', x[1]); } }; },
+    compact: () => sendText('/compact'),
+    undo: () => { const s = smart().snapshots(chatCwd()); if (!s.length) return say(t('No snapshots yet for this project. One is saved each time you send Claude a message in a git project.')); m.open = 'pickSnap'; m.snaps = s.slice(0, 9); m.pick = 0; },
+    changes: () => {
+      const s = smart().snapshots(chatCwd()); if (!s.length) return say(t('No snapshots yet for this project. One is saved each time you send Claude a message in a git project.'));
+      const c = smart().changes(s[0].id); m.changes = c; m.open = 'changes'; m.pick = 0;
+    },
+    summary: () => { let r = null; try { r = smart().summary(chatFile()); } catch {} show(t('What did the last task change?'), r && r.lines ? r.lines : [t('No task has finished in this chat yet.')]); },
+    handoff: () => { let r = ''; try { r = smart().handoff(chatFile()); } catch (e) { r = e.message; } show(t('Copy a hand-off note for a new chat'), String(r && r.text || r).split('\n')); },
+    search: () => { m.input = { label: t('Search all chats...'), text: '', done: (q) => { if (!q) return; let r = []; try { r = smart().search(q); } catch {} show(t('Search all chats...'), (r.hits || r || []).slice(0, 30).map((h) => `${h.title || h.file || ''}  ${h.text || h.line || ''}`)); } }; },
+    pdf: () => { try { const r = smart().exportChat(chatFile(), 'pdf'); say(r.file || r.error || t('Saved')); } catch (e) { say(e.message); } },
+    md: () => { try { const r = smart().exportChat(chatFile(), 'md'); say(r.file || r.error || t('Saved')); } catch (e) { say(e.message); } },
+    weekly: () => { try { const r = smart().weekly(); say(r.file || r.error || t('Saved')); } catch (e) { say(e.message); } },
+    openVSCode: () => { const cwd = chatCwd(); if (!cwd) return say(t('No project folder is known for this chat yet.')); try { const p = spawn(process.platform === 'win32' ? 'cmd.exe' : 'code', process.platform === 'win32' ? ['/c', 'code', cwd] : [cwd], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => say(t('VS Code was not found (the code command).'))); p.unref(); } catch {} },
+    nextView: () => { const order = ['normal', 'chat', 'compact']; const v = order[(order.indexOf(ctx.view()) + 1) % 3]; ctx.setView(v); say(`${t('View')}: ${t({ normal: 'Normal', chat: 'Chat only', compact: 'Compact' }[v])}`); },
+    shareMode: () => ctx.toggleShare(),
+    logout: async () => { const r = await localPost('/lan', { newKey: true }); const r2 = await localPost('/remote', { newKey: true }); say(r || r2 ? t('New key made') : t('Start the browser player first (Tools: Open the browser player).')); },
+    tools: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'tools'); },
+  };
+  for (const [id, sheet] of Object.entries(IN_BROWSER)) run[id] = () => inBrowser(sheet);
+  for (const a of actions.filter((x) => x.place === 'tools')) {
+    run[a.id] = async () => {
+      if (a.confirm) { m.confirm = { text: `${t(a.label).replace(/\.\.\.$/, '')}? (y/n)`, yes: () => runTool(a) }; return; }
+      if (a.id === 'dangerCheck' || a.id === 'shot') { m.input = { label: t(a.label), text: '', done: (v) => runTool(a, v) }; return; }
+      runTool(a);
+    };
+  }
+  async function runTool(a, arg) { show(t(a.label), [t('Working...')]); const r = await catalog.tool(a.id, arg, { bridge: ctx.bridge }); show(t(a.label), [`${r.ok ? '✓' : '✗'} ${r.out || r.error || ''}`.split('\n')].flat()); }
+  function queue(text, when, time) {
+    const c = ctx.followed(); if (!text) return;
+    let at; if (time) { const [h, mi] = time.split(':').map(Number); const d = new Date(); d.setHours(h, mi, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); at = d.toISOString(); }
+    const r = require('./outbox.js').add(ctx.bridge, { text, chat: c, when, time: at });
+    say(r.ok ? t(when === 'time' ? 'Will be sent at {t}' : 'Will be sent when this chat finishes', { t: time }) : r.error);
+  }
+  // The browser player's server on this computer, for New key.
+  function localPost(p, body) {
+    const inst = readJson(path.join(ctx.bridge, 'mirror_web.json'));
+    if (!inst || !inst.url) return Promise.resolve(false);
+    const u = new URL(inst.url); const key = u.searchParams.get('t');
+    return new Promise((done) => {
+      const req = require('http').request({ host: u.hostname, port: u.port, path: `${p}?t=${key}`, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key } }, (res) => { let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => { try { done(JSON.parse(b).ok); } catch { done(false); } }); });
+      req.on('error', () => done(false)); req.end(JSON.stringify(body));
+    });
+  }
+
+  // ---------------------------------------------------------------- settings
+  function settingValue(s) { const v = catalog.view(); return v[s.key]; }
+  function shown(s, v) {
+    if (s.type === 'bool') return v ? t('on') : t('off');
+    if (s.type === 'flag') return v === s.on ? t('on') : t('off');
+    if (s.type === 'choice') { const c = s.choices.find((x) => String(x.v) === String(v)); return c ? t(c.label) : String(v); }
+    if (s.type === 'multi') return (v || []).map((x) => { const c = s.choices.find((y) => y.v === x); return c ? t(c.label) : x; }).join(', ') || '-';
+    if (s.type === 'lines') return (v || []).join(' | ') || '-';
+    if (s.type === 'fraction') return `${Math.round(Number(v) * 100)}%`;
+    return v === '' || v === undefined ? '-' : String(v);
+  }
+  function change(s) {
+    const v = settingValue(s);
+    const save = (val) => { const r = catalog.save({ [s.key]: val }); say(r.ok ? t('Settings saved.') : r.error); if (r.ok && s.key === 'language' && ctx.setLanguage) ctx.setLanguage(val); };
+    if (s.type === 'bool') return save(!v);
+    if (s.type === 'flag') return save(v === s.on ? s.off : s.on);
+    if (s.type === 'choice') { const i = s.choices.findIndex((x) => String(x.v) === String(v)); return save(s.choices[(i + 1) % s.choices.length].v); }
+    if (s.type === 'language') { const all = ['auto', 'en', 'es', 'pt', 'fr', 'de', 'ja', 'zh', 'hi', 'ar']; return save(all[(all.indexOf(v) + 1) % all.length]); }
+    if (s.type === 'multi') { m.open = 'multi'; m.multi = s; m.pick = 0; return; }
+    const start = s.secret ? '' : s.type === 'lines' ? (v || []).join(' | ') : s.type === 'fraction' ? String(Math.round(Number(v) * 100)) : String(v === undefined ? '' : v);
+    m.input = { label: `${t(s.label)}${s.type === 'lines' ? '  (' + t('separate with |') + ')' : ''}`, text: start, done: (val) => save(s.type === 'lines' ? String(val).split('|') : val) };
+  }
+
+  // ---------------------------------------------------------------- drawing and keys
+  function draw(W, H, fg, C, bold, cut) {
+    const lines = [];
+    const title = { buttons: t('Buttons (Enter runs, Esc closes)'), settings: t('Settings (Enter changes, Esc closes)'), prompts: t('Quick prompts (Enter sends, Esc closes)'), later: t('Send later'), text: '', pickSnap: t('Undo a task (put files back)...'), changes: t('Changes of the last task'), multi: '' }[m.open];
+    if (m.input) {
+      lines.push(fg(C.blue, '─'.repeat(W)));
+      lines.push(bold(fg(C.text, cut(m.input.label, W))));
+      lines.push(fg(C.text, '› ' + cut(m.input.text, W - 4)) + fg(C.blue, '█'));
+      lines.push(fg(C.dimmer, t('Enter: OK   Esc: cancel')));
+      return lines;
+    }
+    if (m.confirm) { lines.push(fg(C.approval, '─'.repeat(W))); lines.push(bold(fg(C.text, cut(m.confirm.text, W)))); return lines; }
+    if (!m.open) return lines;
+    lines.push(fg(C.blue, '─'.repeat(W)));
+    if (title) lines.push(bold(fg(C.text, title)));
+    let items;
+    if (m.open === 'text') { const [head, ...rest] = m.out; lines.push(bold(fg(C.text, cut(head, W)))); for (const l of rest.slice(0, Math.max(3, H - 6))) lines.push(fg(C.text, cut(l, W))); lines.push(fg(C.dimmer, m.onEnter ? t('Enter: OK   Esc: cancel') : t('Esc closes'))); return lines; }
+    if (m.open === 'buttons' || m.open === 'settings') items = rows().map((r) => r.head ? { head: r.head } : { text: r.a ? t(r.a.only === 'phoneApp' ? r.a.elsewhere : r.a.label) + (r.a && IN_BROWSER[r.a.id] ? fg(C.dimmer, '  (' + t('opens in the browser player') + ')') : '') : `${t(r.s.label)}  ${fg(C.blue, shown(r.s, settingValue(r.s)))}` });
+    else if (m.open === 'prompts') items = [...((catalog.view().prompts) || []).map((p, i) => ({ text: `${i + 1}  ${p}` })), { text: t('Change these...') }];
+    else if (m.open === 'later') items = [{ text: t('Send when this chat finishes') }, { text: t('Send at a time...') }];
+    else if (m.open === 'pickSnap') items = m.snaps.map((s) => ({ text: `${new Date(s.time).toLocaleString()}  ${s.label || ''}` }));
+    else if (m.open === 'changes') items = (m.changes.files || []).map((f) => ({ text: `${f.status === 'added' ? t('new') : f.status === 'deleted' ? t('deleted') : t('changed')}  ${f.file}  +${f.plus} -${f.minus}${f.kept ? '  (' + t('Kept') + ')' : ''}` }));
+    else if (m.open === 'multi') { lines.push(bold(fg(C.text, t(m.multi.label)))); const v = settingValue(m.multi) || []; items = m.multi.choices.map((c) => ({ text: `${v.includes(c.v) ? '[x]' : '[ ]'} ${t(c.label)}` })); }
+    if (!items.length) items = [{ head: t('Nothing changed since then.') }];
+    const room = Math.max(4, H - lines.length - 2);
+    const start = Math.max(0, Math.min(m.pick - Math.floor(room / 2), items.length - room));
+    items.slice(start, start + room).forEach((it, k) => {
+      const i = start + k;
+      if (it.head) lines.push(fg(C.dim, bold(cut(it.head, W))));
+      else lines.push(`${i === m.pick ? fg(C.blue, '›') : ' '} ${cut(it.text, W - 3)}`);
+    });
+    if (m.open === 'changes') lines.push(fg(C.dimmer, t('Enter: put back this file   k: keep   Esc closes')));
+    return lines;
+  }
+  const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
+  const isHead = (i) => (m.open === 'buttons' || m.open === 'settings') && rows()[i] && rows()[i].head;
+  function move(d) { const n = count(); if (!n) return; let i = m.pick; do { i = Math.max(0, Math.min(n - 1, i + d)); } while (isHead(i) && i > 0 && i < n - 1); if (!isHead(i)) m.pick = i; }
+  // Returns true when the key was for a menu or the typing line.
+  function key(k) {
+    if (m.input) {
+      if (k === '\x1b') { m.input = null; return true; }
+      if (k === '\r' || k === '\n') { const i = m.input; m.input = null; Promise.resolve(i.done(i.text.trim())).catch((e) => say(e.message)); return true; }
+      if (k === '\x7f' || k === '\b') { m.input.text = m.input.text.slice(0, -1); return true; }
+      if (k >= ' ' && !k.startsWith('\x1b')) { m.input.text += k; return true; }
+      return true;
+    }
+    if (m.confirm) { const c = m.confirm; m.confirm = null; if (k === 'y' || k === 'Y') c.yes(); return true; }
+    if (!m.open) {
+      if (k === 'm') { m.open = 'buttons'; m.pick = 1; return true; }
+      if (k === 'o') { m.open = 'settings'; m.pick = 1; return true; }
+      if (k === 'w') { run.send(); return true; }
+      return false;
+    }
+    if (k === '\x1b' || k === 'q') { m.open = ''; m.onEnter = null; return true; }
+    if (k === '\x1b[A' || k === 'k' && m.open !== 'changes') { move(-1); return true; }
+    if (k === '\x1b[B' || k === 'j') { move(1); return true; }
+    if (k === 'k' && m.open === 'changes') { const f = m.changes.files[m.pick]; if (f) { smart().keepFile(m.changes.id, f.file); m.changes = smart().changes(m.changes.id); } return true; }
+    if (k !== '\r' && k !== '\n' && k !== ' ') return true;
+    const was = m.open;
+    if (was === 'text') { m.open = ''; if (m.onEnter) { const f = m.onEnter; m.onEnter = null; f(); } return true; }
+    if (was === 'buttons') { const r = rows()[m.pick]; m.open = ''; if (r && r.a && run[r.a.id]) Promise.resolve(run[r.a.id]()).catch((e) => say(e.message)); return true; }
+    if (was === 'settings') { const r = rows()[m.pick]; if (r && r.s) change(r.s); return true; }
+    if (was === 'prompts') { const p = (catalog.view().prompts || []); m.open = ''; if (m.pick < p.length) sendText(p[m.pick]); else { m.open = 'settings'; m.pick = settingsList().findIndex((r) => r.s && r.s.key === 'prompts'); } return true; }
+    if (was === 'later') { m.open = ''; (m.pick ? run.queueTime : run.queueFinish)(); return true; }
+    if (was === 'pickSnap') { const s = m.snaps[m.pick]; m.open = ''; m.confirm = { text: `${t('Undo a task (put files back)...').replace(/\.\.\.$/, '')}: ${new Date(s.time).toLocaleString()}? (y/n)`, yes: () => { try { const r = smart().undo(s.id); say(t('Undone: {r} files put back, {d} removed.', { r: r.restored, d: r.removed })); } catch (e) { say(e.message); } } }; return true; }
+    if (was === 'changes') { const f = m.changes.files[m.pick]; if (!f) return true; m.confirm = { text: `${t('Put back')} ${f.file}? (y/n)`, yes: () => { try { smart().putBack(m.changes.id, f.file); say(t('Put back') + ' ' + f.file); m.changes = smart().changes(m.changes.id); } catch (e) { say(e.message); } } }; return true; }
+    if (was === 'multi') { const s = m.multi; const v = (settingValue(s) || []).slice(); const c = s.choices[m.pick].v; const i = v.indexOf(c); if (i >= 0) v.splice(i, 1); else v.push(c); const r = catalog.save({ [s.key]: v }); if (!r.ok) say(r.error); return true; }
+    return true;
+  }
+  return { draw, key, isOpen: () => !!(m.open || m.input || m.confirm), state: m, run, list, settingsList };
+}
+
+module.exports = { create, IN_BROWSER };

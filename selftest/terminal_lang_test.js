@@ -11,6 +11,7 @@ const lang = require('../lang.js');
 
 const root = path.join(__dirname, '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'term-lang-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(bridge, { recursive: true });
 let checks = 0; let fails = 0;

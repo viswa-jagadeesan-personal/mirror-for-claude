@@ -10,6 +10,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wsl-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(`FAIL  ${name}${detail !== undefined ? '   -> ' + String(detail).slice(0, 300) : ''}`); } };
 const mk = (dir, id, text, cwd) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd, entrypoint: 'cli', message: { role: 'user', content: text } }) + '\n'); };

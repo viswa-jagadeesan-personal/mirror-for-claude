@@ -31,6 +31,7 @@ function run(bridge, payload, { waitMs = 4000, onRequest } = {}) {
 
 (async () => {
   const bridge = fs.mkdtempSync(path.join(os.tmpdir(), 'perm-hook-'));
+  require('./cleanup.js')(bridge);   // deleted when the test ends, pass or fail (no leftovers)
   const alive = path.join(bridge, 'player_alive.txt');
   const answer = (id, action, message) => fs.writeFileSync(path.join(bridge, 'permission_answer.json'), JSON.stringify({ id, action, message }));
   const bash = { session_id: 's1', cwd: 'C:\\p', hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf build', description: 'Delete the build folder' }, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'rm -rf build' }], behavior: 'allow', destination: 'session' }] };

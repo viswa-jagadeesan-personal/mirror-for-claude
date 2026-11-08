@@ -7,6 +7,8 @@ const path = require('path');
 const http = require('http');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'limits-test-'));
+
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const bridge = path.join(work, 'bridge'); fs.mkdirSync(bridge);
 const cred = path.join(work, 'credentials.json');
 let checks = 0; let fails = 0;

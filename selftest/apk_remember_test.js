@@ -22,7 +22,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
-const apk = path.resolve(process.argv[2] || path.join(root, 'dist', 'claude-remote-1.1.0.apk'));
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -61,6 +61,7 @@ const skipAutostart = async () => { const n = await waitFor(() => find(screen(),
 
 // ---------------------------------------------------------------- made-up chat
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'apk-remember-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
 const settingsFile = path.join(work, 'settings.json'); fs.writeFileSync(settingsFile, '{}');
@@ -103,7 +104,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
 
     // ---- install the new app, clean start, connect ONCE from the QR link
     const inst = run(['install', '-r', apk], 120000);
-    check('app 1.1.0 installs (as an update)', /Success/.test(inst.stdout), inst.stdout + inst.stderr);
+    check('app (newest build) installs (as an update)', /Success/.test(inst.stdout), inst.stdout + inst.stderr);
     sh(`pm clear ${PKG}`);
     sh(`dumpsys deviceidle whitelist +${PKG}`);
     if (Number(sh('getprop ro.build.version.sdk').trim()) >= 33) sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
@@ -166,10 +167,12 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
 
     // ---- Log out from the page's menu (real taps)
     xml = await waitFor(() => { const x = screen(); return onPage(x) ? x : null; }, 15000, 400);
-    let ok = await tapText(/Settings: sound, theme, text size|Sound and theme/);
-    ok = ok && await tapText(/Log out of this phone/);
+    // The easy way since 2026-11-08: the Log out button at the top of Settings.
+    let ok = await tapText(/Settings: sound, theme, text size|Sound and theme|content-desc="Settings"/);
+    ok = ok && await tapText(/text="All settings/);
+    ok = ok && await tapText(/text="Log out of this phone/);
     ok = ok && await tapText(/(text|content-desc)="Log out"/);
-    check('Log out: found in the page\'s menu and tapped (gear > Log out of this phone > Log out)', ok, screen().slice(0, 600));
+    check('Log out: found in Settings and tapped (gear > All settings > Log out of this phone > Log out)', ok, words(screen()).slice(0, 600));
     xml = await waitFor(() => { const x = screen(); return /Log in again/.test(x) ? x : null; }, 10000, 400);
     check('Log out: the app shows "Log in again" (it remembers the computer)', !!xml && /Forget this computer/.test(xml), xml ? xml.slice(0, 400) : screen().slice(0, 400));
     check('Log out: alerts stopped (no service, no notifications)', !!(await waitFor(() => !serviceUp() && notes().length === 0, 8000)), JSON.stringify(notes()));
@@ -194,7 +197,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     sh(`am force-stop ${PKG}`); await sleep(500); openApp(); await sleep(1500);
     // After New key the app may sit on its "key is old" screen or on the page.
     const before = words(screen());
-    if (!/Forget this computer/.test(before)) { await tapText(/Settings: sound, theme, text size|Sound and theme/, 3000); await tapText(/Log out of this phone/, 3000); await tapText(/(text|content-desc)="Log out"/, 3000); }
+    if (!/Forget this computer/.test(before)) { await tapText(/Settings: sound, theme, text size|Sound and theme|content-desc="Settings"/, 3000); await tapText(/text="All settings/, 3000); await tapText(/text="Log out of this phone/, 3000); await tapText(/(text|content-desc)="Log out"/, 3000); }
     let step = 'the Forget this computer button';
     ok = await tapText(/text="Forget this computer"/, 12000);
     if (ok) { step = 'the Forget confirm button'; ok = await tapText(/text="(Forget|FORGET)"/); }
@@ -208,6 +211,8 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     if (lanPort) run(['reverse', '--remove', `tcp:${lanPort}`]);
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`);
     await stopServer();
+    // No leftovers: the app is connected to the REAL player again (as before the test).
+    try { const back = await require('./phone_restore.js').restore(adb); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
     setTimeout(() => { try { fs.rmSync(work, { recursive: true, force: true }); } catch {} }, 500);
     console.log(`remember: ${checks} checks, ${fails} failed`);
     process.exitCode = fails ? 1 : 0;

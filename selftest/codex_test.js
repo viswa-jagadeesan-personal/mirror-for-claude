@@ -8,6 +8,7 @@ const os = require('os');
 
 const realHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-test-'));
+require('./cleanup.js')(home);   // deleted when the test ends, pass or fail (no leftovers)
 process.env.CODEX_HOME = home;
 const codex = require('../agents_codex.js');
 

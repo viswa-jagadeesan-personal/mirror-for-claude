@@ -720,13 +720,13 @@ $featRenderDash = {
             $cwd = $script:featCwd
             if (-not $cwd) { & $add (& $featText 'No project yet: Claude has not worked in a folder in this chat.' 12 '#FF828282'); break }
             & $add (& $featDashHeading (Split-Path -Leaf $cwd))
-            & $add (& $featText $cwd 11 '#FF828282')
+            $row = & $featText $cwd 11 '#FF828282'; $row.Name = 'LangSkip'; & $add $row
             $g = $script:featGit
             if ($script:featGitFor -ne $cwd -or -not $g) { & $add (& $featText 'Checking git...' 12 '#FF828282'); break }
             if (-not $g.inside) { & $add (& $featText 'This folder is not a git repository.' 12 '#FF828282'); break }
             $pushLine = Tr $(if (-not $g.remote) { 'No GitHub link (remote) set yet.' } elseif (-not $g.upstream) { "Branch $($g.branch) has never been pushed." } elseif ($g.ahead -gt 0) { "$($g.ahead) commit(s) not pushed yet." } else { 'Everything is pushed.' })
             & $add (& $featDashRow "Branch $($g.branch)" "$pushLine  -  $($g.changed) file(s) changed and not committed" $(if ($g.ahead -gt 0 -or -not $g.upstream) { '#FFE2C08D' } else { '#FF74C991' }))
-            if ($g.remote) { & $add (& $featText "$($g.remote)" 11 '#FF828282') }
+            if ($g.remote) { $row = & $featText "$($g.remote)" 11 '#FF828282'; $row.Name = 'LangSkip'; & $add $row }
             if ($g.remote -and ($g.ahead -gt 0 -or -not $g.upstream)) {
                 $pb = & $featButton 'Push to GitHub' '#FF0E639C' { & $featPush }
                 $pb.Margin = '0,8,0,0'; $pb.HorizontalAlignment = 'Left'
@@ -734,7 +734,7 @@ $featRenderDash = {
             }
             if ($script:featPushNote) { & $add (& $featText $script:featPushNote 12 '#FFE2C08D') }
             & $add (& $featDashHeading 'Latest commits')
-            foreach ($c in @($g.log)) { & $add (& $featText $c 11.5 '#FFBABABA') }
+            foreach ($c in @($g.log)) { $row = & $featText $c 11.5 '#FFBABABA'; $row.Name = 'LangSkip'; & $add $row }   # commit messages: the person's own words
             $d.foot.Text = Tr "Checked $(([datetime]$script:featGitAt).ToString('HH:mm:ss'))."
         }
     }
@@ -1031,6 +1031,9 @@ $accessMenuItems = $null
 try { . (Join-Path $dir 'access.ps1') } catch { & $featNote "access.ps1 failed to load: $_" }
 # Phone over Wi-Fi / Phone anywhere window (phone.ps1).
 try { . (Join-Path $dir 'phone.ps1') } catch { & $featNote "phone.ps1 failed to load: $_" }
+# Every button and setting of the shared list (parity.ps1, catalog.json).
+$stepWhole = $null; $catalogAct = $null; $parMemoryTick = $null
+try { . (Join-Path $dir 'parity.ps1') } catch { & $featNote "parity.ps1 failed to load: $_" }
 # Languages (lang.ps1): loaded last, so it can walk everything the parts above built.
 $langLoad = $null
 try { . (Join-Path $dir 'lang.ps1') } catch { & $featNote "lang.ps1 failed to load: $_"; $langLoad = $null }
@@ -1056,6 +1059,7 @@ $featTimer.Add_Tick({
         try { & $featDashTick } catch { & $featNote "dashboard: $_" }
         try { if ($chatsTick) { & $chatsTick } } catch { & $featNote "chats: $_" }
         try { if ($smartTick) { & $smartTick } } catch { & $featNote "smart: $_" }
+        try { if ($parMemoryTick) { & $parMemoryTick } } catch { & $featNote "memory ring: $_" }
         if ($script:featTickN % 2 -eq 0) {
             try { if ($script:featCfg.theme -ne 'dark' -or $script:featThemeApplied -ne 'dark') { & $featApplyTheme } } catch { & $featNote "theme: $_" }
             # A new question from Claude is an alert too.

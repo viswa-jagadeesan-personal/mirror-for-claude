@@ -23,9 +23,13 @@ const smart = require('../smart.js');
 const root = path.join(__dirname, '..');
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'web_visual'));
 fs.mkdirSync(outDir, { recursive: true });
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'web-visual-'));
+// Only when run as the test itself: phone tests require this file for its helpers
+// and must not get a demo folder they never use (it was left in Temp).
+const asTest = require.main === module;
+const work = asTest ? fs.mkdtempSync(path.join(os.tmpdir(), 'web-visual-')) : path.join(os.tmpdir(), 'web-visual-unused');
+if (asTest) require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
-fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true });
+if (asTest) { fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdirSync(bridge, { recursive: true }); }
 const at = (min) => new Date(Date.now() - min * 60000).toISOString();
 const write = (name, lines, minAgo) => {
   const f = path.join(projects, 'C--demo-site', name + '.jsonl');
@@ -36,7 +40,7 @@ const U = (text, m) => ({ type: 'user', timestamp: at(m), cwd: 'C:\\demo\\site',
 const A = (m, stop, content) => ({ type: 'assistant', timestamp: at(m), message: { model: 'claude-opus-5-5', stop_reason: stop, usage: { input_tokens: 2000, output_tokens: 300 }, content } });
 const R = (id, m, text, err) => ({ type: 'user', timestamp: at(m), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: !!err }] } });
 const reply = 'Done. Here is what changed:\n\n- **Header** now shows the weekly bar\n- `limits.js` reads the numbers\n\n```js\nconst used = limits.read(bridge).seven_day.used; // a long line that must wrap or scroll inside its box, not push the page sideways at all\n```\n\n| File | Lines |\n|---|---|\n| mirror_web.html | 40 |\n| usage.ps1 | 120 |\n\nSee https://example.com/a/very/long/address/that/has/no/spaces/and/must/not/stretch/the/page/sideways/at/all for details.';
-write('working', [U('Add the weekly usage bar to every player and check all themes', 9),
+if (asTest) write('working', [U('Add the weekly usage bar to every player and check all themes', 9),
   A(8, 'tool_use', [{ type: 'text', text: 'Sure - first the data, then each player.' }]),
   A(8, 'tool_use', [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'node limits.js && git status --short && echo "a very long command line that goes on and on to see that it wraps inside its box"', description: 'Ask for the usage numbers once' } }]),
   R('t1', 7, '{ "seven_day": { "used": 93 } }\n M mirror_web.html\n?? limits.js'),
@@ -45,11 +49,11 @@ write('working', [U('Add the weekly usage bar to every player and check all them
   A(4, 'end_turn', [{ type: 'text', text: reply }]),
   U('Now check it on a phone too', 2),
   A(1, 'tool_use', [{ type: 'tool_use', id: 't4', name: 'Bash', input: { command: 'node selftest/web_visual.js', description: 'Look at the page at every size' } }])], 0.1);
-write('done', [U('Fix the login page', 8), A(5, 'end_turn', [{ type: 'text', text: 'Fixed it.' }])], 5);
-write('long', [U('A chat with a very very long title that must be cut with three dots instead of pushing the buttons away', 30), A(29, 'end_turn', [{ type: 'text', text: 'ok' }])], 29);
-write('old', [U('Old work', 60), A(59, 'end_turn', [{ type: 'text', text: 'Done long ago.' }])], 59);
+if (asTest) write('done', [U('Fix the login page', 8), A(5, 'end_turn', [{ type: 'text', text: 'Fixed it.' }])], 5);
+if (asTest) write('long', [U('A chat with a very very long title that must be cut with three dots instead of pushing the buttons away', 30), A(29, 'end_turn', [{ type: 'text', text: 'ok' }])], 29);
+if (asTest) write('old', [U('Old work', 60), A(59, 'end_turn', [{ type: 'text', text: 'Done long ago.' }])], 59);
 const limitsNow = () => fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Date().toISOString(), seven_day: { used: 93, resets_at: new Date(Date.now() + 2 * 86400000).toISOString() }, five_hour: { used: 40, resets_at: new Date(Date.now() + 3 * 3600000).toISOString() } }));
-limitsNow();
+if (asTest) limitsNow();
 
 // ---------------------------------------------------------------- tiny DevTools client
 function connect(url) {
@@ -183,7 +187,7 @@ const AUDIT = String(function audit() {
 async function main() {
   // The page's own script must at least be valid (a broken string once stopped
   // the whole page from drawing anything).
-  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { new Function(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace('{{i18n}}', '{}')); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
+  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { const main = html.slice(html.indexOf('<script>') + 8); new Function(main.slice(0, main.indexOf('</script>')).replace('{{i18n}}', '{}')); new Function(fs.readFileSync(path.join(root, 'mirror_web_more.js'), 'utf8')); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
   const browser = smart.findBrowser();
   if (!browser) { console.log('SKIP  No Chrome or Edge found'); return 0; }
   if (typeof WebSocket === 'undefined') { console.log('SKIP  needs Node 22 or newer (built-in WebSocket)'); return 0; }

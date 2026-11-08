@@ -24,7 +24,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
-const apk = path.resolve(process.argv[2] || path.join(root, 'dist', 'claude-remote-1.0.0.apk'));
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -99,6 +99,7 @@ async function stillShot(cdp) {
 
 // ---------------------------------------------------------------- made-up chats
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'apk-phone-'));
+require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
 const projects = path.join(work, 'projects'); const bridge = path.join(work, 'bridge');
 const dir = path.join(projects, 'C--demo-site');
 fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(bridge, 'failed'), { recursive: true });
@@ -436,6 +437,8 @@ function relay(target) {
     if (fake) fake.close();
     if (rl) rl.cut();
     server.kill();
+    // No leftovers: the app is connected to the REAL player again (as before the test).
+    try { const back = await require('./phone_restore.js').restore(adb); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
     console.log(`\n${checks - fails}/${checks} passed${fails ? `, ${fails} FAILED` : ''}`);
     process.exitCode = fails ? 1 : 0;
     setTimeout(() => process.exit(), 500);

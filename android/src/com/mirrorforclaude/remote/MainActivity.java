@@ -109,7 +109,25 @@ public class MainActivity extends Activity {
         onSetup = false;
         askOnce();
         AlertService.start(this);
-        open(link);
+        connectFirst();
+    }
+
+    // Opening the app: first a quick "are you there?" to the kept addresses (2.5 s at
+    // most; ~50 ms on Wi-Fi when the player runs), then the player page. Loading the
+    // page straight away showed a BLANK screen for ~30 s when the computer was away:
+    // Windows' firewall drops calls to a port nobody listens on, so the page load
+    // only gave up after the network's own time-out (seen 2026-11-08).
+    private void connectFirst() {
+        open(null);   // the page's view only, nothing loaded; the check below decides what it shows
+        web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='background:#252526;color:#a6a6a6;font:15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Connecting to your computer…</body>", "text/html", "utf-8", null);
+        new Thread(() -> {
+            String ok = Store.firstWorking(this, 2500);
+            runOnUiThread(() -> {
+                if (isFinishing() || onSetup) return;
+                if (ok != null) { if (!ok.equals(Store.link(this))) Store.setLink(this, ok); open(ok); }
+                else { shown = Store.link(this); offlinePage(); }
+            });
+        }, "claude-remote-connect").start();
     }
 
     // ------------------------------------------------------------ the player page
@@ -163,6 +181,7 @@ public class MainActivity extends Activity {
             });
         }
         if (web.getParent() == null) show(web);
+        if (link == null) return;   // only the view (connectFirst shows "Connecting" in it first)
         // Chrome's inspector may look into the page only while it is a player on this
         // phone's USB cable (adb reverse to 127.0.0.1): for the design tests. Never on a real link.
         WebView.setWebContentsDebuggingEnabled("127.0.0.1".equals(Uri.parse(link).getHost()));
@@ -188,14 +207,42 @@ public class MainActivity extends Activity {
         }, "claude-remote-others").start();
     }
 
+    // Waiting for the computer: a calm screen, and the player opens BY ITSELF the
+    // moment the computer answers (checked every 2 s in the background, no page
+    // reloads in between). Before 2026-11-08 it retried every 15 s.
+    private volatile boolean waiting = false;
     private void offlinePage() {
-        web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width'><body style='background:#252526;color:#ccc;font:15px sans-serif;padding:24px'>"
-            + "<h3>Claude Mini Player is not reachable</h3><p>The computer may be off or asleep, or Phone anywhere is turned off. This page opens again by itself when the player is back.</p>"
-            + "<p><button onclick='location.href=\"" + shown.replace("\"", "") + "\"' style='padding:10px 18px'>Try again</button> "
-            + "<button onclick='ClaudeRemoteApp.setup()' style='padding:10px 18px'>Change link</button> "
-            + "<button onclick='ClaudeRemoteApp.logout()' style='padding:10px 18px'>Log out</button></p></body>", "text/html", "utf-8", null);
-        web.postDelayed(() -> { if (web != null && !isFinishing()) { String l = Store.link(this); if (Store.valid(l)) open(l); } }, 15000);
+        String host = Uri.parse(shown).getHost();
+        web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+            + "<style>body{background:#252526;color:#ccc;font:15px/1.45 system-ui,sans-serif;margin:0;padding:28px 22px}h3{color:#e7e7e7;font-size:19px;margin:0 0 10px}"
+            + ".dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d97757;margin-right:8px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}"
+            + "p{color:#a6a6a6}button{font:inherit;padding:11px 18px;border-radius:6px;border:1px solid #474747;background:#303031;color:#ccc;margin:6px 8px 0 0}button.main{background:#0e639c;border-color:#0e639c;color:#fff}</style>"
+            + "<body><h3><span class=dot></span>Waiting for your computer…</h3>"
+            + "<p>The player opens here by itself as soon as your computer answers (" + (host == null ? "" : host.replace("<", "")) + ").</p>"
+            + "<p>If it does not: wake the computer, check this phone is on the same Wi-Fi, and keep the player running there. Tip: in the player's phone window tick <b>Start when this computer starts</b>, then it is always ready.</p>"
+            + "<button class=main onclick='location.href=\"" + shown.replace("\"", "") + "\"'>Try now</button>"
+            + "<button onclick='ClaudeRemoteApp.setup()'>Change link</button>"
+            + "<button onclick='ClaudeRemoteApp.logout()'>Log out</button></body>", "text/html", "utf-8", null);
+        if (waiting) return;
+        waiting = true;
+        new Thread(() -> {
+            String back = null;
+            while (waiting && !isFinishing() && back == null) {
+                back = Store.firstWorking(this, 2500);
+                if (back == null) sleep(2000);
+            }
+            final String link = back;
+            runOnUiThread(() -> {
+                waiting = false;
+                if (link == null || isFinishing() || web == null || onSetup) return;
+                if (!link.equals(Store.link(this))) Store.setLink(this, link);
+                AlertService.restart(this);
+                open(link);
+            });
+        }, "claude-remote-wait").start();
     }
+
+    private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == FILES && fileCallback != null) {
@@ -213,7 +260,7 @@ public class MainActivity extends Activity {
     /** What the page may ask the app (window.ClaudeRemoteApp). */
     final class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
-        @JavascriptInterface public String version() { return "1.1"; }
+        @JavascriptInterface public String version() { return "1.2"; }
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
         @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
@@ -262,6 +309,7 @@ public class MainActivity extends Activity {
 
     private void setup() {
         onSetup = true;
+        waiting = false;   // no more waiting for the computer in the background
         int pad = dp(20);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -493,6 +541,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        waiting = false;
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }

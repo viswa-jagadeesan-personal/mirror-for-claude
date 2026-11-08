@@ -14,6 +14,7 @@ const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(
 const evil = 'C:\\work\\site & calc.exe ; rm -rf ~ $(whoami)';
 async function withServer(env, fn) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'jump-test-'));
+  require('./cleanup.js')(work);   // deleted when the test ends, pass or fail (no leftovers)
   const projects = path.join(work, 'p'); const bridge = path.join(work, 'b');
   const mk = (id, cwd, entrypoint) => { const d = path.join(projects, 'C--x'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd, entrypoint, message: { role: 'user', content: 'hi ' + id } }) + '\n'); return path.join(d, id + '.jsonl'); };
   const files = { vs: mk('vs', 'C:\\work\\site', 'claude-vscode'), cli: mk('cli', '/home/ana/site', 'cli'), bad: mk('bad', evil, 'claude-vscode'), cliBad: mk('clibad', "/home/ana/it's; rm -rf", 'cli') };

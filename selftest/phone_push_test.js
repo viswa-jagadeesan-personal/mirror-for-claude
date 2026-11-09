@@ -89,7 +89,7 @@ function chromeNotes() {
     const inst = await send('Page.getInstallabilityErrors').catch((e) => ({ error: e.message }));
     check('app: Chrome says the player can be installed (no installability errors)', inst.installabilityErrors && inst.installabilityErrors.length === 0, JSON.stringify(inst));
     const man = await send('Page.getAppManifest').catch(() => ({}));
-    check('app: Chrome read the manifest (name, standalone)', /Claude Mini Player/.test(man.data || '') && /standalone/.test(man.data || ''), (man.errors || []).map((e) => e.message).join('; '));
+    check('app: Chrome read the manifest (name, standalone)', /Mirror for Claude/.test(man.data || '') && /standalone/.test(man.data || ''), (man.errors || []).map((e) => e.message).join('; '));
 
     // ---- turn push on with the page's own code; Android's Allow box answered by a tap if it shows
     // The real way: Chrome's Allow box, tapped like a person does. (Permission given

@@ -1,4 +1,8 @@
-# Mirror for Claude: a mini player for Claude Code
+<p align="center"><img src="web_assets/logo-256.png" width="96" height="96" alt="Mirror for Claude logo"></p>
+
+<h1 align="center">Mirror for Claude</h1>
+
+<p align="center">A small player for Claude Code: see every chat, answer it from anywhere.</p>
 
 A small window that shows what Claude Code is doing, in every chat at once,
 and lets you answer it without switching windows. It reads Claude Code's own
@@ -7,7 +11,7 @@ Code, Cursor, Windsurf, JetBrains or any other editor.
 
 Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
-![The mini player at work: a task running, the weekly usage bar, minimizing the chats, an Allow request](docs/player-demo.gif)
+![Mirror for Claude at work: a task running, the weekly usage bar, minimizing the chats, an Allow request](docs/player-demo.gif)
 
 | Dark | Light | Phone |
 |---|---|---|
@@ -15,13 +19,30 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
 *Pictures made with made-up chats by `node selftest/make_demo.js`.*
 
-## Set up (one command)
+## Set up (double-click)
+
+1. Download this folder (Code → Download ZIP, then unzip it) or `git clone` it.
+2. Double-click the installer for your computer:
+
+| Windows | macOS | Linux |
+|---|---|---|
+| `Install.cmd` | `Install.command` | `./install.sh` |
+
+It ticks off what it needs (Node.js, Claude Code, an editor), offers a Fix for
+anything missing, sets everything up and opens the best player for your
+computer: the window on Windows, the browser player on macOS and Linux.
+To take it out again: `Uninstall.cmd` / `Uninstall.command`.
+
+On your phone: in the player open the menu, choose **Phone** and scan the code.
+
+The same from a terminal:
 
 ```sh
-git clone <this repo> mirror-for-claude
-cd mirror-for-claude
-node install.js
+node setup.js            # set up (node setup.js --check only looks)
+node setup.js --uninstall
 ```
+
+`node install.js` is the engine underneath (for scripts and IT):
 
 Without git (once the repository is public), `npx` runs it straight from GitHub:
 
@@ -61,10 +82,10 @@ as before when you are not using the player.
 | | Window player (any system) | Windows window player | Terminal player |
 |---|---|---|---|
 | Runs on | Windows, macOS, Linux | Windows 10 and 11 | Windows, macOS, Linux |
-| Start it | `node mirror_web.js` | the **Mini Player** button in VS Code | `node mirror.js` |
+| Start it | `node mirror_web.js` | the **Mirror** button in VS Code | `node mirror.js` |
 | Looks like | a small app window (Chrome, Edge, Brave or Chromium; else your browser) | an always-on-top window | your terminal |
 
-The **Mini Player** button in the editor's status bar opens the best one for
+The **Mirror** button in the editor's status bar opens the best one for
 your system: the Windows window player on Windows, the window player on macOS
 and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
 `window`, `web`, `terminal`).

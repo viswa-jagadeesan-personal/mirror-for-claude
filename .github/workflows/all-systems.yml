@@ -1,4 +1,4 @@
-# Tests the mini player on GitHub's Mac, Linux and Windows computers.
+# Tests Mirror for Claude on GitHub's Mac, Linux and Windows computers.
 # Runs ONLY when asked (each run uses Actions minutes; Mac minutes count 10x
 # on a private repo):
 #   - the "Run workflow" button on GitHub (Actions tab), or

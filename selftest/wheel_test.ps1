@@ -1,4 +1,4 @@
-# Turns the mouse wheel over the mini player's conversation and saves a
+# Turns the mouse wheel over Mirror for Claude's conversation and saves a
 # picture of the player window after each step, to see whether scrolling
 # works. The mouse pointer is put back where it was afterwards.
 param([string]$OutDir)
@@ -17,7 +17,7 @@ public static class W {
 }
 '@
 [void][W]::SetProcessDPIAware()
-$p = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Claude Mini Player' } | Select-Object -First 1
+$p = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Mirror for Claude' } | Select-Object -First 1
 if (-not $p) { 'Player window not found'; exit 1 }
 $h = $p.MainWindowHandle
 $r = New-Object W+RECT; [void][W]::GetWindowRect($h, [ref]$r)

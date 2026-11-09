@@ -197,7 +197,7 @@ $s = Snap
 Check 'files are attached once each, missing ones left out' ($s.attach -eq 2) "attached=$($s.attach)"
 Type-And-Send 'look at these'
 $req = Take-Request; Answer $req.id; [void](Wait-Rig '-not $script:pending' 3000)
-Check 'the message lists the attached files for Claude' ($req.text -like "look at these*Attached from the mini player*- $f1*- $f2*") "text=$($req.text -replace "`n", ' / ')"
+Check 'the message lists the attached files for Claude' ($req.text -like "look at these*Attached from Mirror for Claude*- $f1*- $f2*") "text=$($req.text -replace "`n", ' / ')"
 Check 'and the attachments are cleared after sending' ((Snap).attach -eq 0) "attached=$((Snap).attach)"
 Feed @((SayLine 'Seen.'))
 [void](Rig "& `$addFiles @('$f1'); 'ok'")

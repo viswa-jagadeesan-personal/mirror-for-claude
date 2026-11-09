@@ -1,5 +1,5 @@
 # Two players on top of each other must not flicker (2026-11-07: they did).
-# Finds every visible player window (title starts with "Claude Mini Player",
+# Finds every visible player window (title starts with "Mirror for Claude",
 # the bar of the tiny mode left out), then for -Seconds checks every 10 ms
 # which one is in front, and counts how often the order changes, and how
 # often a window loses or regains "always on top". 0 changes = no flicker.
@@ -21,7 +21,7 @@ public static class OverlapWatch {
             if (!IsWindowVisible(h)) return true;
             var t = new StringBuilder(256); GetWindowText(h, t, 256);
             string s = t.ToString();
-            if (s.StartsWith("Claude Mini Player") && !s.Contains("(bar)")) list.Add(h);
+            if (s.StartsWith("Mirror for Claude") && !s.Contains("(bar)")) list.Add(h);
             return true;
         }, IntPtr.Zero);
         return list;

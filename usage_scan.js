@@ -1,5 +1,5 @@
 // Reads Claude Code's conversation records (~/.claude/projects/*/*.jsonl)
-// for the mini player:
+// for Mirror for Claude:
 //   node usage_scan.js scan [outFile]     tokens per day / month, recent sessions -> usage.json
 //   node usage_scan.js report [YYYY-MM-DD] [outDir]   a day's report as an HTML page, prints its path
 // The scan keeps a cache (usage_cache.json) and reads only what was added to
@@ -195,7 +195,7 @@ function report(day, outDir) {
   const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
   const time = (d) => d.toTimeString().slice(0, 5);
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude day report ${esc(day)}</title><style>
+<title>Claude day report ${esc(day)} - Mirror for Claude</title>${require('./app_icon.js').faviconHtml()}<style>
 :root{--bg:#f6f6f4;--card:#fff;--text:#1f1f1f;--muted:#6b6b6b;--line:#e3e3df;--accent:#c96442}
 @media (prefers-color-scheme:dark){:root{--bg:#1e1e1e;--card:#262626;--text:#e8e8e8;--muted:#9a9a9a;--line:#3a3a3a;--accent:#d97757}}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
@@ -207,7 +207,7 @@ h2{font-size:17px;margin:28px 0 10px}.card{background:var(--card);border:1px sol
 .bar{height:8px;background:var(--accent);border-radius:4px}table{border-collapse:collapse;width:100%}td{padding:4px 6px;border-bottom:1px solid var(--line);font-size:14px}
 @media print{body{background:#fff;color:#000}.tile,.card{break-inside:avoid}}
 </style></head><body><main>
-<h1>Your day with Claude</h1><p class="sub">${esc(new Date(start).toDateString())} &middot; made by the mini player &middot; print this page to save it as a PDF</p>
+${require('./app_icon.js').brandHtml()}<h1>Your day with Claude</h1><p class="sub">${esc(new Date(start).toDateString())} &middot; made by Mirror for Claude &middot; print this page to save it as a PDF</p>
 <div class="tiles"><div class="tile"><b>${hm(activeMin)}</b><span>active time</span></div><div class="tile"><b>${sessions.length}</b><span>sessions</span></div>
 <div class="tile"><b>${sessions.reduce((a, s) => a + s.messages, 0)}</b><span>your messages</span></div><div class="tile"><b>${files.size}</b><span>files changed</span></div>
 <div class="tile"><b>${commitCount}</b><span>commits</span></div><div class="tile"><b>${fmt(total.output)}</b><span>tokens written by Claude</span></div></div>

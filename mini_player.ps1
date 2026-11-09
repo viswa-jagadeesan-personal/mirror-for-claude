@@ -1,4 +1,4 @@
-# Claude Mini Player
+# Mirror for Claude
 # A small always-on-top window that shows what Claude is working on, in any project.
 # Drag it anywhere. The arrow button at the top hides or shows the picture.
 # It follows Claude's session record once a second; status.json (in this
@@ -197,6 +197,18 @@ namespace MiniPlayer {
         public RangeAdorner(UIElement element) : base(element) { IsHitTestVisible = false; }
         protected override void OnRender(DrawingContext dc) { foreach (var r in Rects) dc.DrawRectangle(Fill, null, r); }
     }
+    // The Mirror for Claude logo as the icon of every window the player opens
+    // (settings, dashboard, phone, tools ...). Not on Loaded: WPF sends Loaded
+    // only to windows with a handler of their own; SizeChanged reaches every
+    // window when it is first laid out (2026-11-09).
+    public static class Brand {
+        static ImageSource icon;
+        public static void UseIcon(ImageSource i) {
+            bool first = icon == null; icon = i;
+            if (first) EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(OnSized), true);
+        }
+        static void OnSized(object s, SizeChangedEventArgs e) { var w = s as Window; if (w != null && w.Icon == null && icon != null) w.Icon = icon; }
+    }
 }
 '@
 
@@ -238,7 +250,7 @@ $script:logsTrimmedAt = Get-Date
 # Fewer long "stop everything" memory clean-ups while the window is in use.
 try { [System.Runtime.GCSettings]::LatencyMode = [System.Runtime.GCLatencyMode]::SustainedLowLatency } catch { }
 
-# Only one mini player at a time.
+# Only one player window at a time.
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'ClaudeMiniPlayer', [ref]$created)
 if (-not $created) { exit }
@@ -247,7 +259,7 @@ try {
     [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Claude Mini Player" Width="330" Height="560" MinWidth="250" MinHeight="300"
+        Title="Mirror for Claude" Width="330" Height="560" MinWidth="250" MinHeight="300"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="True" ResizeMode="CanResizeWithGrip" AllowDrop="True">
   <Window.Resources>
@@ -399,8 +411,7 @@ try {
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <TextBlock Grid.Column="0" Text="&#x2733;" Foreground="#FFD97757" FontFamily="Segoe UI Symbol" FontSize="14"
-                     VerticalAlignment="Center" Margin="0,-2,0,0"/>
+          <Image x:Name="LogoMark" Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Mirror for Claude"/>
           <TextBlock x:Name="TitleText" Grid.Column="1" Text="Waiting for Claude" Foreground="#FFCCCCCC" FontSize="13"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,6,0"/>
           <StackPanel Grid.Column="2" Orientation="Horizontal">
@@ -659,6 +670,17 @@ try {
         'SlashMenu', 'SlashList', 'ThinkLine', 'SendIcon', 'StopIcon', 'RingBox', 'RingArc', 'QueuePanel', 'QuestionPanel', 'QuestionScroll', 'BottomRow') {
         $ui[$name] = $window.FindName($name)
     }
+    # The Mirror for Claude logo (app_icon.js draws it into web_assets): in the
+    # top bar, and as the taskbar / title icon of this and every later window.
+    try {
+        $script:logoIcon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $dir 'web_assets\logo.ico'))
+        $logoPic = New-Object System.Windows.Media.Imaging.BitmapImage
+        $logoPic.BeginInit(); $logoPic.UriSource = [Uri](Join-Path $dir 'web_assets\logo-64.png'); $logoPic.CacheOption = 'OnLoad'; $logoPic.EndInit(); $logoPic.Freeze()
+        $window.FindName('LogoMark').Source = $logoPic
+        $window.Icon = $script:logoIcon
+        $script:logoIcon.Freeze()
+        [MiniPlayer.Brand]::UseIcon($script:logoIcon)
+    } catch { try { "$(Get-Date -Format s)  logo not loaded: $($_.Exception.Message)" | Add-Content -Path $errorLog } catch { } }
 
     # Start in the bottom-right corner, or wherever it was last left.
     $area = [System.Windows.SystemParameters]::WorkArea
@@ -2801,7 +2823,7 @@ try {
     $ui.ToggleButton.Add_Click({ & $togglePicture })
     # The cross only hides the player; it keeps running out of sight. Loading
     # it afresh takes about five seconds, and hidden it comes back the
-    # instant the Mini Player button in VS Code is clicked.
+    # instant the Mirror button in VS Code is clicked.
     $ui.CloseButton.Add_Click({ $window.Hide() })
     $ui.ExpandButton.Add_Click({ & $openVsCode })
     $ui.VsCodeButton.Add_Click({ & $openVsCode })
@@ -3118,7 +3140,7 @@ try {
         if ($script:browseWeb -and $text) { $text += "`n`nPlease browse the web for this." }
         if ($script:attachments.Count) {
             if (-not $text) { $text = 'Please look at the attached file(s).' }
-            $text += "`n`nAttached from the mini player (open these files to see them):"
+            $text += "`n`nAttached from Mirror for Claude (open these files to see them):"
             foreach ($path in $script:attachments) { $text += "`n- $path" }
         }
         # A chat that runs in a terminal (or an editor without the VS Code
@@ -3133,7 +3155,7 @@ try {
             }
         }
         if (-not (& $addOnAlive)) {
-            & $say 'VS Code is closed, or its Mini Player add-on is not running yet. Open VS Code, press Ctrl+Shift+P, choose "Reload Window", then send again.'
+            & $say 'VS Code is closed, or its Mirror for Claude add-on is not running yet. Open VS Code, press Ctrl+Shift+P, choose "Reload Window", then send again.'
             return
         }
         $id = [guid]::NewGuid().ToString()
@@ -3182,7 +3204,7 @@ try {
     $focusClaude = {
         if ($script:pending) { return }
         if (-not (& $addOnAlive)) {
-            & $say 'VS Code is closed, or its Mini Player add-on is not running yet. Open VS Code, press Ctrl+Shift+P, choose "Reload Window".'
+            & $say 'VS Code is closed, or its Mirror for Claude add-on is not running yet. Open VS Code, press Ctrl+Shift+P, choose "Reload Window".'
             return
         }
         foreach ($old in $requestFile, $ackFile) { if (Test-Path $old) { try { [System.IO.File]::Delete($old) } catch { } } }
@@ -3199,7 +3221,7 @@ try {
     $stopClaude = {
         param($what)
         if ($script:pending) { return }
-        if (-not (& $addOnAlive)) { & $say 'VS Code is closed, or its Mini Player add-on is not running yet.'; return }
+        if (-not (& $addOnAlive)) { & $say 'VS Code is closed, or its Mirror for Claude add-on is not running yet.'; return }
         foreach ($old in $requestFile, $ackFile) { if (Test-Path $old) { try { [System.IO.File]::Delete($old) } catch { } } }
         $leaf = if ($script:projectPath) { Split-Path $script:projectPath -Leaf } else { '' }
         $vs = [IntPtr]::Zero
@@ -3523,7 +3545,7 @@ try {
         # not another player covers it (two players took turns, see Finder).
         if ($handle -ne [IntPtr]::Zero -and -not $Always) {
             $covered = $true
-            try { $covered = [MiniPlayer.Finder]::CoveredByOther($handle, 'Claude Mini Player') } catch { }
+            try { $covered = [MiniPlayer.Finder]::CoveredByOther($handle, 'Mirror for Claude') } catch { }
             if (-not $covered) { return }
         }
         if ($handle -ne [IntPtr]::Zero) {
@@ -4566,7 +4588,7 @@ namespace MiniPlayerLive {
         }
         $hide = Join-Path $dir 'hide.signal'
         if (& $takeSignal $hide) { $window.Hide() }
-        # The Mini Player button in VS Code asks an open player to show itself.
+        # The Mirror button in VS Code asks an open player to show itself.
         $signal = Join-Path $dir 'show.signal'
         $asked = $null
         if ([System.IO.File]::Exists($signal)) { try { $asked = [System.IO.File]::GetLastWriteTimeUtc($signal) } catch { } }
@@ -5058,7 +5080,7 @@ namespace MiniPlayerLive {
                 }
                 catch { try { "$(Get-Date -Format s)  send test: $_" | Add-Content -Path $errorLog } catch { } }
             }
-            # The Mini Player button in VS Code: come forward at once, not at
+            # The Mirror button in VS Code: come forward at once, not at
             # the next slower refresh.
             foreach ($ask in 'show.signal', 'unhide.signal', 'hide.signal') {
                 if ([System.IO.File]::Exists((Join-Path $dir $ask))) { & $refresh; break }

@@ -122,11 +122,17 @@ function checkVapid(header, endpoint, publicKey) {
     // app files
     let r = await ask('/manifest.json');
     const man = r.json || {};
-    check('app: manifest = standalone app with its own name and colours', man.display === 'standalone' && man.name === 'Claude Mini Player' && man.short_name === 'Claude Player' && man.theme_color === '#252526', r.status);
+    check('app: manifest = standalone app with its own name and colours', man.display === 'standalone' && man.name === 'Mirror for Claude' && man.short_name === 'Mirror' && man.icons.some((i) => i.purpose === 'any' && i.src.startsWith('/logo-')) && man.icons.some((i) => i.purpose === 'maskable' && i.src.startsWith('/icon-')) && man.theme_color === '#252526', r.status);
     check('app: it starts at the player WITH this key, scope /', man.start_url === `/?t=${key}` && man.scope === '/');
     check('app: 192 and 512 icons, normal and maskable', ['192x192', '512x512'].every((s) => man.icons.some((i) => i.sizes === s && i.purpose === 'any') && man.icons.some((i) => i.sizes === s && i.purpose === 'maskable')));
     r = await ask('/icon-512.png');
     check('app: icon served', r.status === 200 && r.headers['content-type'] === 'image/png' && r.buf.readUInt32BE(16) === 512);
+    r = await ask('/logo-192.png');
+    check('app: rounded logo served (any)', r.status === 200 && r.headers['content-type'] === 'image/png' && r.buf.readUInt32BE(16) === 192 && r.buf[25] === 6);
+    r = await ask('/badge-96.png');
+    check('app: white badge served for the status bar', r.status === 200 && r.buf.readUInt32BE(16) === 96 && r.buf[25] === 6);
+    r = await ask('/sw.js');
+    check('app: notifications use the logo and the badge', /logo-192\.png/.test(r.buf.toString()) && /badge-96\.png/.test(r.buf.toString()));
     r = await ask('/icon-7.png');
     check('app: other icon sizes are not made on request', r.status === 404);
     r = await ask('/sw.js');

@@ -1,4 +1,4 @@
-# Takes a picture of the Claude Mini Player window only (not the screen).
+# Takes a picture of Mirror for Claude window only (not the screen).
 param([string]$Out)
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -14,7 +14,7 @@ public static class Cap {
 '@
 [void][Cap]::SetProcessDPIAware()
 $h = [IntPtr]::Zero
-$found = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Claude Mini Player' } | Select-Object -First 1
+$found = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Mirror for Claude' } | Select-Object -First 1
 if ($found) { $h = $found.MainWindowHandle }
 if ($h -eq [IntPtr]::Zero) { 'Player window not found'; exit 1 }
 $r = New-Object Cap+RECT

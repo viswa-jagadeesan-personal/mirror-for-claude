@@ -133,7 +133,7 @@
     { "id": "installCheck", "place": "tools", "label": "Check the installation", "cmd": "node install.js --check" },
     { "id": "installRepair", "place": "tools", "label": "Repair the set-up (Claude Code and VS Code parts)", "cmd": "node install.js" },
     { "id": "installReport", "place": "tools", "label": "Make a problem report (zip in Downloads, secrets removed)", "cmd": "node install.js --report" },
-    { "id": "installUninstall", "place": "tools", "label": "Remove the mini player from Claude Code and VS Code...", "cmd": "node install.js --uninstall", "confirm": true },
+    { "id": "installUninstall", "place": "tools", "label": "Remove Mirror for Claude from Claude Code and VS Code...", "cmd": "node install.js --uninstall", "confirm": true },
     { "id": "smartStatus", "place": "tools", "label": "Time left, cost and the 5-hour window", "cmd": "node smart.js status" },
     { "id": "snapshots", "place": "tools", "label": "List the undo snapshots", "cmd": "node smart.js snapshots" },
     { "id": "dangerCheck", "place": "tools", "label": "Check a command for danger...", "cmd": "node smart.js danger" },

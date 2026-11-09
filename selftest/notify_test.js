@@ -38,7 +38,7 @@ const server = http.createServer((req, res) => { let b = ''; req.on('data', (d) 
   check('Slack gets {text}', JSON.stringify(n.hookBody('https://hooks.slack.com/services/x', 'T', 'x')) === JSON.stringify({ text: '*T*\nx' }));
   check('Discord gets {content}', n.hookBody('https://discord.com/api/webhooks/1/x', 'T', 'x').content === '**T**\nx');
   check('Teams gets a MessageCard', n.hookBody('https://contoso.webhook.office.com/webhookb2/x', 'T', 'x')['@type'] === 'MessageCard');
-  check('any other address gets {title, text, source}', n.hookBody('https://example.com/hook', 'T', 'x').source === 'Claude Mini Player');
+  check('any other address gets {title, text, source}', n.hookBody('https://example.com/hook', 'T', 'x').source === 'Mirror for Claude');
 
   // ---- sending
   set({ ntfy: 'topic1', webhookUrl: `${base}/hook` });

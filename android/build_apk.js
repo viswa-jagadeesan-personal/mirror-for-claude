@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Builds Claude Remote (the Android app) with the Android SDK's own tools and a
+// Builds Mirror for Claude (the Android app) with the Android SDK's own tools and a
 // JDK; no Gradle, no Android Studio, no Google services.
 //   node android/build_apk.js [--install] [--version 1.2.0]
 // Needs: Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT / %LOCALAPPDATA%\Android\Sdk
 // / ~/Library/Android/sdk / ~/Android/Sdk) with build-tools and a platform >= 34,
 // and a JDK 17+ (JAVA_HOME, or java on PATH, or Android Studio's jbr).
-// Output: dist/claude-remote-<version>.apk, signed with a key made once and kept
+// Output: dist/mirror-for-claude-<version>.apk, signed with a key made once and kept
 // OUTSIDE the project (<home>/.mirror-for-claude/claude-remote.jks + .pass).
 const fs = require('fs');
 const os = require('os');
@@ -17,7 +17,7 @@ const appIcon = require('../app_icon.js');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const here = __dirname; const root = path.join(here, '..');
-const version = opt('--version', '1.2.0');
+const version = opt('--version', '1.3.0');
 const code = version.split('.').reduce((a, v) => a * 100 + Number(v || 0), 0);
 const win = process.platform === 'win32';
 const say = (s) => console.log(s);
@@ -97,12 +97,12 @@ const ks = path.join(keyDir, 'claude-remote.jks'); const passFile = path.join(ke
 if (!exists(ks)) {
   const pass = crypto.randomBytes(18).toString('base64url');
   fs.writeFileSync(passFile, pass, { mode: 0o600 });
-  run(jbin('keytool'), ['-genkeypair', '-keystore', ks, '-storepass', pass, '-keypass', pass, '-alias', 'claude-remote', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '10000', '-dname', 'CN=Claude Remote, O=Mirror for Claude'], 'keytool (new signing key)');
+  run(jbin('keytool'), ['-genkeypair', '-keystore', ks, '-storepass', pass, '-keypass', pass, '-alias', 'claude-remote', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '10000', '-dname', 'CN=Mirror for Claude, O=Mirror for Claude'], 'keytool (new signing key)');
   say(`new signing key: ${ks} (keep it: updates must be signed with the same key)`);
 }
 const pass = fs.readFileSync(passFile, 'utf8').trim();
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-const apk = path.join(root, 'dist', `claude-remote-${version}.apk`);
+const apk = path.join(root, 'dist', `mirror-for-claude-${version}.apk`);
 run(exe('apksigner'), ['sign', '--ks', ks, '--ks-pass', `pass:${pass}`, '--ks-key-alias', 'claude-remote', '--out', apk, aligned], 'apksigner sign');
 run(exe('apksigner'), ['verify', '--verbose', apk], 'apksigner verify');
 say(`APK ready: ${apk} (${Math.round(fs.statSync(apk).size / 1024)} KB)`);

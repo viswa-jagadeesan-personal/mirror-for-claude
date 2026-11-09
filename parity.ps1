@@ -88,7 +88,7 @@ $parTestButton = {
                     $old = $script:featCfg; $script:featCfg = @{} + $old
                     foreach ($k in 'sound', 'toast', 'flash', 'nudge', 'speak') { $script:featCfg[$k] = $false }
                     $script:featCfg.ntfy = $script:featSetWin.FindName('Ntfy').Text
-                    & $featAlert 'Mini player test' 'This is a test alert from the Claude Mini Player.' -Test
+                    & $featAlert 'Mirror for Claude test' 'This is a test alert from Mirror for Claude.' -Test
                     $script:featCfg = $old
                 }
             }
@@ -128,7 +128,7 @@ $featOpenSettings = {
     $cat = $script:parCatalog
     if (-not $cat) { & $say 'The settings list (catalog.json) is missing.'; return }
     $w = New-Object System.Windows.Window
-    $w.Title = Tr 'Mini Player Settings'; $w.Width = 480; $w.Height = 760; $w.Topmost = $true; $w.Background = & $featBrush '#FF252526'
+    $w.Title = Tr 'Mirror for Claude settings'; $w.Width = 480; $w.Height = 760; $w.Topmost = $true; $w.Background = & $featBrush '#FF252526'
     $w.FontFamily = 'Segoe UI'; $w.WindowStartupLocation = 'CenterScreen'
     [System.Windows.NameScope]::SetNameScope($w, (New-Object System.Windows.NameScope))
     $script:featSetWin = $w

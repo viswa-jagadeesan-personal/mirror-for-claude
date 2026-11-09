@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Mirror for Claude: the friendly setup that the double-click files run
+// (Install.cmd on Windows, Install.command on macOS, install.sh on Linux).
+// It wraps install.js (the engine: hooks, add-on, folder note) with plain
+// ticks, a one-line reason for anything missing and a Fix choice for it.
+//
+//   node setup.js               set up, then offer to open the best player
+//   node setup.js --uninstall   take it out again (asks first)
+//   node setup.js --check       only look; exit 1 when something must be fixed
+//   node setup.js --json        the same look as JSON (for the "Fix problems" screen)
+// Options: --yes (no questions: set up, fix nothing, open nothing),
+// --no-open, --config <folder> (Claude's folder, as install.js).
+// Tests only: --pretend-missing claude,editor  (draws those as missing).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const readline = require('readline');
+
+const args = process.argv.slice(2);
+const has = (f) => args.includes(f);
+const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
+const folder = __dirname;
+const configDir = path.resolve(opt('--config', process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')));
+const pretend = new Set(String(opt('--pretend-missing', '')).split(',').filter(Boolean));
+const asking = !has('--yes') && !has('--json') && !has('--check') && process.stdin.isTTY;
+const win = process.platform === 'win32';
+
+const color = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+const ORANGE = (s) => (color ? `\x1b[38;2;217;119;87m${s}\x1b[0m` : s);
+const TICK = paint('32', '✓'); const CROSS = paint('31', '✗'); const MAYBE = paint('33', '–');
+const say = (s = '') => console.log(s);
+const dim = (s) => paint('2', s);
+
+// ---------------------------------------------------------------- what is there
+function onPath(cmd) {
+  const r = spawnSync(win ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
+  return r.status === 0 ? String(r.stdout).split(/\r?\n/)[0].trim() : '';
+}
+function editorFound() {
+  const homes = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.vscode-oss'].map((d) => path.join(os.homedir(), d, 'extensions'));
+  const cli = ['code', 'code-insiders', 'cursor', 'windsurf', 'codium'].find((c) => onPath(c)) || '';
+  const dir = homes.find((d) => fs.existsSync(d));
+  const names = { code: 'VS Code', 'code-insiders': 'VS Code Insiders', cursor: 'Cursor', windsurf: 'Windsurf', codium: 'VSCodium', vscode: 'VS Code', 'vscode-insiders': 'VS Code Insiders', 'vscode-oss': 'VSCodium' };
+  const raw = cli || (dir ? path.basename(path.dirname(dir)).replace(/^\./, '') : '');
+  return { cli, name: names[raw] || raw };
+}
+function claudeInEditor() {
+  for (const d of ['.vscode', '.vscode-insiders', '.cursor', '.windsurf']) {
+    try { if (fs.readdirSync(path.join(os.homedir(), d, 'extensions')).some((n) => /^anthropic\.claude-code-/i.test(n))) return true; } catch {}
+  }
+  return false;
+}
+
+// Each line: ok true / 'warn' (optional) / false (needed), what, why (one line), fix {label, run}.
+function look() {
+  const items = [];
+  const major = Number(process.versions.node.split('.')[0]);
+  items.push({ id: 'node', ok: major >= 18, what: `Node.js ${process.version}`, why: 'Mirror for Claude runs on Node.js 18 or newer.', fix: { label: 'Open the Node.js download page', url: 'https://nodejs.org/en/download' } });
+
+  const cli = pretend.has('claude') ? '' : onPath('claude');
+  const ext = pretend.has('claude') ? false : claudeInEditor();
+  const records = pretend.has('claude') ? false : fs.existsSync(path.join(configDir, 'projects'));
+  const claudeOk = !!(cli || ext || records);
+  const ed = pretend.has('editor') ? { cli: '', name: '' } : editorFound();
+  items.push({
+    id: 'claude', ok: claudeOk,
+    what: claudeOk ? `Claude Code${ext ? ' (in your editor)' : cli ? ' (command line)' : ''}` : 'Claude Code not found',
+    why: 'Mirror for Claude shows what Claude Code is doing, so Claude Code must be installed.',
+    fix: ed.cli ? { label: 'Install Claude Code into your editor', cmd: [ed.cli, ['--install-extension', 'anthropic.claude-code']] }
+      : { label: 'Open the Claude Code install page', url: 'https://docs.claude.com/en/docs/claude-code/setup' },
+  });
+  items.push({
+    id: 'editor', ok: ed.name ? true : 'warn',
+    what: ed.name ? `Code editor found (${ed.name})` : 'No VS Code (optional)',
+    why: 'Optional: with VS Code you get the Mirror button and can type to Claude from the player. Without it, the player still shows everything.',
+    fix: { label: 'Open the VS Code download page', url: 'https://code.visualstudio.com/download' },
+  });
+  items.push({ id: 'chats', ok: records ? true : 'warn', what: records ?'Claude chats found' : 'No Claude chats yet', why: 'Start one chat with Claude Code; it shows in the player at once. Until then the player plays a sample chat.', fix: null });
+  // Set up already? (the engine's own check, quiet)
+  const chk = spawnSync(process.execPath, [path.join(folder, 'install.js'), '--check', '--config', configDir], { encoding: 'utf8', windowsHide: true, timeout: 60000, env: { ...process.env, NO_COLOR: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
+  const problems = String(chk.stdout || '').split(/\r?\n/).filter((l) => /^\s+✗/.test(l)).map((l) => l.replace(/^\s+✗\s*/, ''));
+  items.push({ id: 'setup', ok: chk.status === 0, what: chk.status === 0 ? 'Mirror for Claude is set up' : 'Mirror for Claude is not set up yet', why: 'Setting up connects it to Claude Code and adds its button to your editor.', fix: { label: 'Set it up now', setup: true }, details: problems });
+  return items;
+}
+
+function draw(items) {
+  for (const it of items) {
+    const mark = it.ok === true ? TICK : it.ok === 'warn' ? MAYBE : CROSS;
+    say(`  ${mark} ${it.what}`);
+    if (it.ok !== true) say(`      ${dim(it.why)}${it.fix ? `  ${paint('36', '[Fix: ' + it.fix.label + ']')}` : ''}`);
+  }
+}
+
+function openUrl(url) {
+  const [cmd, a] = win ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try { spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch { return false; }
+}
+function runFix(it) {
+  if (it.fix.url) { say(`    Opening ${it.fix.url}`); return openUrl(it.fix.url); }
+  if (it.fix.cmd) {
+    const [cmd, a] = it.fix.cmd;
+    say(`    Running: ${cmd} ${a.join(' ')}`);
+    const r = spawnSync(cmd, a, { stdio: 'inherit', shell: win, windowsHide: true });
+    return r.status === 0;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- asking
+let rl = null;
+function ask(q, def = 'y') {
+  if (!asking) return Promise.resolve(def);
+  rl = rl || readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((res) => rl.question(q, (a) => res((a.trim() || def).toLowerCase())));
+}
+
+// The best player for this system: the window on Windows, the browser player elsewhere.
+function bestPlayer() { return win ? { name: 'the Windows window', cmd: 'powershell.exe', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(folder, 'start.ps1'), '-Show'] } : { name: 'the browser player', cmd: process.execPath, args: [path.join(folder, 'mirror_web.js')] }; }
+function openPlayer() {
+  const p = bestPlayer();
+  const c = spawn(p.cmd, p.args, { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true });
+  c.unref();
+  return p.name;
+}
+
+function header(title) {
+  say();
+  say(`  ${ORANGE('▶|◁')} ${paint('1', 'Mirror for Claude')}  ${dim(title)}`);
+  say();
+}
+
+// ---------------------------------------------------------------- the flows
+async function setup() {
+  const t0 = Date.now();
+  header('setup');
+  let items = look();
+  draw(items);
+  const must = items.filter((i) => i.ok === false && i.id !== 'setup');
+  for (const it of must) {
+    if (!it.fix) continue;
+    const a = await ask(`\n  ${it.what}. ${it.fix.label}? [Y/n] `);
+    if (a.startsWith('y')) runFix(it);
+  }
+  if (items.find((i) => i.id === 'node').ok === false) { say('\n  Install Node.js, then double-click the installer again.'); return 1; }
+  say();
+  say(`  Setting up${has('--dry-run') ? ' (dry run)' : ''}...`);
+  const passOn = ['--config', configDir, ...['--dry-run', '--no-addon'].filter(has)];
+  const r = spawnSync(process.execPath, [path.join(folder, 'install.js'), ...passOn], { encoding: 'utf8', windowsHide: true, timeout: 180000, env: { ...process.env, NO_COLOR: '1' } });
+  const out = String(r.stdout || '') + String(r.stderr || '');
+  if (r.status !== 0) {
+    say(`  ${CROSS} Setup stopped: ${(out.split(/\r?\n/).find((l) => /✗/.test(l)) || out.trim().split('\n').pop() || 'unknown error').replace(/^\s*✗\s*/, '')}`);
+    say(dim('      Details: node install.js --check   ·   Report for help: node install.js --report'));
+    return 1;
+  }
+  const lines = out.split(/\r?\n/).filter((l) => /^\s+✓/.test(l)).map((l) => l.replace(/^\s+✓\s*/, ''));
+  say(`  ${TICK} Added to Claude Code (it keeps your other settings; a backup was saved)`);
+  if (lines.some((l) => /add-on|installed|copied/i.test(l))) say(`  ${TICK} Mirror button added to your editor ${dim('(reload VS Code once: Ctrl+Shift+P, "Reload Window")')}`);
+  say();
+  say(`  ${paint('32', 'Ready')} in ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s.`);
+  say(`  Open it any time: click ${paint('1', 'Mirror')} at the bottom right of VS Code${win ? '' : ', or run: node mirror_web.js'}.`);
+  say(`  On your phone: in the player open the menu, then ${paint('1', 'Phone')}, and scan the code.`);
+  if (!has('--no-open') && asking) {
+    const a = await ask(`\n  Open Mirror for Claude now? [Y/n] `);
+    if (a.startsWith('y')) say(`  Opening ${openPlayer()}...`);
+  }
+  return 0;
+}
+
+async function uninstall() {
+  header('remove');
+  const a = await ask('  Take Mirror for Claude out of Claude Code and your editor? Your chats are not touched. [y/N] ', has('--yes') ? 'y' : 'n');
+  if (!a.startsWith('y')) { say('  Nothing changed.'); return 0; }
+  const r = spawnSync(process.execPath, [path.join(folder, 'install.js'), '--uninstall', '--config', configDir, ...['--dry-run', '--no-addon'].filter(has)], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, NO_COLOR: '1' } });
+  if (r.status !== 0) { say(`  ${CROSS} ${String(r.stderr || r.stdout).trim().split('\n').pop()}`); return 1; }
+  say(`  ${TICK} Removed from Claude Code (your other settings stay)`);
+  say(`  ${TICK} Mirror button removed from your editor`);
+  say(dim(`\n  This folder was left as it is; delete it if you like:\n  ${folder}`));
+  return 0;
+}
+
+async function main() {
+  if (has('--json')) { process.stdout.write(JSON.stringify({ folder, items: look() }, null, 1) + '\n'); return 0; }
+  if (has('--check')) { header('check'); const items = look(); draw(items); const bad = items.filter((i) => i.ok === false).length; say(bad ? `\n  ${bad} thing(s) to fix.` : `\n  ${paint('32', 'All good.')}`); return bad ? 1 : 0; }
+  if (has('--uninstall')) return uninstall();
+  return setup();
+}
+
+if (require.main === module) {
+  main().then((code) => { if (rl) rl.close(); process.exitCode = code; }, (e) => { console.error(`${CROSS} ${e.message}`); if (rl) rl.close(); process.exitCode = 1; });
+}
+module.exports = { look, bestPlayer };

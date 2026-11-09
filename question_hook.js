@@ -1,5 +1,5 @@
 // Runs before every AskUserQuestion (a PreToolUse hook in ~/.claude/settings.json).
-// If the Claude Mini Player is open, the question is handed to it and this
+// If Mirror for Claude is open, the question is handed to it and this
 // script waits for the answer chosen there, then gives it to Claude directly.
 // That way nothing has to be clicked or typed in VS Code. If the player is
 // closed, or does not answer, this script says nothing and VS Code shows its
@@ -119,7 +119,7 @@ async function main() {
               : {
                 hookEventName: 'PreToolUse',
                 permissionDecision: 'allow',
-                permissionDecisionReason: 'Answered in the Claude Mini Player',
+                permissionDecisionReason: 'Answered in Mirror for Claude',
                 updatedInput,
               },
           }));

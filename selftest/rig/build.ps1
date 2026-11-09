@@ -1,4 +1,4 @@
-# Builds a separate TEST copy of the mini player and starts it.
+# Builds a separate TEST copy of Mirror for Claude and starts it.
 # The copy lives in its own folder, follows a made-up conversation record
 # (never Claude's real ones), cannot press keys, cannot bring VS Code forward
 # and makes no sound. A small timer inside it runs commands the tests leave
@@ -26,7 +26,7 @@ $swap = {
 }
 $script:code = $code
 & $swap "'ClaudeMiniPlayer'" "'ClaudeMiniPlayerRig'"
-& $swap 'Title="Claude Mini Player"' 'Title="Claude Mini Player TEST"'
+& $swap 'Title="Mirror for Claude"' 'Title="Mirror for Claude TEST"'
 & $swap "`$projectsRoot = Join-Path `$env:USERPROFILE '.claude\projects'" "`$projectsRoot = '$projects'"
 # No key presses: they are written to a list instead.
 & $swap '\[MiniPlayer\.Native\]::keybd_event\(([^\r\n]*?), \[UIntPtr\]::Zero\)' '[void]$script:keyLog.Add("$1")' -Regex
@@ -92,6 +92,7 @@ Copy-Item (Join-Path (Split-Path $Source) 'copy.ps1') (Join-Path $home2 'copy.ps
 Copy-Item (Join-Path (Split-Path $Source) 'usage.ps1') (Join-Path $home2 'usage.ps1') -ErrorAction SilentlyContinue
 # Tray dot, and the scanner's own helpers (Codex chats, auto-continue).
 foreach ($f in 'tray.ps1', 'access.ps1', 'phone.ps1', 'parity.ps1', 'catalog.json', 'catalog.js', 'dashboard.js', 'record_view.js', 'lang.ps1', 'web_i18n.json', 'agents_codex.js', 'autocontinue.js', 'qr.js', 'notify.js', 'outbox.js', 'caps.js') { Copy-Item (Join-Path (Split-Path $Source) $f) (Join-Path $home2 $f) -ErrorAction SilentlyContinue }
+Copy-Item (Join-Path (Split-Path $Source) 'web_assets') (Join-Path $home2 'web_assets') -Recurse -Force -ErrorAction SilentlyContinue   # the logo (top bar, window icon, tray)
 $realLimits = (Join-Path (Split-Path $Source) 'limits.js') -replace '\\', '/'
 [System.IO.File]::WriteAllText((Join-Path $home2 'limits.js'), "const real = require('$realLimits');`nmodule.exports = { ...real, tick: () => Promise.resolve(false) };`n", (New-Object System.Text.UTF8Encoding $false))
 # The smart helpers (smart.ps1) and the engine they use.

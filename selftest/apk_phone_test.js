@@ -1,4 +1,4 @@
-// The Claude Remote APK on a REAL Android phone over USB. A test player
+// The Mirror for Claude APK on a REAL Android phone over USB. A test player
 // (mirror_web.js with made-up chats and its own bridge) is reached by the
 // phone through `adb reverse` (127.0.0.1 only, nothing opened to the Wi-Fi),
 // through a small relay on this computer that the test can cut, like a lost
@@ -24,7 +24,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
-const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -155,9 +155,9 @@ function relay(target) {
     run(['reverse', `tcp:${rl.port}`, `tcp:${rl.port}`]);
 
     // ---- the player hands out the app
-    let r = await request(port, `/claude-remote.apk?t=${key}`);
+    let r = await request(port, `/mirror-for-claude.apk?t=${key}`);
     check('player: serves the APK behind its key', r.status === 200 && r.body.length === fs.statSync(apk).size && /android\.package-archive/.test(r.headers['content-type']), `${r.status} ${r.body.length}`);
-    r = await request(port, `/claude-remote.apk?t=${'0'.repeat(36)}`);
+    r = await request(port, `/mirror-for-claude.apk?t=${'0'.repeat(36)}`);
     check('player: no APK without the key', r.status === 403, r.status);
 
     // ---- fresh install, first run
@@ -170,7 +170,7 @@ function relay(target) {
     await sleep(1500);
     let xml = screen();
     check('first run: the app opens in front', resumed(), front());
-    check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Claude Remote"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect"/), xml.slice(0, 400));
+    check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Mirror for Claude"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect"/), xml.slice(0, 400));
 
     const typeAndConnect = async (link) => {
       xml = screen();
@@ -198,15 +198,15 @@ function relay(target) {
       check('Xiaomi: the app explains the Autostart switch once', !!xml);
       if (xml) {
         tap(find(xml, /text="(Open the switch|OPEN THE SWITCH)"/));
-        const page = await waitFor(() => { const x = screen(); return hasText(x, 'Claude Remote') && /securitycenter/.test(front()) ? x : null; }, 8000, 400);
-        check('Xiaomi: "Open the switch" opens the Autostart list with Claude Remote in it', !!page, front());
+        const page = await waitFor(() => { const x = screen(); return hasText(x, 'Mirror for Claude') && /securitycenter/.test(front()) ? x : null; }, 8000, 400);
+        check('Xiaomi: "Open the switch" opens the Autostart list with Mirror for Claude in it', !!page, front());
         if (page) {
           // Each row is named by its description; its own small switch sits on the right of that row.
-          const rowSwitch = (x) => { const row = find(x, /content-desc="Claude Remote"/); return row && nodes(x).find((n) => /checkable="true"/.test(n.raw) && !/content-desc="[^"]+"/.test(n.raw) && n.x1 > row.x && n.y > row.y1 && n.y < row.y2); };
+          const rowSwitch = (x) => { const row = find(x, /content-desc="Mirror for Claude"/); return row && nodes(x).find((n) => /checkable="true"/.test(n.raw) && !/content-desc="[^"]+"/.test(n.raw) && n.x1 > row.x && n.y > row.y1 && n.y < row.y2); };
           const sw = rowSwitch(page);
           if (sw && /checked="false"/.test(sw.raw)) { tap(sw); await sleep(1000); }
           const after = rowSwitch(screen());
-          check('Xiaomi: Autostart is on for Claude Remote (only its own switch touched)', after && /checked="true"/.test(after.raw), after ? after.raw : 'row not found');
+          check('Xiaomi: Autostart is on for Mirror for Claude (only its own switch touched)', after && /checked="true"/.test(after.raw), after ? after.raw : 'row not found');
           sh('input keyevent KEYCODE_BACK'); await sleep(800);
         }
       }
@@ -215,7 +215,7 @@ function relay(target) {
     check('connect: the player page shows inside the app with the made-up chats', !!pageUp, front());
     note(`link typed -> page with chats ${Date.now() - t0} ms (incl. the Autostart switch and reading the screen)`);
     check('connect: the background service runs in the foreground', await waitFor(serviceUp, 6000));
-    check('connect: status line "Connected to Claude Mini Player"', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 8000)), JSON.stringify(notes()));
+    check('connect: status line "Connected to Mirror for Claude"', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 8000)), JSON.stringify(notes()));
     check('connect: the phone counts as an open player (hooks wait for it)', fs.existsSync(path.join(bridge, 'player_alive.txt')));
     const icon = sh(`dumpsys notification --noredact | grep -A3 "pkg=${PKG}" | grep -o "icon=Icon([^)]*)" | head -1`);
     check('connect: notifications carry the app\'s own spark icon (not Android\'s chat bubble)', /pkg=com\.mirrorforclaude\.remote/.test(icon) || /com\.mirrorforclaude\.remote/.test(icon), icon.trim());
@@ -264,7 +264,7 @@ function relay(target) {
     await sleep(3000);
     await rl.open();
     t = Date.now();
-    const back = await waitFor(() => noteWith(/Connected to Claude Mini Player/), 70000, 400);
+    const back = await waitFor(() => noteWith(/Connected to Mirror for Claude/), 70000, 400);
     check('drop: connected again by itself when the connection is back', !!back, JSON.stringify(notes()));
     note(`reconnected ${Date.now() - t} ms after the connection came back (tries again after 2, 5, 15, 30, 60 s)`);
     hook = runHook('permission_hook.js', { tool_name: 'Write', tool_input: { file_path: 'C:\\demo\\site\\a.txt', content: 'x' }, session_id: 'alpha', cwd: 'C:\\demo\\site', hook_event_name: 'PermissionRequest' });
@@ -276,7 +276,7 @@ function relay(target) {
     // ---- an update (reinstall) starts the service again without opening the app
     run(['install', '-r', apk], 120000);
     check('update: after reinstalling, the service starts again by itself (no tap)', !!(await waitFor(serviceUp, 15000, 500)));
-    check('update: ... and connects', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+    check('update: ... and connects', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
     check('update: the app itself stayed in the background', !resumed());
 
     // ---- a new address comes in the stream: the app follows it
@@ -289,7 +289,7 @@ function relay(target) {
     run(['reverse', `tcp:${fakePort}`, `tcp:${fakePort}`]);
     sh(`am start -W -a android.intent.action.VIEW -d 'clauderemote://open?u=${encodeURIComponent(`http://127.0.0.1:${fakePort}/?t=${fakeKey}`)}' ${PKG}`);
     check('new address: an old link opened, the stream named the new one, the app moved to it', !!(await waitFor(() => /Make the phone app ring/.test(screen()), 20000, 500)));
-    check('new address: ... and the service connected to the new one', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)));
+    check('new address: ... and the service connected to the new one', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)));
     sh('input keyevent KEYCODE_HOME'); await sleep(800);
 
     // ---- in Chrome on the phone: the "Open app" bar moves the player into the app
@@ -309,7 +309,7 @@ function relay(target) {
       await ev(`localStorage.removeItem('mirror.appBar'); location.reload(); true`); await sleep(2500);
       const bar = await ev(`(() => { const b = document.getElementById('appBar'), a = document.getElementById('appOpen'); const r = a.getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, href: a.href, text: b.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height, W: innerWidth, sw: document.documentElement.scrollWidth }; })()`);
       check('Chrome: the "Open app" bar shows on Android, on screen, no sideways scroll', bar.shown && bar.x < bar.W && bar.sw <= bar.W && bar.h >= 28, JSON.stringify(bar));
-      check('Chrome: its link opens the app with this player, or downloads the app', /^intent:\/\/open\?u=.*#Intent;scheme=clauderemote;package=com\.mirrorforclaude\.remote;S\.browser_fallback_url=.*claude-remote\.apk/.test(bar.href), bar.href);
+      check('Chrome: its link opens the app with this player, or downloads the app', /^intent:\/\/open\?u=.*#Intent;scheme=clauderemote;package=com\.mirrorforclaude\.remote;S\.browser_fallback_url=.*mirror-for-claude\.apk/.test(bar.href), bar.href);
       sh(`pm clear ${PKG}`);   // as a phone that has the app but never connected
       t = Date.now();
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bar.x, y: bar.y }] });
@@ -421,7 +421,7 @@ function relay(target) {
       }, 25000, 400);
       check('scan: the QR link opens the app already connected (no paste, no tap)', !!scanned, front());
       note(`QR link -> player in the app ${Date.now() - t} ms`);
-      check('scan: ... and its alerts listen', !!(await waitFor(() => noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+      check('scan: ... and its alerts listen', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
       sh('input keyevent KEYCODE_HOME');
     }
   } catch (e) {

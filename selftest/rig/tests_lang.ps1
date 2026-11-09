@@ -114,7 +114,7 @@ foreach ($lang in $Languages) {
     [void](Rig '$script:featCfg.view = "normal"; "ok"')
     # Settings: every label translated, the drop-downs show translated names and keep their keys.
     $set = RigJson '& $featOpenSettings; $w = $script:featSetWin; $w.UpdateLayout(); [void][MiniPlayerLang.Words]::Tick($true); @{ title = $w.Title; theme = "$($w.FindName("Theme").SelectedItem.Content)"; themeKey = "$($w.FindName("Theme").SelectedItem.Tag)"; lang = "$($w.FindName("Language").SelectedItem.Tag)"; save = "$($w.FindName("Save").Content)"; clipped = @(& $script:langClipped $w) } | ConvertTo-Json -Compress'
-    Check "${lang}: settings window title and Save button translated" ((Plain $set.title) -eq $tab.'Mini Player Settings' -and (Plain $set.save) -eq $tab.'Save') "$($set.title) / $($set.save)"
+    Check "${lang}: settings window title and Save button translated" ((Plain $set.title) -eq $tab.'Mirror for Claude settings' -and (Plain $set.save) -eq $tab.'Save') "$($set.title) / $($set.save)"
     Check "${lang}: theme list shows translated names, keeps its key" ((Plain $set.theme) -eq $tab.'Dark' -and $set.themeKey -eq 'dark') "$($set.theme) / $($set.themeKey)"
     Check "${lang}: the Language choice shows the chosen language" ($set.lang -eq $lang) $set.lang
     Check "${lang}: no clipped text in the settings window" (@($set.clipped).Count -eq 0) (@($set.clipped) -join ' | ')

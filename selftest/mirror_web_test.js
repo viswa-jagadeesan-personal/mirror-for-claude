@@ -75,7 +75,7 @@ async function main() {
   r = await request(url, { headers: { Host: 'evil.example:80' } });
   check('web: another host name -> refused (DNS rebinding)', r.status === 403, r.status);
   r = await request(url);
-  check('web: the page loads with the key', r.status === 200 && /Claude Mini Player/.test(r.body), r.status);
+  check('web: the page loads with the key', r.status === 200 && /Mirror for Claude/.test(r.body), r.status);
   check('web: page sent with a content security policy', /default-src 'self'/.test(r.headers['content-security-policy'] || ''), JSON.stringify(r.headers));
   r = await post('/follow', { path: '' }, true);
   check('web: POST without its own header -> refused', r.status === 403, r.status);

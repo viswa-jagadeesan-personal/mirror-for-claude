@@ -1,4 +1,4 @@
-# Clicks the real "Mini Player" button in VS Code's status bar with the mouse
+# Clicks the real "Mirror for Claude" button in VS Code's status bar with the mouse
 # and times how long the player takes to be on screen. It also counts whether
 # a click started any extra program.
 #
@@ -89,12 +89,12 @@ foreach ($try in 1..12) {
     $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
     foreach ($element in $all) {
         $name = "$($element.Current.Name)"
-        if ($name -like '*Mini Player*' -and $name -notlike '*Float*' -and -not $element.Current.BoundingRectangle.IsEmpty -and $element.Current.BoundingRectangle.Height -lt 40) { $button = $element; break }
+        if ($name -like '*Mirror for Claude*' -and $name -notlike '*Float*' -and -not $element.Current.BoundingRectangle.IsEmpty -and $element.Current.BoundingRectangle.Height -lt 40) { $button = $element; break }
     }
     if ($button) { break }
     Start-Sleep -Milliseconds 700
 }
-if (-not $button) { 'Could not find the Mini Player button in VS Code''s status bar.'; return }
+if (-not $button) { 'Could not find the Mirror button in VS Code''s status bar.'; return }
 $box = $button.Current.BoundingRectangle
 $x = [int]($box.X + $box.Width / 2); $y = [int]($box.Y + $box.Height / 2)
 "button found at $x, $y (size $([int]$box.Width) x $([int]$box.Height))"

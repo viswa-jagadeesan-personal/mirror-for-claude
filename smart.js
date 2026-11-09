@@ -1,4 +1,4 @@
-// The "smart" parts of the mini player, shared by every player (window,
+// The "smart" parts of Mirror for Claude, shared by every player (window,
 // web, terminal) and by the hooks. Plain Node, any system.
 //
 //   node smart.js status <record.jsonl>        one JSON line: task time, cost, context, estimate, alerts
@@ -646,7 +646,7 @@ function exportChat(file, format, outDir) {
   const base = path.join(outDir, `Claude chat - ${safeName(title)} - ${stamp()}`);
   if (format === 'md') { fs.writeFileSync(`${base}.md`, text); return `${base}.md`; }
   const htmlFile = path.join(os.tmpdir(), `mirror-export-${process.pid}.html`);
-  fs.writeFileSync(htmlFile, `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${PAGE_STYLE}</style></head><body>${mdToHtml(text)}</body></html>`);
+  fs.writeFileSync(htmlFile, `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>${require('./app_icon.js').faviconHtml()}<style>${PAGE_STYLE}</style></head><body>${require('./app_icon.js').brandHtml()}${mdToHtml(text)}</body></html>`);
   try {
     headless([`--print-to-pdf=${base}.pdf`, '--no-pdf-header-footer', `file:///${htmlFile.replace(/\\/g, '/')}`], 90000);
   } finally { try { fs.unlinkSync(htmlFile); } catch {} }
@@ -705,12 +705,12 @@ function weekly(outDir) {
   const projRows = Object.entries(w.projects).sort((a, b) => b[1].minutes - a[1].minutes).map(([p, v]) => `<tr><td>${escapeHtml(p)}</td><td>${v.tasks}</td><td>${hours(v.minutes)}</td><td>${money(v.cost)}</td></tr>`).join('');
   const slow = [...w.list].sort((a, b) => b.minutes - a.minutes).slice(0, 8);
   const dear = [...w.list].sort((a, b) => b.cost - a.cost).slice(0, 8);
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude weekly report</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude weekly report - Mirror for Claude</title>${require('./app_icon.js').faviconHtml()}<style>
 :root{--bg:#fff;--fg:#1e1e1e;--muted:#666;--card:#f6f6f6;--line:#ddd}@media (prefers-color-scheme:dark){:root{--bg:#1e1e1e;--fg:#ccc;--muted:#999;--card:#252526;--line:#3c3c3c}}
 body{background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}h1{font-size:22px}h2{font-size:16px;margin-top:28px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}.tile b{display:block;font-size:22px}.tile span{color:var(--muted);font-size:13px}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600}p.note{color:var(--muted);font-size:12px}</style></head><body>
-<h1>Claude: the last 7 days</h1><p class="note">${new Date(w.since).toLocaleDateString()} to ${new Date(w.until).toLocaleDateString()}. Costs are API-price estimates (a subscription is not billed per token).</p>
+${require('./app_icon.js').brandHtml()}<h1>Claude: the last 7 days</h1><p class="note">${new Date(w.since).toLocaleDateString()} to ${new Date(w.until).toLocaleDateString()}. Costs are API-price estimates (a subscription is not billed per token).</p>
 <div class="tiles"><div class="tile"><b>${w.tasks}</b><span>tasks</span></div><div class="tile"><b>${hours(w.minutes)}</b><span>Claude worked</span></div><div class="tile"><b>${w.files}</b><span>files changed</span></div><div class="tile"><b>${w.commits}</b><span>commits</span></div><div class="tile"><b>${w.testsRun ? `${w.testsRun - w.testsFailed}/${w.testsRun}` : '0'}</b><span>test runs passed</span></div><div class="tile"><b>${money(w.cost)}</b><span>API-price estimate</span></div><div class="tile"><b>${(w.tokens / 1e6).toFixed(1)}M</b><span>tokens</span></div></div>
 <h2>Per day</h2><table><tr><th>Day</th><th>Tasks</th><th>Time</th><th>Cost</th></tr>${dayRows || '<tr><td colspan="4">No tasks</td></tr>'}</table>
 <h2>Per project</h2><table><tr><th>Project</th><th>Tasks</th><th>Time</th><th>Cost</th></tr>${projRows || '<tr><td colspan="4">No tasks</td></tr>'}</table>

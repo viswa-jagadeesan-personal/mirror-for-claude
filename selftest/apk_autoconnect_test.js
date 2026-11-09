@@ -1,4 +1,4 @@
-// The Claude Remote app connects BY ITSELF, fast, on a REAL phone over the REAL Wi-Fi:
+// The Mirror for Claude app connects BY ITSELF, fast, on a REAL phone over the REAL Wi-Fi:
 //   1. opened from fully closed (x5): straight to the player, connected - how long
 //   2. the computer goes away: a calm "Waiting for your computer" screen; it comes
 //      back: the player opens by itself, no tap - how long after the computer is back
@@ -15,7 +15,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
-const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'none.apk'));
+const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'none.apk'));
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');

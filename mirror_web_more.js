@@ -110,7 +110,7 @@ alertUser = function (kind, text) {
   if (S && S.quiet && S.quiet.now && !(kind === 'approval' && S.quiet.approval)) return;
   if (kind === 'approval' && devGet('alertOnAsk') === false) return;
   plainAlert(kind, text);
-  if (devGet('toast') && 'Notification' in window && Notification.permission === 'granted' && !document.hidden) { try { new Notification('Claude Mini Player', { body: text, tag: 'mirror-' + kind }); } catch {} }
+  if (devGet('toast') && 'Notification' in window && Notification.permission === 'granted' && !document.hidden) { try { new Notification('Mirror for Claude', { body: text, tag: 'mirror-' + kind, icon: typeof LOGO_PNG === 'string' ? LOGO_PNG : undefined }); } catch {} }
   if (devGet('flash') && document.hidden) flashTitle(text);
   if (devGet('nudge')) { document.body.classList.remove('nudge'); void document.body.offsetWidth; document.body.classList.add('nudge'); }
   if (devGet('speak') && window.speechSynthesis) { try { const u = new SpeechSynthesisUtterance(text); u.lang = navigator.language || 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }
@@ -196,15 +196,15 @@ sendMessage = async function () {
   let text = box.value.trim();
   if (!text && !attached.length) return;
   if (browseWeb && text) text += '\n\nPlease browse the web for this.';
-  if (attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from the mini player (open these files to see them):' + attached.map((a) => '\n- ' + a.path).join(''); }
-  if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.'));
+  if (attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from Mirror for Claude (open these files to see them):' + attached.map((a) => '\n- ' + a.path).join(''); }
+  if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.'));
   $('bSend').disabled = true;
   const r = await post('/send', { text });
   $('bSend').disabled = false;
   if (r.ok) { box.value = ''; box.style.height = 'auto'; attached.length = 0; browseWeb = false; drawAttached(); $('mbox').classList.remove('ready'); toast(t('Sent to Claude')); } else toast(r.error);
 };
 $('bSend').onclick = () => sendMessage();
-async function sendText(text) { if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.')); const r = await post('/send', { text }); toast(r.ok ? t('Sent to Claude') : r.error); return r; }
+async function sendText(text) { if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.')); const r = await post('/send', { text }); toast(r.ok ? t('Sent to Claude') : r.error); return r; }
 function drawStop() {
   const mine = S && S.chats.find((c) => c.path === S.followed);
   const working = !!(mine && (mine.state === 'working' || mine.state === 'compacting'));

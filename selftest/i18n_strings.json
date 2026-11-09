@@ -69,8 +69,8 @@
  "Nothing found.",
  "Nothing to show yet.",
  "Nothing to undo: the files are already as they were then.",
- "Open VS Code with the Mini Player add-on to send from here",
- "Open VS Code with the Mini Player add-on to send from here.",
+ "Open VS Code with the Mirror for Claude add-on to send from here",
+ "Open VS Code with the Mirror for Claude add-on to send from here.",
  "Other: type your own answer",
  "Phone over Wi-Fi is off",
  "Phone over Wi-Fi is on",
@@ -133,8 +133,8 @@
  "dark",
  "light",
  "system",
- "Alerts that ring on this phone: open in the Claude Remote app",
+ "Alerts that ring on this phone: open in the Mirror for Claude app",
  "Open app",
  "Copy link",
- "Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app"
+ "Link copied: send it to your phone, copy it there, and tap Paste in the Mirror for Claude app"
 ]

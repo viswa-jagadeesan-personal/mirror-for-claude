@@ -107,7 +107,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     // ---- link to the phone
     const sent = await waitFor(() => ntfy.length && ntfy[0], 5000);
     check('the link went to the phone (ntfy topic)', sent && sent.url === '/test-topic-remote' && sent.headers.click === link, sent && JSON.stringify(sent.headers));
-    check('... titled for the person, tap opens the player', sent && /remote/i.test(sent.headers.title) && /mobile data/.test(sent.body));
+    check('... titled for the person, tap opens the player', sent && /phone/i.test(sent.headers.title) && /Mirror for Claude/.test(sent.headers.title) && /mobile data/.test(sent.body));
     await sleep(800);
     check('... only once per address', ntfy.length === 1, ntfy.length);
 
@@ -174,7 +174,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     }
     lags.sort((a, b) => a - b);
     console.log(`      speed: record line -> phone, median ${lags[6].toFixed(0)} ms, slowest ${lags[11].toFixed(0)} ms (12 lines)`);
-    check('speed: a new line reaches the phone within 120 ms (median), like the mini player', lags[6] < 120, lags.map((x) => x.toFixed(0)).join(' '));
+    check('speed: a new line reaches the phone within 120 ms (median), like Mirror for Claude', lags[6] < 120, lags.map((x) => x.toFixed(0)).join(' '));
     // The app's light alert stream: small, no conversation, live.
     const al = stream(`${door}/alerts?t=${rkey}`);
     await waitFor(() => al.ev.length, 5000);

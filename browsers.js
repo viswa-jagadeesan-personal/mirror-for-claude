@@ -85,12 +85,12 @@ function kindOf(p) {
 }
 
 // How to start it: [program, arguments] (no shell).
-function launch(b, url, profile, platform = process.platform) {
+function launch(b, url, profile, platform = process.platform, { size = '' } = {}) {
   if (!b || b.kind === 'system' || !b.path) {
     return platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   }
   if (APP_WINDOW.has(b.kind)) {
-    const flags = [`--app=${url}`, `--user-data-dir=${profile}`, '--window-size=440,720', '--no-first-run', '--no-default-browser-check', '--disable-sync'];
+    const flags = [`--app=${url}`, `--user-data-dir=${profile}`, `--window-size=${/^\d{3,4},\d{3,4}$/.test(size) ? size : '440,720'}`, '--no-first-run', '--no-default-browser-check', '--disable-sync'];
     // Edge signs a fresh profile in by itself and says so in a popup.
     if (b.kind === 'edge') flags.push('--disable-features=msImplicitSignin,msEdgeSyncConsent');
     return [b.path, flags];

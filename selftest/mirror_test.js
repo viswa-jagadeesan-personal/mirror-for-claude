@@ -46,7 +46,7 @@ check('mirror: Windows path gives the project name', /api/.test(out), out);
 const order = ['Approval', 'Processing', 'Done'].map((t) => out.indexOf(`[${t}]`));
 check('mirror: most urgent first (Approval, Processing, Done)', order.every((x) => x >= 0) && order[0] < order[1] && order[1] < order[2], order.join(','));
 check('mirror: the working chat shows Claude\'s spinner shape', /[\u00B7\u2722*\u2736\u273B\u273D] Build the landing page/.test(out), out);
-check('mirror: Claude\'s star in the heading', out.startsWith('\u2733 Claude Mini Player'), out.slice(0, 40));
+check('mirror: the Mirror for Claude mark in the heading', out.startsWith('\u25b6|\u25c1 Mirror for Claude'), out.slice(0, 40));
 
 // 3. Follow a chat with the keys: down twice, Enter -> the Done chat.
 const titles = [...out.matchAll(/^[ \u203A] \S (.+?)  /gm)].map((m) => m[1]);
@@ -59,7 +59,7 @@ check('mirror: and Claude\'s reply', /Fixed the \*\*login\*\* bug\./.test(r.stdo
 // 4. Colours: Claude's orange star and the panel's text grey, in true colour.
 const colourEnv = { ...process.env }; delete colourEnv.NO_COLOR;
 r = spawnSync(process.execPath, [mirror, '--once', '--width', '100', '--height', '30', '--projects', projects, '--bridge', bridge], { encoding: 'utf8', env: colourEnv });
-check('mirror: Claude\'s orange #D97757 for the star', r.stdout.includes('\x1b[38;2;217;119;87m\u2733'), JSON.stringify(r.stdout.slice(0, 60)));
+check('mirror: brand orange #D97757 for the mark', r.stdout.includes('\x1b[38;2;217;119;87m\u25b6|\u25c1'), JSON.stringify(r.stdout.slice(0, 60)));
 check('mirror: the panel\'s text grey #CCCCCC', r.stdout.includes('\x1b[38;2;204;204;204m'), 'not found');
 r = spawnSync(process.execPath, [mirror, '--once', '--width', '100', '--projects', projects, '--bridge', bridge], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
 check('mirror: NO_COLOR turns colours off', !r.stdout.includes('\x1b[38;2'), 'colours found');
@@ -127,7 +127,7 @@ const hookRun = (hook, call, keys) => new Promise((resolve) => {
   let drawn = ''; live.stdout.on('data', (d) => { drawn += d; });
   let died = false; live.on('exit', () => { died = true; });
   await new Promise((ok) => setTimeout(ok, 2500));
-  check('live: keeps running and draws', !died && /Claude Mini Player/.test(drawn), `died=${died} ${drawn.length} bytes`);
+  check('live: keeps running and draws', !died && /Mirror for Claude/.test(drawn), `died=${died} ${drawn.length} bytes`);
   check('live: counts as an open player for the hooks', fs.existsSync(path.join(bridge, 'player_alive.txt')) && Date.now() - fs.statSync(path.join(bridge, 'player_alive.txt')).mtimeMs < 3000, 'no fresh player_alive.txt');
   const frames = new Set([...drawn.matchAll(/([\u00B7\u2722\u2736\u273B\u273D]) Build the landing page/g)].map((m) => m[1]));
   check('live: the spinner turns (several of Claude\'s shapes seen)', frames.size >= 3, [...frames].join(''));

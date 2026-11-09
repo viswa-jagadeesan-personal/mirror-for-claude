@@ -153,7 +153,10 @@ Check 'window: each chat has a >_ button' ($r.jump -eq '>_' -and $r.tip -match '
 $r = RigJson ('$h = & $chatsFindWindow @{ cwd = "' + $playerRoot + '"; entrypoint = "claude-vscode"; project = "mini_player" }; @{ found = ($h -ne [IntPtr]::Zero); title = [MiniPlayerChats.Windows]::Title($h) } | ConvertTo-Json -Compress')
 Check 'window: >_ finds a VS Code window to bring forward' ($r.found -and $r.title -match 'Visual Studio Code') "$r"
 $r = RigJson '$h = & $chatsFindWindow @{ cwd = "C:\nowhere\zz-no-such-folder"; entrypoint = "cli"; project = "zz" }; @{ title = [MiniPlayerChats.Windows]::Title($h) } | ConvertTo-Json -Compress'
-Check 'window: >_ never picks the player itself' ($r.title -notmatch '^Claude Mini Player') "$r"
+Check 'window: >_ never picks the player itself' ($r.title -notmatch '^(\(!\) |. )?(Mirror for Claude|Claude Mini Player)( TEST)?( \(bar\)| settings)?$') "$r"
+# An editor tab may start with the product's name ("Mirror for Claude notes - ... - Visual Studio Code"): still found.
+$r = RigJson '@{ m = [bool]([MiniPlayerChats.Windows].GetField("PlayerTitle", [Reflection.BindingFlags]"NonPublic,Static").GetValue($null).IsMatch("Mirror for Claude notes - x - Visual Studio Code")); p = [bool]([MiniPlayerChats.Windows].GetField("PlayerTitle", [Reflection.BindingFlags]"NonPublic,Static").GetValue($null).IsMatch("Mirror for Claude (bar)")); o = [bool]([MiniPlayerChats.Windows].GetField("PlayerTitle", [Reflection.BindingFlags]"NonPublic,Static").GetValue($null).IsMatch("Claude Mini Player")) } | ConvertTo-Json -Compress'
+Check 'window: a VS Code tab named after the product is not taken for the player; old and new player titles are' (-not $r.m -and $r.p -and $r.o) "$r"
 
 # Clicking a row follows that chat; clicking it again goes back to the newest.
 $click = '$row = @($chatsStack.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] -and "$($_.Tag)" -like "*FILE" })[0]; $a = New-Object System.Windows.Input.MouseButtonEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left); $a.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonUpEvent; $row.RaiseEvent($a); "ok"'

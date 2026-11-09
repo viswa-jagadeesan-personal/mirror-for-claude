@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Mini Player for the terminal: the same idea as the window player,
+// Mirror for Claude for the terminal: the same idea as the window player,
 // in any terminal on Windows, Mac or Linux (plain Node, nothing to install).
 // It follows Claude Code's own records (~/.claude/projects), so it works with
 // Claude in a terminal, VS Code, JetBrains, Cursor or any other editor.
@@ -16,6 +16,8 @@
 // While it runs it counts as an open player, so the permission and question
 // hooks (permission_hook.js, question_hook.js) wait for an answer here too;
 // the editor still asks as usual, and whichever is answered first wins.
+// The Mirror for Claude mark as text: a play triangle, the mirror, its reflection.
+const LOGO = '▶|◁';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -134,8 +136,8 @@ function picture() {
     return [s];
   }
   // Narrow terminals: shorter words first, so the line never wraps.
-  let head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}${fg(C.dim, '  -  ' + t('terminal'))}`;
-  if (cols(head) + 10 > W) head = `${fg(C.orange, '✳')} ${bold(fg(C.text, 'Claude Mini Player'))}`;
+  let head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))}${fg(C.dim, '  -  ' + t('terminal'))}`;
+  if (cols(head) + 10 > W) head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))}`;
   // The design's own key line (Figma section 5); m buttons, o settings, w write are in the help (top of this file).
   const keys = [t('q quit  t tiny  c chats  s sound'), t('q quit  t tiny  s sound'), 'q t c s', ''].find((k) => cols(head) + 1 + cols(k) <= W);
   lines.push(head + ' '.repeat(Math.max(1, W - cols(head) - cols(keys))) + fg(C.dimmer, keys));

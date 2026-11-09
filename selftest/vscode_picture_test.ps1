@@ -1,5 +1,5 @@
 # Speed test for a picture pasted into VS Code's own Claude box: how soon
-# does the mini player show that message?
+# does Mirror for Claude show that message?
 # A made-up picture is put on the clipboard, VS Code is brought forward, the
 # add-on puts the cursor in Claude's box, then Ctrl+V and Enter are pressed.
 # The window that was in front and the clipboard are put back afterwards.

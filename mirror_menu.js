@@ -32,7 +32,7 @@ function create(ctx) {
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const addonAlive = () => { try { return fs.readdirSync(ctx.bridge).some((n) => /^alive\.\d+\.json$/.test(n) && Date.now() - Number((readJson(path.join(ctx.bridge, n)) || {}).time) < 6000); } catch { return false; } };
   async function request(body) {
-    if (!addonAlive()) { say(t('Open VS Code with the Mini Player add-on to send from here.')); return false; }
+    if (!addonAlive()) { say(t('Open VS Code with the Mirror for Claude add-on to send from here.')); return false; }
     const id = `term-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const chat = ctx.followed();
     const f = path.join(ctx.bridge, 'request.json');
@@ -47,7 +47,7 @@ function create(ctx) {
   }
   async function sendText(text) {
     if (m.browseWeb && text) text += '\n\nPlease browse the web for this.';
-    if (m.attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from the mini player (open these files to see them):' + m.attached.map((p) => '\n- ' + p).join(''); }
+    if (m.attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from Mirror for Claude (open these files to see them):' + m.attached.map((p) => '\n- ' + p).join(''); }
     if (!text) return;
     if (await request({ text, submit: true })) { say(t('Sent to Claude')); m.attached = []; m.browseWeb = false; }
   }

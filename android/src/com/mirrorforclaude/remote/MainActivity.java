@@ -342,7 +342,18 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, pad * 2, pad, pad);
         box.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
-        box.addView(text("Claude Remote", 24, 0xFFCCCCCC));
+        // The brand: logo and name side by side.
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.HORIZONTAL);
+        brand.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setContentDescription("Mirror for Claude logo");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        lp.rightMargin = dp(12);
+        brand.addView(logo, lp);
+        brand.addView(text("Mirror for Claude", 24, 0xFFCCCCCC));
+        box.addView(brand);
         // Connected before (logged out, or the computer was away): one tap, no QR code.
         again = null;
         if (Store.links(this).length > 0) {
@@ -550,7 +561,7 @@ public class MainActivity extends Activity {
             Store.setAsked(this, "autostart");
             new android.app.AlertDialog.Builder(this)
                 .setTitle("One more switch on this phone")
-                .setMessage("Xiaomi phones stop apps from starting by themselves. Turn on Autostart for Claude Remote, so alerts keep coming after the phone restarts.")
+                .setMessage("Xiaomi phones stop apps from starting by themselves. Turn on Autostart for Mirror for Claude, so alerts keep coming after the phone restarts.")
                 .setPositiveButton("Open the switch", (d, w) -> openAutostart())
                 .setNegativeButton("Later", null)
                 .show();

@@ -21,15 +21,15 @@ self.addEventListener('push', (e) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const seen = wins.some((w) => w.visibilityState === 'visible' && w.focused);
     const quiet = !!d.silent || seen;
-    await self.registration.showNotification(d.title || 'Claude Mini Player', {
+    await self.registration.showNotification(d.title || 'Mirror for Claude', {
       body: d.body || '',
       tag: d.tag || 'mirror',
       renotify: !quiet,
       silent: quiet,
       requireInteraction: !!d.sticky,
       vibrate: quiet ? [] : (d.kind === 'approval' ? [300, 120, 300, 120, 300] : [200, 100, 200]),
-      icon: '/icon-192.png?t=' + KEY,
-      badge: '/icon-96.png?t=' + KEY,
+      icon: '/logo-192.png?t=' + KEY,
+      badge: '/badge-96.png?t=' + KEY,
       timestamp: d.at || Date.now(),
       data: { link: d.link || '' },
     });
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (e) => {
     const link = await latestLink();
     if (link && new URL(link).origin !== self.location.origin) return Response.redirect(link, 302);
     return new Response('<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#252526;color:#ccc;font:15px system-ui;padding:24px">' +
-      '<h3>Claude Mini Player is not reachable</h3><p>The computer may be off or asleep, or Phone anywhere is turned off. It opens here again by itself once it is back; a notification brings the new address.</p></body>',
+      '<h3>Mirror for Claude is not reachable</h3><p>The computer may be off or asleep, or Phone anywhere is turned off. It opens here again by itself once it is back; a notification brings the new address.</p></body>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }));
 });

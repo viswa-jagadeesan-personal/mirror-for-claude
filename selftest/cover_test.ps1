@@ -2,8 +2,8 @@
 # program that covers it, and does not fight another player (overlap_watch).
 # Puts a made-up always-on-top window (titled "selftest cover") over the real
 # player for 3 s and checks the player is in front again within a second.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File cover_test.ps1 [-Title 'Claude Mini Player']
-param([string]$Title = 'Claude Mini Player')
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File cover_test.ps1 [-Title 'Mirror for Claude']
+param([string]$Title = 'Mirror for Claude')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
 using System;

@@ -1,4 +1,4 @@
-# Helpers shared by the tests of the TEST copy of the mini player.
+# Helpers shared by the tests of the TEST copy of Mirror for Claude.
 $script:rigRoot = $PSScriptRoot
 # Everything the tests make (the test copy, its made-up record, the corpus) goes to a temporary folder.
 $script:rigWork = Join-Path $env:TEMP 'mini_player_rig'

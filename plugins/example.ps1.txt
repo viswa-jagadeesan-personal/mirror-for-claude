@@ -1,6 +1,6 @@
-# Sample plugin for the Claude Mini Player. To use it, copy it to a name
+# Sample plugin for Mirror for Claude. To use it, copy it to a name
 # ending in .ps1 in this folder and reopen the player (stop its powershell.exe,
-# then click the Mini Player button). Plain ASCII only.
+# then click the Mirror button). Plain ASCII only.
 #
 # A plugin adds script blocks to these lists:
 #   $featPlugins.done   { param($title, $text) }   Claude has finished a task

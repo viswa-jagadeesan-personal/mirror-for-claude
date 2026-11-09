@@ -1,5 +1,5 @@
 # Saves a picture of one player window only (never the whole screen).
-param([string]$Out, [string]$Title = 'Claude Mini Player TEST')
+param([string]$Out, [string]$Title = 'Mirror for Claude TEST')
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System;

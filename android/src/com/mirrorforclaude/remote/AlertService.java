@@ -77,7 +77,7 @@ public class AlertService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         channels();
-        Notification n = base(CH_SERVICE).setContentTitle("Claude Remote is listening").setContentText("Alerts from Claude Mini Player").setOngoing(true).build();
+        Notification n = base(CH_SERVICE).setContentTitle("Mirror for Claude is listening").setContentText("Alerts from Mirror for Claude").setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID_SERVICE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
         else startForeground(ID_SERVICE, n);
         running = true;
@@ -111,7 +111,7 @@ public class AlertService extends Service {
                 if (c.getResponseCode() == 403) { refused = true; throw new IllegalStateException("key refused"); }
                 refused = false;
                 if (c.getResponseCode() != 200) throw new IllegalStateException("answer " + c.getResponseCode());
-                status("Connected to Claude Mini Player");
+                status("Connected to Mirror for Claude");
                 fails = 0;
                 BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
                 String line;
@@ -126,7 +126,7 @@ public class AlertService extends Service {
                 String other = Store.firstWorking(this, 4000);
                 if (!stop && other != null && !other.equals(Store.link(this))) { follow(other); fails = 0; refused = false; continue; }
                 status(refused ? "The link's key is old: tap here, then scan the new QR code from the computer"
-                    : fails < 3 ? "Connecting to Claude Mini Player…" : "Claude Mini Player is not reachable (the computer may be off)");
+                    : fails < 3 ? "Connecting to Mirror for Claude…" : "Mirror for Claude is not reachable (the computer may be off)");
                 if (fails >= 2) newerLink();
             } finally {
                 HttpURLConnection c = conn; if (c != null) c.disconnect(); conn = null;
@@ -146,7 +146,7 @@ public class AlertService extends Service {
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
             String line, newest = "";
             while ((line = r.readLine()) != null) {
-                try { JSONObject m = new JSONObject(line); String click = m.optString("click", ""); if (Store.valid(click) && m.optString("title", "").contains("Claude Mini Player")) newest = click; } catch (Exception ignored) {}
+                try { JSONObject m = new JSONObject(line); String click = m.optString("click", ""); if (Store.valid(click) && m.optString("title", "").contains("Mirror for Claude")) newest = click; } catch (Exception ignored) {}
             }
             if (!newest.isEmpty() && !newest.equals(Store.link(this))) follow(newest);
         } catch (Exception ignored) {
@@ -223,7 +223,7 @@ public class AlertService extends Service {
 
     private void status(String text) {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm != null) nm.notify(ID_SERVICE, base(CH_SERVICE).setContentTitle("Claude Remote").setContentText(text).setOngoing(true).build());
+        if (nm != null) nm.notify(ID_SERVICE, base(CH_SERVICE).setContentTitle("Mirror for Claude").setContentText(text).setOngoing(true).build());
     }
 
     private Notification.Builder base(String channel) {

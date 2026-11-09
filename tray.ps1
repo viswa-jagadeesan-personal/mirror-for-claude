@@ -18,7 +18,7 @@ $script:trayKey = ''; $script:trayIconHandle = [IntPtr]::Zero
 $trayEnsure = {
     if (-not $script:featTray) {
         $script:featTray = New-Object System.Windows.Forms.NotifyIcon
-        $script:featTray.Text = 'Claude Mini Player'
+        $script:featTray.Text = 'Mirror for Claude'
         $script:featTray.Add_BalloonTipClicked({ & $featShowPlayer })
         $script:featTray.Add_Click({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $featShowPlayer } })
     }
@@ -31,9 +31,19 @@ $trayDraw = {
     $bmp = New-Object System.Drawing.Bitmap 32, 32
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.Clear([System.Drawing.Color]::Transparent)
+    $g.InterpolationMode = 'HighQualityBicubic'
     $c = [System.Drawing.ColorTranslator]::FromHtml($hex)
-    $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(150, 0, 0, 0))), 3, 3, 26, 26)
-    $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), 5, 5, 22, 22)
+    # The Mirror for Claude logo, with the state as a dot in its corner.
+    $logoFile = Join-Path $dir 'web_assets\logo-64.png'
+    if (Test-Path $logoFile) {
+        $logo = [System.Drawing.Image]::FromFile($logoFile)
+        $g.DrawImage($logo, 0, 0, 32, 32); $logo.Dispose()
+        $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(230, 30, 30, 30))), 16, 16, 16, 16)
+        $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), 18, 18, 12, 12)
+    } else {
+        $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(150, 0, 0, 0))), 3, 3, 26, 26)
+        $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), 5, 5, 22, 22)
+    }
     $g.Dispose()
     $h = $bmp.GetHicon(); $bmp.Dispose()
     $icon = [System.Drawing.Icon]::FromHandle($h)

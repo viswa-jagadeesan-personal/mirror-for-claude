@@ -38,7 +38,7 @@ Check "its program ($prog) is on the list of terminals the player may type into"
 Start-Sleep -Milliseconds 800
 [System.Windows.Clipboard]::SetText('the user''s own clipboard')
 for ($n = 1; $n -le $Rounds; $n++) {
-    $msg = "Hello from the mini player, round $n - with symbols: {}[]()<>|&%`$#@!"
+    $msg = "Hello from Mirror for Claude, round $n - with symbols: {}[]()<>|&%`$#@!"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $ok = & $chatsPress $h $msg
     $ms = $sw.ElapsedMilliseconds

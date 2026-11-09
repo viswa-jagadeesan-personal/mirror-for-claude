@@ -1,4 +1,4 @@
-# Speed test for a PASTED picture in the mini player:
+# Speed test for a PASTED picture in Mirror for Claude:
 #   - how long the player takes to take a copied picture as an attachment,
 #   - how long sending takes while that picture is still on the clipboard,
 #   - and (last round) sending plain text while a picture is merely copied.
@@ -41,7 +41,7 @@ for ($round = 1; $round -le $Rounds + 1; $round++) {
     Start-Sleep -Milliseconds 400
     $pasted = $round -le $Rounds
     $what = if ($pasted) { 'pasted picture' } else { 'text, with a picture only copied' }
-    $request = @{ text = "Speed test $run-$round ($what, round $round). Only a timing test from the mini player; no reply needed."; pasteClipboard = $pasted } | ConvertTo-Json -Compress
+    $request = @{ text = "Speed test $run-$round ($what, round $round). Only a timing test from Mirror for Claude; no reply needed."; pasteClipboard = $pasted } | ConvertTo-Json -Compress
     [System.IO.File]::WriteAllText((Join-Path $dir 'send_test.json'), $request, (New-Object System.Text.UTF8Encoding $false))
     Start-Sleep -Milliseconds 3200
 }

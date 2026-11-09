@@ -1,10 +1,11 @@
 {
   "name": "claude-mini-player",
-  "displayName": "Claude Mini Player Button",
-  "description": "Adds a Mini Player button to the status bar that opens the Claude Mini Player, and lets the player send messages to Claude in VS Code.",
-  "version": "0.1.0",
+  "displayName": "Mirror for Claude",
+  "description": "Adds a Mirror button to the status bar that opens Mirror for Claude, and lets the player send messages to Claude in VS Code.",
+  "version": "0.2.0",
   "publisher": "local",
   "license": "UNLICENSED",
+  "icon": "logo.png",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Other"],
   "activationEvents": ["onStartupFinished"],
@@ -16,11 +17,11 @@
   },
   "contributes": {
     "commands": [
-      { "command": "claudeMiniPlayer.open", "title": "Claude Mini Player: Open" },
-      { "command": "claudeMiniPlayer.openTerminal", "title": "Claude Mini Player: Open in a terminal" }
+      { "command": "claudeMiniPlayer.open", "title": "Mirror for Claude: Open" },
+      { "command": "claudeMiniPlayer.openTerminal", "title": "Mirror for Claude: Open in a terminal" }
     ],
     "configuration": {
-      "title": "Claude Mini Player",
+      "title": "Mirror for Claude",
       "properties": {
         "claudeMiniPlayer.player": {
           "type": "string",
@@ -32,7 +33,7 @@
             "The terminal player, in a VS Code terminal."
           ],
           "default": "auto",
-          "description": "Which player the Mini Player button opens."
+          "description": "Which player the Mirror button opens."
         },
         "claudeMiniPlayer.folder": {
           "type": "string",

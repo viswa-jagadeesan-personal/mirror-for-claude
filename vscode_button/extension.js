@@ -1,6 +1,6 @@
-// Claude Mini Player add-on for VS Code (and Cursor, Windsurf, VSCodium...).
+// Mirror for Claude add-on for VS Code (and Cursor, Windsurf, VSCodium...).
 //
-// 1. Adds a "Mini Player" button to the right corner of the status bar.
+// 1. Adds a "Mirror for Claude" button to the right corner of the status bar.
 //    It opens the player that suits this computer (setting
 //    claudeMiniPlayer.player): the Windows window player, the window player
 //    for any system (mirror_web.js), or the terminal player in VS Code's own
@@ -284,11 +284,11 @@ let lastStart = 0;
 function openPlayer() {
   const kind = chosenPlayer();
   if (!fs.existsSync(playerDir)) {
-    vscode.window.showErrorMessage(`Claude Mini Player: folder not found (${playerDir}). Run "node install.js" in the player's folder.`);
+    vscode.window.showErrorMessage(`Mirror for Claude: folder not found (${playerDir}). Run "node install.js" in the player's folder.`);
     return;
   }
   if (kind === 'terminal') {
-    const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
+    const term = vscode.window.createTerminal({ name: 'Mirror for Claude', cwd: playerDir });
     term.sendText(`"${nodePath()}" mirror.js`);
     term.show();
     log('open: terminal player started in a VS Code terminal');
@@ -297,7 +297,7 @@ function openPlayer() {
   if (kind === 'web') {
     // mirror_web.js reuses a copy that is already running and only shows it.
     const child = spawn(nodePath(), [path.join(playerDir, 'mirror_web.js')], { cwd: playerDir, detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', (error) => vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}. Is Node.js installed?`));
+    child.on('error', (error) => vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${error.message}. Is Node.js installed?`));
     child.unref();
     log('open: window player for any system (mirror_web.js) asked to show');
     return;
@@ -330,12 +330,12 @@ function openPlayer() {
       { stdio: 'ignore', windowsHide: true },
     );
     child.on('error', (error) => {
-      vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${error.message}`);
+      vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${error.message}`);
     });
     child.unref();
     log('open: the player was closed, started it');
   } catch (error) {
-    vscode.window.showErrorMessage(`Could not open the Claude Mini Player: ${errText(error)}`);
+    vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${errText(error)}`);
   }
 }
 
@@ -344,7 +344,7 @@ function activate(context) {
   const warm = setTimeout(startKeyHelper, 3000); if (warm.unref) warm.unref();
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.openTerminal', () => {
-    const term = vscode.window.createTerminal({ name: 'Claude Mini Player', cwd: playerDir });
+    const term = vscode.window.createTerminal({ name: 'Mirror for Claude', cwd: playerDir });
     term.sendText(`"${nodePath()}" mirror.js`);
     term.show();
   }));
@@ -352,8 +352,9 @@ function activate(context) {
   // On the right side, a lower number sits further right. This puts the
   // button in the right corner of the status bar.
   const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, -100000);
-  button.text = '$(play-circle) Mini Player';
-  button.tooltip = 'Open the Claude Mini Player';
+  button.text = '$(mirror) Mirror';
+  button.tooltip = 'Open Mirror for Claude';
+  button.accessibilityInformation = { label: 'Mirror for Claude', role: 'button' };
   button.command = 'claudeMiniPlayer.open';
   button.show();
   context.subscriptions.push(button);

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Claude Remote: the browser player (mirror_web.js) as an Android app, with
+<!-- Mirror for Claude: the browser player (mirror_web.js) as an Android app, with
      its own always-connected alerts (AlertService), like a messaging app.
      Built by android/build_apk.js; no Gradle, no Google services. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

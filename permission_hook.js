@@ -1,5 +1,5 @@
 // Runs when Claude Code asks "Allow this?" for a tool (a PermissionRequest
-// hook in ~/.claude/settings.json). If the Claude Mini Player is open, the
+// hook in ~/.claude/settings.json). If Mirror for Claude is open, the
 // request is shown there too, with Allow / Always allow / Deny buttons, and
 // this script waits for the choice. VS Code keeps showing its own prompt at
 // the same time; whichever is answered first wins. With the player closed
@@ -129,7 +129,7 @@ ${path.basename(call.cwd || '')}`, choices);
           return;
         }
         if (answer.action === 'deny') {
-          const why = String(answer.message || '').trim() || 'The user denied this in the mini player.';
+          const why = String(answer.message || '').trim() || 'The user denied this in Mirror for Claude.';
           note(`request ${id}: denied in the player`);
           reply({ behavior: 'deny', message: why });
           return;

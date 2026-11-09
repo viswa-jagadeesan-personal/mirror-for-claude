@@ -1,4 +1,4 @@
-// The Claude Remote app REMEMBERS the computer: tested on a REAL phone over the
+// The Mirror for Claude app REMEMBERS the computer: tested on a REAL phone over the
 // REAL home Wi-Fi (plus the USB cable as the "other address"). With real taps:
 //   connect once from a QR link; force-stop and open again (x3) -> straight to
 //   the player, no scan; the player restarts -> same Wi-Fi link, the app
@@ -22,7 +22,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
-const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -54,7 +54,7 @@ const tap = (n) => sh(`input tap ${n.x} ${n.y}`);
 const tapText = async (re, ms = 8000) => { const n = await waitFor(() => find(screen(), re), ms, 300); if (n) tap(n); return !!n; };
 const wifiIp = () => (/inet (\d+\.\d+\.\d+\.\d+)/.exec(sh('ip -4 addr show wlan0')) || [])[1] || '';
 const onPage = (xml) => /Make the phone app ring/.test(xml);
-const onSetup = (xml) => /text="Claude Remote"/.test(xml) && /Paste copied link|Log in again/.test(xml);
+const onSetup = (xml) => /text="Mirror for Claude"/.test(xml) && /Paste copied link|Log in again/.test(xml);
 const openApp = () => sh(`am start -W -n ${PKG}/.MainActivity`);
 // MIUI's one-time Autostart explanation (after pm clear): "Later".
 const skipAutostart = async () => { const n = await waitFor(() => find(screen(), /text="(Later|LATER)"/), 4000, 400); if (n) tap(n); };
@@ -113,7 +113,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     await skipAutostart();
     let xml = await waitFor(() => { const x = screen(); return onPage(x) ? x : null; }, 20000, 400);
     check(`connect once (QR link over the real Wi-Fi): the player page shows [${Date.now() - t0} ms]`, !!xml, front());
-    check('connect once: alerts listen ("Connected to Claude Mini Player")', !!(await waitFor(() => serviceUp() && noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+    check('connect once: alerts listen ("Connected to Mirror for Claude")', !!(await waitFor(() => serviceUp() && noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
     check('connect once: the computer saw the phone on the Wi-Fi', !!(await waitFor(() => new RegExp(`phone over Wi-Fi: ${phoneIp.replace(/\./g, '\\.')} connected to ${lanIp.replace(/\./g, '\\.')}:${lanPort}`).test(log()), 5000)), log().slice(-400));
 
     // ---- it RINGS, with the app's own chime (the Redmi's default tone is None,
@@ -135,17 +135,17 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
       const t1 = Date.now(); openApp();
       xml = await waitFor(() => { const x = screen(); return onPage(x) || onSetup(x) ? x : null; }, 15000, 300);
       check(`reopen ${i}/3 (app fully stopped first): straight to the player, no setup screen [${Date.now() - t1} ms]`, xml && onPage(xml) && !onSetup(xml), xml ? xml.slice(0, 300) : 'nothing');
-      check(`reopen ${i}/3: alerts listen again by themselves`, !!(await waitFor(() => serviceUp() && noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+      check(`reopen ${i}/3: alerts listen again by themselves`, !!(await waitFor(() => serviceUp() && noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
     }
 
     // ---- the player restarts: same link, the app reconnects by itself
     await stopServer();
-    check('player stopped: the app notices ("Connecting" / "not reachable")', !!(await waitFor(() => noteWith(/Connecting to Claude Mini Player|not reachable/), 20000)), JSON.stringify(notes()));
+    check('player stopped: the app notices ("Connecting" / "not reachable")', !!(await waitFor(() => noteWith(/Connecting to Mirror for Claude|not reachable/), 20000)), JSON.stringify(notes()));
     await startServer();
     const lan2 = (await waitFor(async () => { const j = (await C('/lan')).json; return j && j.on ? j : null; }, 8000)) || {};
     check('player restarted: Wi-Fi on again by itself with the SAME link', (lan2.urls || []).includes(wifiLink), JSON.stringify(lan2.urls));
     const t2 = Date.now();
-    const back = await waitFor(() => noteWith(/Connected to Claude Mini Player/), 60000, 500);
+    const back = await waitFor(() => noteWith(/Connected to Mirror for Claude/), 60000, 500);
     check(`player restarted: the app connected again by itself, no scan [${Date.now() - t2} ms]`, !!back, JSON.stringify(notes()));
     sh(`am force-stop ${PKG}`); await sleep(500); openApp();
     xml = await waitFor(() => { const x = screen(); return onPage(x) || onSetup(x) ? x : null; }, 15000, 300);
@@ -157,7 +157,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     check('phone Wi-Fi turned off (test only, turned on again below)', !!off, wifiIp());
     if (off) {
       const t3 = Date.now();
-      const moved = await waitFor(() => /phone over Wi-Fi: 127\.0\.0\.1 connected to 127\.0\.0\.1:/.test(log()) && noteWith(/Connected to Claude Mini Player/), 90000, 500);
+      const moved = await waitFor(() => /phone over Wi-Fi: 127\.0\.0\.1 connected to 127\.0\.0\.1:/.test(log()) && noteWith(/Connected to Mirror for Claude/), 90000, 500);
       check(`left the Wi-Fi: the app moved to the other kept address by itself [${Date.now() - t3} ms]`, !!moved, JSON.stringify(notes()) + ' ' + log().slice(-300));
       xml = await waitFor(() => { const x = screen(); return onPage(x) ? x : null; }, 20000, 500);
       check('left the Wi-Fi: the player page is shown again (not the setup screen)', !!xml, front());
@@ -187,7 +187,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     ok = await tapText(/text="Log in again/);
     xml = ok && await waitFor(() => { const x = screen(); return onPage(x) ? x : null; }, 20000, 400);
     check(`Log in again: one tap -> the player, no QR code [${Date.now() - t4} ms]`, !!xml, screen().slice(0, 300));
-    check('Log in again: alerts listen again', !!(await waitFor(() => serviceUp() && noteWith(/Connected to Claude Mini Player/), 15000)), JSON.stringify(notes()));
+    check('Log in again: alerts listen again', !!(await waitFor(() => serviceUp() && noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
 
     // ---- New key on the computer: old links stop; the app says so in plain words
     await C('/lan', { newKey: true });

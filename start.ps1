@@ -1,4 +1,4 @@
-# Opens the Claude Mini Player if it is not already open, then returns at once.
+# Opens Mirror for Claude if it is not already open, then returns at once.
 # With -Show, a player that is already open is brought back into view.
 param([switch]$Show)
 

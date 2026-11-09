@@ -31,10 +31,10 @@ const vbsQ = (s) => String(s).replace(/"/g, '""');
 function content(platform, folder, node, bridge) {
   const a = args(folder, platform);
   if (platform === 'darwin') return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>com.mirrorforclaude.${xml(NAME())}</string>\n<key>ProgramArguments</key><array>${[node, ...a].map((x) => `<string>${xml(x)}</string>`).join('')}</array>\n<key>RunAtLoad</key><true/>\n<key>WorkingDirectory</key><string>${xml(folder)}</string>\n</dict></plist>\n`;
-  if (platform === 'linux') return `[Desktop Entry]\nType=Application\nName=Claude Mini Player remote\nExec=${[node, ...a].map((x) => (/^--/.test(x) ? x : desktopArg(x))).join(' ')}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\nTerminal=false\n`;
+  if (platform === 'linux') return `[Desktop Entry]\nType=Application\nName=Mirror for Claude remote\nExec=${[node, ...a].map((x) => (/^--/.test(x) ? x : desktopArg(x))).join(' ')}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\nTerminal=false\n`;
   // Inside a VBScript string a quote is written twice: "C:\node.exe" -> ""C:\node.exe"".
   const cmd = [node, ...a].map((x) => (/^--/.test(x) ? x : `""${vbsQ(x)}""`)).join(' ');
-  return { vbs: `' Starts the Claude Mini Player remote hidden (autostart.js).\r\nCreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`, vbsFile: path.join(bridge, `${NAME()}.vbs`) };
+  return { vbs: `' Starts Mirror for Claude remote hidden (autostart.js).\r\nCreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`, vbsFile: path.join(bridge, `${NAME()}.vbs`) };
 }
 
 function isOn(platform = process.platform) {

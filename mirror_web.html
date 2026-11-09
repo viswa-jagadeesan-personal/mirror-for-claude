@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#252526">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Claude Player">
-<title>Claude Mini Player</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='1' y='14' font-size='15' fill='%23D97757'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E">
+<meta name="apple-mobile-web-app-title" content="Mirror">
+<title>Mirror for Claude</title>
+<link rel="icon" type="image/svg+xml" href="{{asset:logo.svg}}">
 <style>
-/* Colours and sizes of the design "Claude Mini Player - systems, browsers, terminals"
+/* Colours and sizes of the design "Mirror for Claude - systems, browsers, terminals"
    (Figma, card "Player dark"), which match Claude's panel in VS Code. */
 :root {
   --bg: #252526; --bar: #303031; --list: #2A2A2B; --pick: #37373D; --box: #3C3C3C; --edge: #474747; --code: #1E1E1E; --out: #161616;
@@ -57,7 +57,9 @@ img { display: block; }
 
 /* player bar */
 header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); flex: none; min-width: 0; }
-header .logo { color: var(--ink); font-size: 16px; width: 14px; text-align: center; flex: none; }
+header .logo { color: var(--ink); font-size: 16px; width: 16px; height: 16px; line-height: 16px; text-align: center; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+header .logo img { width: 16px; height: 16px; display: block; }
+header .logo.busy img { display: none; }
 header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 /* the phase tag gives way before anything sticks out (narrow phone, large text) */
 /* Whole at normal widths (shrinking even a fraction of a pixel drew "…");
@@ -339,8 +341,8 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 </head>
 <body>
 <header>
-  <span class="logo" aria-hidden="true">✻</span>
-  <span class="name" id="topName">Claude Mini Player</span>
+  <span class="logo" title="Mirror for Claude"><img src="{{asset:logo.svg}}" alt="Mirror for Claude"><span class="spin" aria-hidden="true"></span></span>
+  <span class="name" id="topName">Mirror for Claude</span>
   <span class="pill" id="topPill" hidden></span>
   <span class="grow"></span>
   <span id="tinyline"></span>
@@ -351,7 +353,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <button class="icon" id="bTiny" title="Tiny view (M)" aria-label="Tiny view">–</button>
   <button class="icon" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button>
 </header>
-<div id="appBar" hidden><span class="txt" id="appTxt">Alerts that ring on this phone: open in the Claude Remote app</span><a class="btn main" id="appOpen" href="#">Open app</a><button class="icon" id="appNo" aria-label="Close" title="Close">×</button></div>
+<div id="appBar" hidden><span class="txt" id="appTxt">Alerts that ring on this phone: open in the Mirror for Claude app</span><a class="btn main" id="appOpen" href="#">Open app</a><button class="icon" id="appNo" aria-label="Close" title="Close">×</button></div>
 <div id="usage" role="meter" aria-label="Weekly usage" aria-valuemin="0" aria-valuemax="100"><div class="row1"><span class="lab" id="usageLab">Weekly (7 day)</span><span class="pct" id="usagePct"></span></div><div class="track"><div class="fill" id="usageFill"></div></div></div>
 <div id="chats"></div>
 <div id="conv" tabindex="0"><div class="empty">Loading…</div></div>
@@ -378,6 +380,10 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
+// The Mirror for Claude logo (app_icon.js), for notifications and the top bar.
+const LOGO_PNG = '{{asset:logo-64.png}}';
+// Welcome tour and sample chat on or off (the server sets it; off in tests).
+const WELCOME = {{welcome}};
 const key = new URLSearchParams(location.search).get('t');
 // The player as an app: manifest (install to the home screen) and the
 // background helper (push notifications). Both carry this page's key.
@@ -386,23 +392,23 @@ const key = new URLSearchParams(location.search).get('t');
   const m = document.createElement('link'); m.rel = 'manifest'; m.href = '/manifest.json?t=' + k; document.head.appendChild(m);
   const a = document.createElement('link'); a.rel = 'apple-touch-icon'; a.href = '/icon-192.png?t=' + k; document.head.appendChild(a);
 })();
-// Inside the Claude Remote app (android/): it rings by itself (AlertService).
+// Inside the Mirror for Claude app (android/): it rings by itself (AlertService).
 const inApp = !!(window.ClaudeRemoteApp && window.ClaudeRemoteApp.isApp && window.ClaudeRemoteApp.isApp());
 const appMode = inApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let installAsk = null;   // Chrome's "install this app" offer, kept for the menu
-// In a phone's browser (Android): one tap moves this player into the Claude Remote
+// In a phone's browser (Android): one tap moves this player into Mirror for Claude
 // app (alerts that ring); a phone without the app gets it from this player instead.
 function appBar() {
   const bar = $('appBar'); if (!bar) return;
   let gone = false; try { gone = localStorage.getItem('mirror.appBar') === 'no'; } catch {}
   if (inApp || !/Android/i.test(navigator.userAgent) || gone) { bar.hidden = true; return; }
   const link = location.origin + '/?t=' + encodeURIComponent(key);
-  const apk = location.origin + '/claude-remote.apk?t=' + encodeURIComponent(key);
+  const apk = location.origin + '/mirror-for-claude.apk?t=' + encodeURIComponent(key);
   $('appOpen').href = 'intent://open?u=' + encodeURIComponent(link) + '#Intent;scheme=clauderemote;package=com.mirrorforclaude.remote;S.browser_fallback_url=' + encodeURIComponent(apk) + ';end';
   bar.hidden = false;
 }
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installAsk = e; });
-addEventListener('appinstalled', () => { installAsk = null; toast(t('Installed: open Claude Player from the home screen')); });
+addEventListener('appinstalled', () => { installAsk = null; toast(t('Installed: open Mirror for Claude from the home screen')); });
 const swReady = (isSecureContext && 'serviceWorker' in navigator)
   ? navigator.serviceWorker.register('/sw.js?t=' + encodeURIComponent(key || ''), { scope: '/' }).catch(() => null)
   : Promise.resolve(null);
@@ -482,7 +488,7 @@ function sig(state) {
 const pill = (state, tag) => '<span class="pill tag st-' + esc(state) + '">' + esc(t(tag || TAG[state] || state)) + '</span>';
 function drawTop() {
   const mine = S && S.chats.find((c) => c.path === S.followed);
-  $('topName').textContent = mine ? mine.title : 'Claude Mini Player';
+  $('topName').textContent = mine ? mine.title : 'Mirror for Claude';
   $('topName').title = mine ? mine.title + (mine.cwd ? ' — ' + mine.cwd : '') : '';
   const p = $('topPill');
   if (mine) { p.hidden = false; p.className = 'pill st-' + mine.state; p.textContent = t(mine.tag || TAG[mine.state] || mine.state); } else p.hidden = true;
@@ -554,7 +560,7 @@ function drawBusy() {
   const mine = S && S.chats.find((c) => c.path === S.followed);
   const on = mine && (mine.state === 'working' || mine.state === 'compacting');
   const logo = document.querySelector('header .logo');
-  logo.textContent = on ? FRAMES[frame % 12] : '✻';
+  logo.classList.toggle('busy', !!on); logo.lastChild.textContent = on ? FRAMES[frame % 12] : '';
   const w = $('busyWord'); if (w && mine.state !== 'compacting') { const t = busyWord(); if (w.textContent !== t) w.textContent = t; }
   // tiny line
   const top = S && S.chats[0];
@@ -665,7 +671,7 @@ function drawMeta() {
   if (m && m.lastReply) { const mins = 60 - Math.floor((Date.now() - Date.parse(m.lastReply)) / 60000); left = mins > 0 ? mins + 'm' : '0m'; }
   $('cacheText').textContent = left;
   const can = S && S.canSend;
-  $('msg').placeholder = can ? t('Message Claude in VS Code (Enter to send)') : t('Open VS Code with the Mini Player add-on to send from here');
+  $('msg').placeholder = can ? t('Message Claude in VS Code (Enter to send)') : t('Open VS Code with the Mirror for Claude add-on to send from here');
   $('mbox').classList.toggle('ready', !!(can && $('msg').value.trim()));
 }
 
@@ -815,7 +821,7 @@ function lanWords(r) {
   lines.push(t('Stays on, also after the player or the computer restarts, until you turn it off. A phone that scanned once needs no new scan.'));
   return lines.join('\n\n');
 }
-// In the Claude Remote app: log out (it keeps the computer for "Log in again", no scan).
+// In the Mirror for Claude app: log out (it keeps the computer for "Log in again", no scan).
 function logoutSheet() {
   sheet('<h3>' + t('Log out of this phone') + '</h3><div class="msg">' + esc(t('This phone stops showing Claude and stops alerts. The app remembers this computer: Log in again needs no QR code. To make every phone scan again, use New key on the computer.')) + '</div><div class="row"><button class="btn danger" id="appLogout">' + t('Log out') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
@@ -852,7 +858,7 @@ function remoteWords(r) {
   else if (!r.url) lines.push(t('Connecting to Cloudflare…'));
   else if (r.reach === 'checking' || !r.reach) lines.push(t('Checking that the address works from the internet…'));
   else if (r.reach === 'no') lines.push(t('The address does not answer from the internet yet. Check this computer\'s internet connection.'));
-  else lines.push(t('Works from the internet.') + (r.fixed ? '' : ' ' + t('The address changes when the player restarts. The Claude Remote app finds the new one by itself through Wi-Fi at home') + (r.hasNtfy && r.notify ? ' ' + t('or your ntfy topic.') : '.')));
+  else lines.push(t('Works from the internet.') + (r.fixed ? '' : ' ' + t('The address changes when the player restarts. The Mirror for Claude app finds the new one by itself through Wi-Fi at home') + (r.hasNtfy && r.notify ? ' ' + t('or your ntfy topic.') : '.')));
   if (r.error) lines.push(r.error);
   lines.push(r.phones && r.phones.length ? t('Phone connected:') + ' ' + r.phones.join(', ') : t('No phone has connected yet.'));
   if (r.blocked) lines.push(t('Blocked after wrong keys:') + ' ' + r.blocked);
@@ -865,7 +871,7 @@ const b64ToBytes = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/
 async function pushSub() { const reg = await swReady; return reg && reg.pushManager ? reg.pushManager.getSubscription() : null; }
 async function pushSheet() {
   if (inApp) {
-    sheet('<h3>' + t('Push notifications') + '</h3><div class="msg">' + esc(t('Claude Remote rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone\'s settings for Claude Remote.')) + '</div><div class="row"><button class="btn" id="appSetup">' + t('Change link') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+    sheet('<h3>' + t('Push notifications') + '</h3><div class="msg">' + esc(t('Mirror for Claude rings by itself: it stays connected to the player and shows its own notifications with sound, also when the app is closed. Change the sound in the phone\'s settings for Mirror for Claude.')) + '</div><div class="row"><button class="btn" id="appSetup">' + t('Change link') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
     return;
   }
   const ok = isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -913,7 +919,7 @@ async function installApp() {
   if (installAsk) {
     const ask = installAsk; installAsk = null;
     let shown = true; try { await ask.prompt(); } catch { shown = false; }
-    if (shown) { const c = await ask.userChoice.catch(() => ({})); if (c.outcome === 'accepted') toast(t('Installed: open Claude Player from the home screen')); return; }
+    if (shown) { const c = await ask.userChoice.catch(() => ({})); if (c.outcome === 'accepted') toast(t('Installed: open Mirror for Claude from the home screen')); return; }
   }
   const how = /iPhone|iPad/.test(navigator.userAgent) ? t('In Safari: tap Share, then "Add to Home Screen".')
     : !isSecureContext ? t('Installing needs a secure (https) address: open the player through Phone anywhere (mobile data).')
@@ -1007,7 +1013,7 @@ function alertUser(kind, text) {
   // Quiet hours (settings on the computer): silent, except "Claude needs you" if allowed.
   if (S && S.quiet && S.quiet.now && !(kind === 'approval' && S.quiet.approval)) return;
   chime(kind);
-  if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Claude Mini Player', { body: text, tag: 'mirror-' + kind, silent: true }); } catch {} }
+  if (prefs.sound && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Mirror for Claude', { body: text, tag: 'mirror-' + kind, silent: true, icon: LOGO_PNG }); } catch {} }
 }
 const before = new Map();
 function watchFinished() {
@@ -1021,7 +1027,7 @@ function watchFinished() {
     before.set(c.id, c.state);
   }
   const need = S.permission || S.question;
-  document.title = (need ? '(!) ' : S.chats.some((c) => c.state === 'working') ? '✻ ' : '') + 'Claude Mini Player';
+  document.title = (need ? '(!) ' : S.chats.some((c) => c.state === 'working') ? '✻ ' : '') + 'Mirror for Claude';
 }
 
 // ------------------------------------------------ live updates
@@ -1144,7 +1150,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'copyLink') {
     const l = e.target.dataset.link || '';
     try { await navigator.clipboard.writeText(l); } catch { const x = document.createElement('textarea'); x.value = l; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); }
-    toast(t('Link copied: send it to your phone, copy it there, and tap Paste in the Claude Remote app'));
+    toast(t('Link copied: send it to your phone, copy it there, and tap Paste in the Mirror for Claude app'));
     return;
   }
   if (e.target.id === 'pushOn' || e.target.id === 'pushOff' || e.target.id === 'pushTest') {
@@ -1220,14 +1226,14 @@ document.addEventListener('input', (e) => {
 $('conv').addEventListener('scroll', () => { const el = $('conv'); follow = el.scrollHeight - el.scrollTop - el.clientHeight < 40; });
 async function sendMessage() {
   const box = $('msg'); const text = box.value.trim(); if (!text) return;
-  if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.'));
+  if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.'));
   $('bSend').disabled = true;
   const r = await post('/send', { text });
   $('bSend').disabled = false;
   if (r.ok) { box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); toast(t('Sent to Claude')); } else toast(r.error);
 }
 $('bSend').onclick = sendMessage;
-$('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $('bCtx').title.replace(' Click to compact it now.', '') }, { id: 'compact', label: t('Compact now (sends /compact)'), run: async () => { if (!S || !S.canSend) return toast(t('Open VS Code with the Mini Player add-on to send from here.')); const r = await post('/send', { text: '/compact' }); toast(r.ok ? t('Compacting the chat…') : r.error); } }]); };
+$('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $('bCtx').title.replace(' Click to compact it now.', '') }, { id: 'compact', label: t('Compact now (sends /compact)'), run: async () => { if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.')); const r = await post('/send', { text: '/compact' }); toast(r.ok ? t('Compacting the chat…') : r.error); } }]); };
 $('bLater').onclick = (e) => { e.stopPropagation(); openMenu($('bLater'), [{ id: 'fin', label: t('Send when this chat finishes'), run: () => sendLater('finish') }, { id: 'time', label: t('Send at a time…'), run: () => sendLater('time') }]); };
 $('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
 document.addEventListener('keydown', async (e) => {
@@ -1257,5 +1263,6 @@ setPrefs();
 connect();
 </script>
 <script>{{more}}</script>
+<script>{{welcomejs}}</script>
 </body>
 </html>

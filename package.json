@@ -1,7 +1,7 @@
 {
   "name": "mirror-for-claude",
   "version": "1.0.0",
-  "description": "A mini player for Claude Code: see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
+  "description": "Mirror for Claude: a small player for Claude Code that lets you see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -10,7 +10,7 @@
   "bin": {
     "mirror-for-claude": "mirror_web.js",
     "mirror-for-claude-terminal": "mirror.js",
-    "mirror-for-claude-setup": "install.js"
+    "mirror-for-claude-setup": "setup.js"
   },
   "scripts": {
     "setup": "node install.js",

@@ -1,4 +1,4 @@
-# Clicking the Mini Player button must open the player and nothing else:
+# Clicking the Mirror button must open the player and nothing else:
 # no PowerShell or terminal window may flash up (asked 2026-11-07).
 # Does what the VS Code add-on does on a click, the same way (node, same
 # program, same options), while flash_watch.ps1 notes every new window:
@@ -18,7 +18,7 @@ function Watch($seconds, $action) {
     & $action
     while ((Test-Path "$out.ready") -and $w.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 200 }
     # The player's own windows are expected; everything else counts.
-    @(Get-Content $out | Where-Object { $_ -ne 'no new windows' -and $_ -notmatch 'title=Claude Mini Player' -and $_ -notmatch 'class=(Xaml_WindowedPopupClass|tooltips_class32)' })
+    @(Get-Content $out | Where-Object { $_ -ne 'no new windows' -and $_ -notmatch 'title=Mirror for Claude' -and $_ -notmatch 'class=(Xaml_WindowedPopupClass|tooltips_class32)' })
 }
 $nodeClick = @"
 const { spawn } = require('child_process');

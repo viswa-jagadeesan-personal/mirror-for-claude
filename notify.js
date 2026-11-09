@@ -44,7 +44,7 @@ function hookBody(url, title, text) {
   if (/hooks\.slack\.com$/.test(host)) return { text: `*${title}*\n${text}` };
   if (/discord(app)?\.com$/.test(host)) return { content: `**${title}**\n${text}`.slice(0, 1900) };
   if (/webhook\.office\.com$|\.logic\.azure\.com/.test(host)) return { '@type': 'MessageCard', '@context': 'https://schema.org/extensions', summary: title, title, text };
-  return { title, text, source: 'Claude Mini Player' };
+  return { title, text, source: 'Mirror for Claude' };
 }
 function postJson(url, body, headers = {}) {
   return new Promise((resolve) => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Mini Player in a small app window, on Windows, macOS and Linux.
+// Mirror for Claude in a small app window, on Windows, macOS and Linux.
 // Plain Node (18 or newer), nothing to install. A tiny web server on this
 // computer only (127.0.0.1, secret key in the address) serves one page,
 // which opens as an app window in Chrome, Edge, Brave or Chromium (or in the
@@ -364,7 +364,7 @@ let kickAll = null;
 // The player's app window to the front (Ctrl+Alt+M and the others open it).
 function raiseAppWindow() {
   if (process.platform !== 'win32') return;
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'vscode_button', 'keys_windows.ps1'), '-Raise', 'Claude Mini Player', '-Exe', path.basename(findAppBrowser().path || 'chrome.exe').replace(/\.exe$/i, '')], { windowsHide: true, timeout: 8000 }, () => {});
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'vscode_button', 'keys_windows.ps1'), '-Raise', 'Mirror for Claude', '-Exe', path.basename(findAppBrowser().path || 'chrome.exe').replace(/\.exe$/i, '')], { windowsHide: true, timeout: 8000 }, () => {});
 }
 
 // A picture or file for the next message (pasted, chosen, dropped or snipped in
@@ -454,6 +454,12 @@ async function main() {
   }).replace('{{i18n}}', () => {
     // The page's words in other languages (web_i18n.json; English is the key).
     try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8'))).replace(/</g, '\\u003c'); } catch { return '{}'; }
+  }).replace('{{welcome}}', () => {
+    // First-run tour and the sample chat; tests turn both off (MIRROR_TEST_QUIET=1) unless they test them.
+    const quiet = process.env.MIRROR_TEST_QUIET === '1';
+    return JSON.stringify({ tour: !quiet, demo: !quiet });
+  }).replace('{{welcomejs}}', () => {
+    try { return fs.readFileSync(path.join(__dirname, 'mirror_web_welcome.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   const pageGz = require('zlib').gzipSync(Buffer.from(page), { level: 9 });
   const pageTag = `"${crypto.createHash('sha1').update(page).digest('hex').slice(0, 20)}"`;
@@ -475,6 +481,7 @@ async function main() {
   const lanFile = file('lan.json');
   const lanSaved = () => readJson(lanFile) || {};
   const lanSave = (patch) => { try { writeJson(lanFile, { ...lanSaved(), ...patch }); } catch (e) { note(`phone over Wi-Fi: could not save (${e.message})`); } };
+  const net = { ok: true };   // internet on this computer (netCheck below)
   const lanToken = () => { let k = lanSaved().token; if (!/^[0-9a-f]{48}$/.test(String(k || ''))) { k = crypto.randomBytes(24).toString('hex'); lanSave({ token: k }); } return k; };
   async function lanOn() {
     if (lan.on) return { ok: true };
@@ -564,7 +571,7 @@ async function main() {
     const link = `${url}/?t=${remoteToken()}`;
     const sum = crypto.createHash('sha256').update(link).digest('hex').slice(0, 16);
     if (remoteSaved().sent === sum) return;
-    notify.postJson(`${(process.env.MIRROR_NTFY_URL || 'https://ntfy.sh').replace(/\/$/, '')}/${encodeURIComponent(topic)}`, 'Tap to open Claude Mini Player. Works on mobile data and any Wi-Fi.', { Title: 'Claude Mini Player remote', Click: link, Tags: 'iphone', Priority: '3' })
+    notify.postJson(`${(process.env.MIRROR_NTFY_URL || 'https://ntfy.sh').replace(/\/$/, '')}/${encodeURIComponent(topic)}`, 'Tap to open Mirror for Claude. Works on mobile data and any Wi-Fi.', { Title: 'Mirror for Claude: phone link', Click: link, Tags: 'iphone', Priority: '3' })
       .then((ok) => { note(`remote: link ${ok ? 'sent to the phone' : 'could not be sent to the phone'}`); if (ok) remoteSave({ sent: sum }); });
   }
   // A tunnel left over from a copy that crashed is ended before a new one starts.
@@ -702,7 +709,7 @@ async function main() {
     const sum = crypto.createHash('sha256').update(link).digest('hex').slice(0, 16);
     if (remoteSaved().pushed === sum) return;
     remoteSave({ pushed: sum });
-    pushOut('address', 'Claude Mini Player', 'Ready on this phone. Tap to open.', { tag: 'mirror-address' });
+    pushOut('address', 'Mirror for Claude', 'Ready on this phone. Tap to open.', { tag: 'mirror-address' });
   }
   function pushWatch() {
     let st; try { st = state(); } catch (e) { if (pushWatch.lastErr !== e.message) { pushWatch.lastErr = e.message; note(`push: could not read the state (${e.message})`); } return; }
@@ -775,17 +782,20 @@ async function main() {
       const k = encodeURIComponent(String(key));
       res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' });
       return res.end(JSON.stringify({
-        name: 'Claude Mini Player', short_name: 'Claude Player', id: '/', start_url: `/?t=${k}`, scope: '/', display: 'standalone', orientation: 'portrait',
+        name: 'Mirror for Claude', short_name: 'Mirror', id: '/', start_url: `/?t=${k}`, scope: '/', display: 'standalone', orientation: 'portrait',
         background_color: '#252526', theme_color: '#252526', description: 'See and answer Claude from your phone.',
-        icons: [192, 512].flatMap((s) => [{ src: `/icon-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any' }, { src: `/icon-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'maskable' }]),
+        icons: [192, 512].flatMap((s) => [{ src: `/logo-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any' }, { src: `/icon-${s}.png?t=${k}`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'maskable' }]),
       }));
     }
+    if (req.method === 'GET' && u.pathname === '/badge-96.png') { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.maskPng(96)); }
+    const round = /^\/logo-(32|96|192|512)\.png$/.exec(u.pathname);
+    if (req.method === 'GET' && round) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.roundPng(Number(round[1]))); }
     const icon = /^\/icon-(96|192|512)\.png$/.exec(u.pathname);
     if (req.method === 'GET' && icon) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.png(Number(icon[1]))); }
     if (req.method === 'GET' && u.pathname === '/push') return sendJson(200, { publicKey: webpush.keys(pushFile).publicKey, count: webpush.list(pushFile).length });
     if (req.method === 'GET' && u.pathname === '/ping') return sendJson(200, { ok: true, pid: process.pid });
     // What a QR code opens. On Android the scanner hands it to the browser, which
-    // follows this redirect into the Claude Remote app with the link filled in and
+    // follows this redirect into the Mirror for Claude app with the link filled in and
     // connects (no paste); without the app, or on any other phone, the player page.
     if (req.method === 'GET' && u.pathname === '/open') {
       const player = `${via === 'remote' ? 'https' : 'http'}://${host}/?t=${encodeURIComponent(String(key))}`;
@@ -795,17 +805,17 @@ async function main() {
       res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
       return res.end();
     }
-    // The Claude Remote app itself (android/build_apk.js puts it in dist/), so a
+    // The Mirror for Claude app itself (android/build_apk.js puts it in dist/), so a
     // phone without it installs it straight from this player ("Open app" bar).
-    if (req.method === 'GET' && u.pathname === '/claude-remote.apk') {
+    if (req.method === 'GET' && (u.pathname === '/mirror-for-claude.apk' || u.pathname === '/claude-remote.apk')) {
       const dist = path.join(__dirname, 'dist');
-      let apk = null; try { apk = fs.readdirSync(dist).filter((f) => /^claude-remote-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop(); } catch {}
+      let apk = null; try { apk = fs.readdirSync(dist).filter((f) => /^(mirror-for-claude|claude-remote)-[\d.]+\.apk$/.test(f)).sort((a, b) => a.replace(/^\D+/, '').localeCompare(b.replace(/^\D+/, ''), undefined, { numeric: true })).pop(); } catch {}
       if (!apk) return sendJson(404, { error: 'The app is not built on this computer yet (node android/build_apk.js).' });
       const data = fs.readFileSync(path.join(dist, apk));
       res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${apk}"`, 'Content-Length': data.length, 'Cache-Control': 'no-store' });
       return res.end(data);
     }
-    if (req.method === 'GET' && u.pathname === '/state') return sendJson(200, state());
+    if (req.method === 'GET' && u.pathname === '/state') return sendJson(200, { ...state(), online: net.ok });
     if (req.method === 'GET' && (u.pathname === '/events' || u.pathname === '/alerts')) {
       // no-transform / X-Accel-Buffering: tunnels and proxies pass each event at once.
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
@@ -835,7 +845,7 @@ async function main() {
         const topic = String(data.topic || '').trim();
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(topic)) return sendJson(200, { ok: false, error: 'Type your ntfy topic first (letters, digits, - and _).' });
         const base = (process.env.MIRROR_NTFY_URL || 'https://ntfy.sh').replace(/\/$/, '');
-        const ok = await require('./notify.js').postJson(`${base}/${encodeURIComponent(topic)}`, 'This is a test alert from the Claude Mini Player.', { Title: 'Mini player test', Priority: '4', Tags: 'warning' });
+        const ok = await require('./notify.js').postJson(`${base}/${encodeURIComponent(topic)}`, 'This is a test alert from Mirror for Claude.', { Title: 'Mirror for Claude test', Priority: '4', Tags: 'warning' });
         note(`ntfy test ${ok ? 'sent' : 'failed'}`);
         return sendJson(200, ok ? { ok: true } : { ok: false, error: 'ntfy.sh could not be reached.' });
       }
@@ -904,7 +914,7 @@ async function main() {
         if (data.action === 'test') {
           if (Date.now() - pushTestAt < 3000) return sendJson(200, { ok: false, error: 'Wait a moment before sending another test.' });
           pushTestAt = Date.now();
-          try { const r = await webpush.send(pushFile, { kind: 'test', title: 'Claude Mini Player', body: 'Test notification: sound and vibration work.', tag: 'mirror-test', link: pushLink(), at: Date.now() }); note(`push test: sent ${r.sent}, failed ${r.failed}, removed ${r.removed}`); return sendJson(200, { ok: r.sent > 0, ...r, error: r.sent ? '' : 'No device got it.' }); } catch (e) { return sendJson(200, { ok: false, error: e.message }); }
+          try { const r = await webpush.send(pushFile, { kind: 'test', title: 'Mirror for Claude', body: 'Test notification: sound and vibration work.', tag: 'mirror-test', link: pushLink(), at: Date.now() }); note(`push test: sent ${r.sent}, failed ${r.failed}, removed ${r.removed}`); return sendJson(200, { ok: r.sent > 0, ...r, error: r.sent ? '' : 'No device got it.' }); } catch (e) { return sendJson(200, { ok: false, error: e.message }); }
         }
         return sendJson(400, { error: 'unknown action' });
       }
@@ -951,7 +961,7 @@ async function main() {
     };
   }
   function push(client) {
-    let text; try { text = JSON.stringify(client.light ? lightState() : state()); } catch (e) { note(`state failed: ${e.message}`); return; }
+    let text; try { text = JSON.stringify({ ...(client.light ? lightState() : state()), online: net.ok }); } catch (e) { note(`state failed: ${e.message}`); return; }
     if (text === client.last) return;
     client.last = text;
     client.res.write(`data: ${text}\n\n`);
@@ -967,7 +977,7 @@ async function main() {
   console.log(`MIRROR_WEB_URL ${url}`);
 
   setInterval(() => { for (const c of clients) push(c); }, 250);
-  // As fast as the mini player: Claude Code writing its record (or a hook writing a
+  // As fast as Mirror for Claude: Claude Code writing its record (or a hook writing a
   // request) sends the new picture at once, not at the next quarter second.
   let kickTimer = null;
   const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; for (const c of clients) push(c); }, 8); };

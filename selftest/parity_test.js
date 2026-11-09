@@ -196,7 +196,7 @@ const REACH = String(async function reach(cat, view) {
   await run(`ACT.webSearch()`);
   await run(`$('msg').value = 'Look at this'; sendMessage()`); await sleep(600);
   const sent = gotRequests.find((r) => r.text);
-  check('send with a picture and web browsing: the same words as the Windows player', sent && /^Look at this\n\nPlease browse the web for this\.\n\nAttached from the mini player \(open these files to see them\):\n- .*dot\.png$/.test(sent.text), sent && sent.text);
+  check('send with a picture and web browsing: the same words as the Windows player', sent && /^Look at this\n\nPlease browse the web for this\.\n\nAttached from Mirror for Claude \(open these files to see them\):\n- .*dot\.png$/.test(sent.text), sent && sent.text);
   check('after sending, the chips are gone', (await run(`document.querySelectorAll('#attached .achip').length`)) === 0);
   await run(`ACT.stop()`); await sleep(400);
   check('Stop: asks the add-on to press Escape in Claude\'s box', gotRequests.some((r) => r.key === 'escape' && r.text === ''));

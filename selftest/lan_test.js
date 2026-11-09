@@ -63,7 +63,7 @@ const json = (r) => { try { return JSON.parse(r.body); } catch { return {}; } };
     check('key and door are kept in bridge/lan.json', saved.token === lanKey && saved.port === lanPort, JSON.stringify(saved));
     // ---- what the phone can do
     r = await PH('/');
-    check('phone: the page opens with its key', r.status === 200 && /Claude Mini Player/.test(r.body), r.status);
+    check('phone: the page opens with its key', r.status === 200 && /Mirror for Claude/.test(r.body), r.status);
     r = await PH('/state');
     check('phone: sees the chats', r.status === 200 && json(r).chats.length >= 1, r.status);
     r = await PH(`/?t=${key}`);
@@ -157,7 +157,7 @@ const json = (r) => { try { return JSON.parse(r.body); } catch { return {}; } };
     const page = (await C('/')).body;
     check('page: Phone over Wi-Fi and Phone anywhere items are not limited to this computer', /id: 'phone', label: t\('   Phone over Wi-Fi \(QR code\)…'\)/.test(page) && !/onThisComputer \? \[\{ id: 'phone'/.test(page) && /qrbox/.test(page));
     check('page: a phone is asked before turning off its own connection', /cutsMeOff\(phoneSheet\.last \|\| \{\}, 'lan'\)/.test(page) && /cutsMeOff\(remoteSheet\.last \|\| \{\}, 'remote'\)/.test(page));
-    check('page: Log out item only inside the Claude Remote app', /inApp && window\.ClaudeRemoteApp\.logout \?/.test(page));
+    check('page: Log out item only inside the Mirror for Claude app', /inApp && window\.ClaudeRemoteApp\.logout \?/.test(page));
     // ---- the firewall verdict and the phone seen are reported to the page
     const st = json(await C('/lan'));
     check('on: the firewall check is reported', st.firewall && typeof st.firewall.verdict === 'string', JSON.stringify(st.firewall));

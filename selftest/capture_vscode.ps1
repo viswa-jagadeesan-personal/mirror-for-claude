@@ -1,5 +1,5 @@
 # Takes a picture of the VS Code window only (to compare Claude's panel with
-# the mini player). VS Code is brought to the front for a moment and the
+# Mirror for Claude). VS Code is brought to the front for a moment and the
 # window that was in front is put back afterwards.
 # With -ScrollToEnd the conversation in Claude's panel (at the right of the
 # window) is first scrolled to its newest line with the mouse wheel; the

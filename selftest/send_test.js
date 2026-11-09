@@ -1,4 +1,4 @@
-// Speed test of sending from the mini player to Claude in VS Code, and of the
+// Speed test of sending from Mirror for Claude to Claude in VS Code, and of the
 // way back (how soon the player shows a message VS Code has accepted).
 //
 //   node send_test.js <rounds> <image file> <document file> [focusDelayMs] [pasteDelayMs] [kinds]
@@ -76,7 +76,7 @@ function recordTail(file, bytes) {
       number++;
       const tag = `Speed test ${run}-${number}`;
       const before = logLines().length;
-      const request = { text: `${tag} (${kind}, round ${round}). Only a timing test from the mini player; no reply needed.` };
+      const request = { text: `${tag} (${kind}, round ${round}). Only a timing test from Mirror for Claude; no reply needed.` };
       if (kind === 'image') request.files = [image];
       if (kind === 'document') request.files = [documentFile];
       if (focusDelayMs) request.focusDelayMs = focusDelayMs;

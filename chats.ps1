@@ -90,6 +90,8 @@ namespace MiniPlayerChats {
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        static readonly System.Text.RegularExpressions.Regex PlayerTitle = new System.Text.RegularExpressions.Regex(
+            "^(\\(!\\) |\\u273B )?(Mirror for Claude|Claude Mini Player)( TEST)?( \\(bar\\)| settings)?$");
         // First visible window (not one of this program's own) whose title
         // has both pieces of text, ignoring case.
         public static IntPtr Find(string a, string b) {
@@ -101,7 +103,10 @@ namespace MiniPlayerChats {
                 if (owner == me) return true;
                 StringBuilder t = new StringBuilder(512); GetWindowText(h, t, 512);
                 string s = t.ToString();
-                if (s.Length == 0 || s.StartsWith("Claude Mini Player")) return true;
+                // Another copy of the player (its exact window titles, also the browser
+                // player's "(!) " / star forms). Not "Mirror for Claude notes - ... - Visual
+                // Studio Code": an editor tab may start with the product's name (2026-11-09).
+                if (s.Length == 0 || PlayerTitle.IsMatch(s)) return true;
                 if (s.IndexOf(a, StringComparison.OrdinalIgnoreCase) >= 0 && (b.Length == 0 || s.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0)) { found = h; return false; }
                 return true;
             }, IntPtr.Zero);
@@ -155,7 +160,7 @@ $chatsJump = {
 }
 
 # ---------------------------------------------------------------- sending to a terminal or another editor
-# VS Code chats go through the Mini Player add-on (mini_player.ps1). A chat
+# VS Code chats go through the Mirror for Claude add-on (mini_player.ps1). A chat
 # running in a terminal (entrypoint "cli"), or in an editor without that
 # add-on (JetBrains, Cursor, ...), gets the message pasted into its own
 # window: forward, paste, Enter; your clipboard and window are put back.
@@ -555,7 +560,7 @@ $script:tinyOn = $false; $script:tinyGlance = $false; $script:tinyLeftAt = $null
 $tinyWin = New-Object System.Windows.Window
 $tinyWin.WindowStyle = 'None'; $tinyWin.AllowsTransparency = $true; $tinyWin.Background = [System.Windows.Media.Brushes]::Transparent
 $tinyWin.Topmost = $true; $tinyWin.ShowInTaskbar = $false; $tinyWin.ResizeMode = 'NoResize'; $tinyWin.SizeToContent = 'WidthAndHeight'
-$tinyWin.ShowActivated = $false; $tinyWin.Title = 'Claude Mini Player (bar)'
+$tinyWin.ShowActivated = $false; $tinyWin.Title = 'Mirror for Claude (bar)'
 $tinyBorder = New-Object System.Windows.Controls.Border
 $tinyBorder.Background = & $featBrush '#F0141414'; $tinyBorder.BorderBrush = & $featBrush '#FF3A3A3A'; $tinyBorder.BorderThickness = 1
 $tinyBorder.CornerRadius = 13; $tinyBorder.Height = 26; $tinyBorder.MinWidth = 44; $tinyBorder.Padding = '11,0,11,0'; $tinyBorder.Cursor = 'Hand'

@@ -1,4 +1,4 @@
-// No leftovers on the phone: the Claude Remote app tests wipe the app (pm clear)
+// No leftovers on the phone: the Mirror for Claude app tests wipe the app (pm clear)
 // and end with "Forget this computer". Afterwards the app is connected again to
 // the person's REAL player (its Phone over Wi-Fi link, from the real bridge),
 // exactly as scanning its QR code would, so opening the app goes straight to the

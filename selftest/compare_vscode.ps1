@@ -4,8 +4,8 @@
 # checks that every colour covering more than 0.5% of the player is also
 # used by Claude's panel (within 4 steps per channel). Colours of parts VS
 # Code does not have (the chat list, phase tags) are named and kept apart.
-#   powershell -File compare_vscode.ps1 -OutDir <folder> [-PlayerTitle 'Claude Mini Player']
-param([string]$OutDir = "$env:TEMP\mini_player_rig\data", [string]$PlayerTitle = 'Claude Mini Player TEST', [switch]$NoCapture)
+#   powershell -File compare_vscode.ps1 -OutDir <folder> [-PlayerTitle 'Mirror for Claude']
+param([string]$OutDir = "$env:TEMP\mini_player_rig\data", [string]$PlayerTitle = 'Mirror for Claude TEST', [switch]$NoCapture)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $here = $PSScriptRoot
 New-Item -ItemType Directory -Force $OutDir | Out-Null

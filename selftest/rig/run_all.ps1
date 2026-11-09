@@ -1,11 +1,11 @@
-# Runs every test of the mini player, on a separate TEST copy of it.
+# Runs every test of Mirror for Claude, on a separate TEST copy of it.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "<player folder>\selftest\rig\run_all.ps1"
 #
 # The test copy is built from the real player's file (or from -Source), in a
 # temporary folder. It follows a made-up conversation record, cannot press
 # keys, cannot bring VS Code forward and makes no sound, so nothing is sent
-# to Claude. Its window ("Claude Mini Player TEST") shows at the top-left of
+# to Claude. Its window ("Mirror for Claude TEST") shows at the top-left of
 # the screen while the tests run and is closed at the end.
 #
 #   replay   real entries from your own conversation records are read by the

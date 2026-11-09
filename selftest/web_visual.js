@@ -153,7 +153,7 @@ const AUDIT = String(function audit() {
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     const big = parseFloat(cs.fontSize) >= 18.66 || (parseFloat(cs.fontSize) >= 14 && +cs.fontWeight >= 700);
     // Signs drawn as letters (the star, the spinner, state signs) are pictures: 3:1 (WCAG 1.4.11).
-    const sign = el.matches('.logo, .sig, .copy');
+    const sign = el.matches('.logo, .logo *, .sig, .copy');
     const need = big || sign ? 3 : 4.5;
     const key = name(el).slice(0, 30) + cs.color;
     if (ratio < worst) { worst = ratio; worstWhat = name(el); }
@@ -187,7 +187,7 @@ const AUDIT = String(function audit() {
 async function main() {
   // The page's own script must at least be valid (a broken string once stopped
   // the whole page from drawing anything).
-  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { const main = html.slice(html.indexOf('<script>') + 8); new Function(main.slice(0, main.indexOf('</script>')).replace('{{i18n}}', '{}')); new Function(fs.readFileSync(path.join(root, 'mirror_web_more.js'), 'utf8')); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
+  { const html = fs.readFileSync(path.join(root, 'mirror_web.html'), 'utf8'); try { const main = html.slice(html.indexOf('<script>') + 8); new Function(main.slice(0, main.indexOf('</script>')).replace('{{i18n}}', '{}').replace('{{welcome}}', '{}')); new Function(fs.readFileSync(path.join(root, 'mirror_web_more.js'), 'utf8')); new Function(fs.readFileSync(path.join(root, 'mirror_web_welcome.js'), 'utf8')); } catch (e) { console.log('FAIL  the page script does not even parse: ' + e.message); console.log('web visual: 1 checks, 1 failed'); return 1; } }
   const browser = smart.findBrowser();
   if (!browser) { console.log('SKIP  No Chrome or Edge found'); return 0; }
   if (typeof WebSocket === 'undefined') { console.log('SKIP  needs Node 22 or newer (built-in WebSocket)'); return 0; }

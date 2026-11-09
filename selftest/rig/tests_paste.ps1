@@ -277,7 +277,7 @@ try {
     [void](Rig ('$ui.MessageInput.Text = "Look at these"; ' + $safeSend))
     Start-Sleep -Milliseconds 400
     $sent = if (Test-Path $req) { ([System.IO.File]::ReadAllText($req, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).text } else { '' }
-    Check 'send: the message keeps the typed words and lists every attached file by its full path' ($sent -match '^Look at these' -and $sent.Contains($odd) -and $sent.Contains($pic) -and $sent -match 'Attached from the mini player') $sent
+    Check 'send: the message keeps the typed words and lists every attached file by its full path' ($sent -match '^Look at these' -and $sent.Contains($odd) -and $sent.Contains($pic) -and $sent -match 'Attached from Mirror for Claude') $sent
     Check 'send: the box and the attachments are cleared after sending' ((Box).files.Count -eq 0) "$((Box) | ConvertTo-Json -Compress)"
     Reset-Box
     Set-Clip { param($o) $o.SetImage([System.Windows.Media.Imaging.BitmapFrame]::Create((Sample-Picture 64 64), 'None', 'OnLoad')) }

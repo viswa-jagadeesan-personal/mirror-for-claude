@@ -1,8 +1,8 @@
-# Full self-check of the mini player's question box and its answer helper.
+# Full self-check of Mirror for Claude's question box and its answer helper.
 # It only ever uses SAMPLE questions and questions with a "selftest-" id that
 # this script creates itself; it cannot answer a question Claude really asks.
 #
-# Run it (the mini player must be open):
+# Run it (Mirror for Claude must be open):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "<player folder>\selftest\run_selftest.ps1"
 # It prints one line per check and a count of failures at the end.
 param([switch]$Pictures)

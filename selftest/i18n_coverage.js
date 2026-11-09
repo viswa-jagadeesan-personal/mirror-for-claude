@@ -13,7 +13,7 @@ const keys = Object.keys(words.de);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const pats = keys.filter((k) => /\{\w+\}/.test(k)).map((k) => new RegExp('^' + esc(k).replace(/\\\{\w+\\\}/g, '(.+?)') + '$', 's'));
 // Allowed to stay as they are: names, not words.
-const KEEP = /^(\(\w+\)|Claude( Code| Mini Player( TEST)?( \(bar\))?)?|VS Code|Visual Studio Code|GitHub|Opus.*|Sonnet.*|Haiku.*|Fable.*|claude-[\w.-]+|English|Deutsch|Espa.ol|Portugu.s|Fran.ais|ntfy|Slack|Discord|Teams|PDF|Markdown|Ctrl\+[\w+]+|>_|\/\w+.*|[\w.-]+\.(js|ps1|json|md|txt|html|css|py)|[A-Z]:\\.*|\$[\d.]+.*|[\d\s.:%$KMB()-]+)$/;
+const KEEP = /^(\(\w+\)|Claude( Code)?|Mirror for Claude( TEST)?( \(bar\))?|VS Code|Visual Studio Code|GitHub|Opus.*|Sonnet.*|Haiku.*|Fable.*|claude-[\w.-]+|English|Deutsch|Espa.ol|Portugu.s|Fran.ais|ntfy|Slack|Discord|Teams|PDF|Markdown|Ctrl\+[\w+]+|>_|\/\w+.*|[\w.-]+\.(js|ps1|json|md|txt|html|css|py)|[A-Z]:\\.*|\$[\d.]+.*|[\d\s.:%$KMB()-]+)$/;
 // In a language: its own translations (and their {name} shapes) count as covered, also when
 // several are joined with ': ', ' · ' or ' | ' (the info line, a tag and its sentence).
 const tab = langArg ? words[langArg] || {} : {};

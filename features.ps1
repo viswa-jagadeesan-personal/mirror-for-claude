@@ -1,4 +1,4 @@
-# Extras for the mini player: alerts, the permission box, the dashboard,
+# Extras for Mirror for Claude: alerts, the permission box, the dashboard,
 # settings, views, themes, hotkeys, snip, quick prompts and plugins.
 #
 # mini_player.ps1 dot-sources this file just before the window is shown, so
@@ -193,8 +193,8 @@ $featAlert = {
             if (-not $script:featTray) {
                 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
                 $script:featTray = New-Object System.Windows.Forms.NotifyIcon
-                $script:featTray.Icon = [System.Drawing.SystemIcons]::Information
-                $script:featTray.Text = 'Claude Mini Player'
+                $script:featTray.Icon = $(try { New-Object System.Drawing.Icon (Join-Path $dir 'web_assets\logo.ico'), 32, 32 } catch { [System.Drawing.SystemIcons]::Information })
+                $script:featTray.Text = 'Mirror for Claude'
                 $script:featTray.Add_BalloonTipClicked({ & $featShowPlayer })
                 $script:featTray.Add_Click({ & $featShowPlayer })
             }
@@ -771,7 +771,7 @@ $featOpenDash = {
 # ---------------------------------------------------------------- settings window
 $featSetXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Mini Player Settings" Width="440" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
+        Title="Mirror for Claude settings" Width="440" SizeToContent="Height" Topmost="True" Background="#FF252526" FontFamily="Segoe UI"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen" MaxHeight="820">
   <Window.Resources>
     <!-- Words wrap (German, French ... are longer than English); the walker translates Content, the template shows it. -->
@@ -901,7 +901,7 @@ $featOpenSettings = {
             $script:featCfg = @{} + $old
             foreach ($k in 'sound', 'toast', 'flash', 'nudge', 'speak') { $script:featCfg[$k] = $false }
             $script:featCfg.ntfy = $script:featSetWin.FindName('Ntfy').Text
-            & $featAlert 'Mini player test' 'This is a test alert from the Claude Mini Player.' -Test
+            & $featAlert 'Mirror for Claude test' 'This is a test alert from Mirror for Claude.' -Test
             $script:featCfg = $old
         })
     $w.FindName('Save').Add_Click({

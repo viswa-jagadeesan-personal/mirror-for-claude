@@ -1,4 +1,4 @@
-// The Claude Remote app's own alert sound: a short two-note chime made here as a
+// The Mirror for Claude app's own alert sound: a short two-note chime made here as a
 // WAV (no sound files to ship). The app plays it through its alert channel, so
 // alerts ring even when the phone's default notification tone is set to None
 // (seen on the Redmi on 2026-11-08: notification_sound=null, every app using

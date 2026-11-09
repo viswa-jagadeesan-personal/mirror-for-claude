@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sets up the Claude Mini Player on this computer (Windows, macOS, Linux).
+// Sets up Mirror for Claude on this computer (Windows, macOS, Linux).
 // Plain Node 18 or newer; nothing to download.
 //
 //   node install.js              set up (safe to run again; also after moving the folder)
@@ -145,7 +145,7 @@ function zip(entries) {
   return Buffer.concat([...parts, ...central, end]);
 }
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function addonFiles() { return fs.readdirSync(addonDir).filter((n) => /\.(js|json|ps1|md)$/i.test(n)); }
+function addonFiles() { return fs.readdirSync(addonDir).filter((n) => /\.(js|json|ps1|md|png)$/i.test(n)); }
 function buildVsix() {
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
@@ -170,10 +170,11 @@ function buildVsix() {
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
-  </Assets>
+${addon.icon ? `    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${xml(addon.icon)}" Addressable="true" />
+` : ''}  </Assets>
 </PackageManifest>
 `;
-  const types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".vsixmanifest" ContentType="text/xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".ps1" ContentType="text/plain"/><Default Extension=".md" ContentType="text/markdown"/></Types>\n';
+  const types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".vsixmanifest" ContentType="text/xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".ps1" ContentType="text/plain"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".png" ContentType="image/png"/></Types>\n';
   const entries = [{ name: '[Content_Types].xml', data: types }, { name: 'extension.vsixmanifest', data: manifest }];
   for (const n of addonFiles()) entries.push({ name: `extension/${n}`, data: fs.readFileSync(path.join(addonDir, n)) });
   const out = path.join(folder, 'dist', `${addon.name}-${addon.version}.vsix`);
@@ -255,7 +256,7 @@ function uninstallAddon() {
 
 // ---------------------------------------------------------------- commands
 function install() {
-  say(`Setting up the Claude Mini Player${dryRun ? ' (dry run: nothing is written)' : ''}`);
+  say(`Setting up Mirror for Claude${dryRun ? ' (dry run: nothing is written)' : ''}`);
   say(`  player folder: ${folder}`);
   say(`  Claude's folder: ${configDir}`);
   const major = Number(process.versions.node.split('.')[0]);
@@ -272,14 +273,14 @@ function install() {
   if (!has('--no-addon')) installAddon(buildVsix());
   say('');
   say('Done. Open a player:');
-  if (process.platform === 'win32') say('  - Windows window player: the "Mini Player" button in VS Code\'s status bar');
+  if (process.platform === 'win32') say('  - Windows window player: the "Mirror for Claude" button in VS Code\'s status bar');
   say('  - window player (any system): node mirror_web.js');
   say('  - terminal player:            node mirror.js');
   say('Check the setup any time with: node install.js --check');
 }
 
 function uninstall() {
-  say(`Taking the Claude Mini Player out${dryRun ? ' (dry run: nothing is written)' : ''}`);
+  say(`Taking Mirror for Claude out${dryRun ? ' (dry run: nothing is written)' : ''}`);
   const { settings, raw } = loadSettings();
   const removed = removeOurHooks(settings);
   if (removed) { saveSettings(settings, raw); say(`  ${OK} ${removed} hook(s) removed from ${settingsFile}`); } else say(`  ${OK} no player hooks in ${settingsFile}`);
@@ -291,7 +292,7 @@ function uninstall() {
 function check() {
   let bad = 0;
   const line = (ok, text, fix) => { say(`  ${ok === true ? OK : ok === 'warn' ? WARN : BAD} ${text}`); if (ok !== true && fix) say(`      fix: ${fix}`); if (ok === false) bad++; };
-  say('Checking the Claude Mini Player setup');
+  say('Checking Mirror for Claude setup');
   const major = Number(process.versions.node.split('.')[0]);
   line(major >= 18, `Node.js ${process.version}`, 'install Node.js 18 or newer from https://nodejs.org');
   // Update available? (the version on GitHub; skipped offline, or with MIRROR_NO_UPDATE_CHECK=1)
@@ -350,7 +351,7 @@ function check() {
     const v = found.map((n) => n.slice(addonId.length + 1).replace(/-.*$/, '')).sort(newer).pop();
     line(v === addon.version ? true : 'warn', `${ed.name} add-on ${v}${v === addon.version ? '' : ` (this folder has ${addon.version})`}`, 'node install.js, then reload the editor window');
   }
-  if (!anyEditor) line('warn', 'editor add-on not installed (optional: Mini Player button and sending from the player)', 'node install.js');
+  if (!anyEditor) line('warn', 'editor add-on not installed (optional: Mirror button and sending from the player)', 'node install.js');
   // Players this computer can run.
   if (process.platform === 'win32') line(fs.existsSync(path.join(folder, 'start.ps1')) ? true : 'warn', 'Windows window player available (start.ps1)');
   line(fs.existsSync(path.join(folder, 'mirror_web.js')) && fs.existsSync(path.join(folder, 'mirror_web.html')) ? true : false, 'window player for any system available (node mirror_web.js)');
@@ -384,7 +385,7 @@ function report() {
   for (const k of ['ntfy', 'webhookUrl']) if (settings[k]) settings[k] = '(set, hidden)';
   const checkOut = spawnSync(process.execPath, [__filename, '--check'], { encoding: 'utf8', timeout: 60000, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } });
   const ver = (cmd, a) => { try { return spawnSync(cmd, a, { encoding: 'utf8', timeout: 10000, windowsHide: true }).stdout.trim().split('\n')[0]; } catch { return '(not found)'; } };
-  const info = [`Claude Mini Player ${product.version || ''} report, ${new Date().toISOString()}`, `system: ${os.type()} ${os.release()} ${os.arch()}`, `node: ${process.version}`, `git: ${ver('git', ['--version'])}`,
+  const info = [`Mirror for Claude ${product.version || ''} report, ${new Date().toISOString()}`, `system: ${os.type()} ${os.release()} ${os.arch()}`, `node: ${process.version}`, `git: ${ver('git', ['--version'])}`,
     `player folder: ${folder}`, `Claude folder: ${configDir}`, `add-on: ${addonId} ${addon.version}`].join('\n');
   const entries = [
     { name: 'about.txt', data: info },
@@ -396,7 +397,7 @@ function report() {
   const dl = process.env.MIRROR_DOWNLOADS || path.join(os.homedir(), 'Downloads');
   fs.mkdirSync(dl, { recursive: true });
   const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');
-  const out = path.join(dl, `Claude Mini Player report ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}.zip`);
+  const out = path.join(dl, `Mirror for Claude report ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}.zip`);
   fs.writeFileSync(out, zip(entries));
   say(`${OK} Report saved (secrets removed): ${out}`);
   say('  Look inside before sharing it; nothing was sent anywhere.');

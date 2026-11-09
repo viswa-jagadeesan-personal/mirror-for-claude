@@ -110,5 +110,14 @@ Check 'settings are written to settings.json' (@($saved.prompts).Count -eq 2 -an
 Start-Sleep -Milliseconds 500
 $bad = if (Test-Path $featLog) { @(Get-Content $featLog | Where-Object { $_ -notmatch 'features loaded|plugin loaded|chats loaded|chat list: scanner started|tiny bar: on|chat list: brought forward|copy buttons loaded|sent to the window of|smart helpers loaded|task summary: |smart alert: |undo: \{' }) } else { @() }
 Check 'features.log has no problems' ($bad.Count -eq 0) ($bad -join ' / ')
+# The brand: logo in the top bar (16 px, drawn), as the window's icon, and on any window opened later (settings).
+$r = RigJson '$m = $window.FindName("LogoMark"); @{ src = [bool]$m.Source; w = $m.ActualWidth; h = $m.ActualHeight; pw = $(if ($m.Source) { $m.Source.PixelWidth } else { 0 }); icon = [bool]$window.Icon; title = $window.Title } | ConvertTo-Json -Compress'
+Check 'brand: logo in the top bar, 16 x 16, from the 64 px picture' ($r.src -and $r.w -eq 16 -and $r.h -eq 16 -and $r.pw -eq 64) "$r"
+Check 'brand: logo is the window icon (taskbar, Alt+Tab)' ($r.icon) "$r"
+Check 'brand: window title is the product name' ($r.title -match '^Mirror for Claude') "$r"
+$r = RigJson '$w = New-Object System.Windows.Window; $w.Width = 120; $w.Height = 80; $w.ShowActivated = $false; $w.Left = -2000; $w.Show(); $w.Dispatcher.Invoke([Action]{ }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle); $ok = [bool]$w.Icon; $w.Close(); @{ icon = $ok } | ConvertTo-Json -Compress'
+Check 'brand: any window opened later gets the logo icon too' ($r.icon) "$r"
+$r = RigJson '$p = & $trayDraw "#3794FF"; $b = $p.icon.ToBitmap(); $c = $b.GetPixel(8, 8); $d = $b.GetPixel(24, 24); $b.Dispose(); @{ logo = "$($c.R),$($c.G),$($c.B)"; dot = "$($d.R),$($d.G),$($d.B)" } | ConvertTo-Json -Compress'
+Check 'brand: tray icon is the logo with the state dot' ($r.logo -eq '217,119,87' -and $r.dot -eq '55,148,255') "$r"
 Check 'no new errors in the error log' ((ErrSize) -eq $errBefore) "error log grew: $(if (Test-Path $errLog) { Get-Content $errLog -Tail 5 })"
 Summary 'features'

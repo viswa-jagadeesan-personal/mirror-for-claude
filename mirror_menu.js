@@ -25,7 +25,29 @@ function create(ctx) {
   const t = (s, v) => ctx.t(s, v);
   const actions = catalog.catalog.actions;
   const list = () => PLACES.flatMap(([place, name]) => [{ head: t(name) }, ...actions.filter((a) => a.place === place).map((a) => ({ a }))]);
-  const settingsList = () => catalog.catalog.groups.flatMap((g) => [{ head: t(g.label) }, ...catalog.catalog.settings.filter((s) => s.group === g.id).map((s) => ({ s }))]);
+  // Simpler Settings (Phase 3): the 8 basic ones first, the rest after "Show all settings";
+  // / finds a setting, r puts the chosen one back to its default, R all of them.
+  const S = catalog.catalog.settings;
+  const isBasic = (s) => !!(s.basic || (s.inline && (catalog.byKey.get(s.inline) || {}).basic));
+  const keptOnReset = (s) => s.type === 'text' || s.type === 'lines';
+  const findWords = (s) => [s.label, s.help, ...(s.choices || []).map((c) => c.label)].filter(Boolean).map((x) => `${x} ${t(x)}`).join(' ').toLowerCase();
+  const settingsList = () => {
+    if (m.sq) { const w = m.sq.toLowerCase().split(/\s+/).filter(Boolean); const hits = S.filter((s) => w.every((x) => findWords(s).includes(x))); return [{ head: `${t('Find a setting')}: ${m.sq}` }, ...(hits.length ? hits.map((s) => ({ s })) : [{ head: t('No setting matches') }])]; }
+    const more = S.filter((s) => !s.inline && !s.basic).length;
+    return [{ head: t('The basics') }, ...S.filter(isBasic).map((s) => ({ s })), { more: true, text: m.adv ? t('Show fewer settings') : t('Show all settings ({n} more)').replace('{n}', more) },
+      ...(m.adv ? catalog.catalog.groups.flatMap((g) => { const its = S.filter((s) => s.group === g.id && !isBasic(s)); return its.length ? [{ head: t(g.label) }, ...its.map((s) => ({ s }))] : []; }) : [])];
+  };
+  const openSetting = (key) => { const s = catalog.byKey.get(key); m.sq = ''; m.adv = m.adv || !(s && isBasic(s)); m.open = 'settings'; m.pick = Math.max(1, settingsList().findIndex((r) => r.s && r.s.key === key)); };
+  function resetOne(s) {
+    if (keptOnReset(s)) return say(t('Your own text is kept; Enter changes it.'));
+    const r = catalog.save({ [s.key]: s.default }); say(r.ok ? t('Back to its default.') : r.error);
+    if (r.ok && s.key === 'language' && ctx.setLanguage) ctx.setLanguage(s.default);
+  }
+  function resetAll() {
+    const patch = {}; for (const s of S) if (!keptOnReset(s)) patch[s.key] = s.default;
+    const r = catalog.save(patch); say(r.ok ? t('Settings saved.') : r.error);
+    if (r.ok && ctx.setLanguage) ctx.setLanguage(patch.language);
+  }
   const rows = () => (m.open === 'buttons' ? list() : m.open === 'settings' ? settingsList() : []);
   const say = (s) => ctx.say(s);
   const show = (title, lines) => { m.open = 'text'; m.out = [title, ...lines]; };
@@ -78,7 +100,7 @@ function create(ctx) {
 
   // ---------------------------------------------------------------- each catalog button in the terminal
   const run = {
-    chats: () => ctx.toggleChats(), settings: () => { m.open = 'settings'; m.pick = 1; }, tiny: () => ctx.toggleTiny(), close: () => ctx.quit(),
+    chats: () => ctx.toggleChats(), settings: () => { m.open = 'settings'; m.sq = ''; m.pick = 1; }, tiny: () => ctx.toggleTiny(), close: () => ctx.quit(),
     smart: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'smart'); },
     dashboard: () => {
       const d = require('./dashboard.js').of(chatFile()); const g = require('./dashboard.js').git(d.cwd);
@@ -182,7 +204,7 @@ function create(ctx) {
     if (e.kind === 'chat') { if (ctx.follow) ctx.follow(e.id); return; }
     const s = catalog.catalog.settings.find((x) => x.key === e.id); if (!s) return;
     if (s.type === 'bool' || s.type === 'flag' || s.type === 'choice') return change(s);
-    m.open = 'settings'; m.pick = settingsList().findIndex((r) => r.s && r.s.key === s.key); change(s);
+    openSetting(s.key); change(s);
   }
 
   // ---------------------------------------------------------------- drawing and keys
@@ -215,7 +237,7 @@ function create(ctx) {
     if (title) lines.push(bold(fg(C.text, title)));
     let items;
     if (m.open === 'text') { const [head, ...rest] = m.out; lines.push(bold(fg(C.text, cut(head, W)))); for (const l of rest.slice(0, Math.max(3, H - 6))) lines.push(fg(C.text, cut(l, W))); lines.push(fg(C.dimmer, m.onEnter ? t('Enter: OK   Esc: cancel') : t('Esc closes'))); return lines; }
-    if (m.open === 'buttons' || m.open === 'settings') items = rows().map((r) => r.head ? { head: r.head } : { text: r.a ? t(r.a.only === 'phoneApp' ? r.a.elsewhere : r.a.label) + (r.a && IN_BROWSER[r.a.id] ? fg(C.dimmer, '  (' + t('opens in the browser player') + ')') : '') : `${t(r.s.label)}  ${fg(C.blue, shown(r.s, settingValue(r.s)))}` });
+    if (m.open === 'buttons' || m.open === 'settings') items = rows().map((r) => r.head ? { head: r.head } : r.more ? { text: fg(C.blue, r.text) } : { text: r.a ? t(r.a.only === 'phoneApp' ? r.a.elsewhere : r.a.label) + (r.a && IN_BROWSER[r.a.id] ? fg(C.dimmer, '  (' + t('opens in the browser player') + ')') : '') : `${t(r.s.label)}  ${fg(C.blue, shown(r.s, settingValue(r.s)))}` });
     else if (m.open === 'prompts') items = [...((catalog.view().prompts) || []).map((p, i) => ({ text: `${i + 1}  ${p}` })), { text: t('Change these...') }];
     else if (m.open === 'later') items = [{ text: t('Send when this chat finishes') }, { text: t('Send at a time...') }];
     else if (m.open === 'pickSnap') items = m.snaps.map((s) => ({ text: `${new Date(s.time).toLocaleString()}  ${s.label || ''}` }));
@@ -230,6 +252,7 @@ function create(ctx) {
       else lines.push(`${i === m.pick ? fg(C.blue, '›') : ' '} ${cut(it.text, W - 3)}`);
     });
     if (m.open === 'changes') lines.push(fg(C.dimmer, t('Enter: put back this file   k: keep   Esc closes')));
+    if (m.open === 'settings') lines.push(fg(C.dimmer, cut(t('/: find   r: default   R: all defaults   Esc closes'), W)));
     return lines;
   }
   const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
@@ -256,11 +279,17 @@ function create(ctx) {
     if (!m.open) {
       if (k === '\x0b' || k === '/') { run.palette(); return true; }
       if (k === 'm') { m.open = 'buttons'; m.pick = 1; return true; }
-      if (k === 'o') { m.open = 'settings'; m.pick = 1; return true; }
+      if (k === 'o') { run.settings(); return true; }
       if (k === 'w') { run.send(); return true; }
       return false;
     }
-    if (k === '\x1b' || k === 'q') { m.open = ''; m.onEnter = null; return true; }
+    if (m.open === 'settings') {
+      if (k === '\x1b' && m.sq) { m.sq = ''; m.pick = 1; return true; }
+      if (k === '/' || k === 'f') { m.input = { label: t('Find a setting'), text: m.sq || '', done: (v) => { m.sq = v; m.pick = 1; } }; return true; }
+      if (k === 'r') { const r = rows()[m.pick]; if (r && r.s) resetOne(r.s); return true; }
+      if (k === 'R') { m.confirm = { text: `${t('Reset to defaults')}? (${t('your own texts, such as topics and prompts, are kept')}) (y/n)`, yes: resetAll }; return true; }
+    }
+    if (k === '\x1b' || k === 'q') { m.open = ''; m.onEnter = null; m.sq = ''; return true; }
     if (k === '\x1b[A' || k === 'k' && m.open !== 'changes') { move(-1); return true; }
     if (k === '\x1b[B' || k === 'j') { move(1); return true; }
     if (k === 'k' && m.open === 'changes') { const f = m.changes.files[m.pick]; if (f) { smart().keepFile(m.changes.id, f.file); m.changes = smart().changes(m.changes.id); } return true; }
@@ -268,8 +297,8 @@ function create(ctx) {
     const was = m.open;
     if (was === 'text') { m.open = ''; if (m.onEnter) { const f = m.onEnter; m.onEnter = null; f(); } return true; }
     if (was === 'buttons') { const r = rows()[m.pick]; m.open = ''; if (r && r.a && run[r.a.id]) Promise.resolve(run[r.a.id]()).catch((e) => say(e.message)); return true; }
-    if (was === 'settings') { const r = rows()[m.pick]; if (r && r.s) change(r.s); return true; }
-    if (was === 'prompts') { const p = (catalog.view().prompts || []); m.open = ''; if (m.pick < p.length) sendText(p[m.pick]); else { m.open = 'settings'; m.pick = settingsList().findIndex((r) => r.s && r.s.key === 'prompts'); } return true; }
+    if (was === 'settings') { const r = rows()[m.pick]; if (r && r.more) m.adv = !m.adv; else if (r && r.s) change(r.s); return true; }
+    if (was === 'prompts') { const p = (catalog.view().prompts || []); m.open = ''; if (m.pick < p.length) sendText(p[m.pick]); else openSetting('prompts'); return true; }
     if (was === 'later') { m.open = ''; (m.pick ? run.queueTime : run.queueFinish)(); return true; }
     if (was === 'pickSnap') { const s = m.snaps[m.pick]; m.open = ''; m.confirm = { text: `${t('Undo a task (put files back)...').replace(/\.\.\.$/, '')}: ${new Date(s.time).toLocaleString()}? (y/n)`, yes: () => { try { const r = smart().undo(s.id); say(t('Undone: {r} files put back, {d} removed.', { r: r.restored, d: r.removed })); } catch (e) { say(e.message); } } }; return true; }
     if (was === 'changes') { const f = m.changes.files[m.pick]; if (!f) return true; m.confirm = { text: `${t('Put back')} ${f.file}? (y/n)`, yes: () => { try { smart().putBack(m.changes.id, f.file); say(t('Put back') + ' ' + f.file); m.changes = smart().changes(m.changes.id); } catch (e) { say(e.message); } } }; return true; }

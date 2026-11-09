@@ -1035,7 +1035,17 @@
   "Turned off: {x}": "Desactivado: {x}",
   "Bar": "Barra",
   "Message box": "Cuadro de mensaje",
-  "Tools": "Herramientas"
+  "Tools": "Herramientas",
+  "Find a setting": "Buscar un ajuste",
+  "Show all settings ({n} more)": "Mostrar todos los ajustes ({n} más)",
+  "Show fewer settings": "Mostrar menos ajustes",
+  "No setting matches": "Ningún ajuste coincide",
+  "Reset to defaults": "Restablecer valores predeterminados",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "Valores predeterminados puestos (tus propios textos, como temas y mensajes rápidos, se conservan). Pulsa Guardar para conservarlos.",
+  "/: find   r: default   R: all defaults   Esc closes": "/: buscar   r: predeterminado   R: todo predeterminado   Esc cierra",
+  "Your own text is kept; Enter changes it.": "Tu propio texto se conserva; Enter lo cambia.",
+  "Back to its default.": "Vuelto a su valor predeterminado.",
+  "your own texts, such as topics and prompts, are kept": "tus propios textos, como temas y mensajes rápidos, se conservan"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2073,7 +2083,17 @@
   "Turned off: {x}": "Desativado: {x}",
   "Bar": "Barra",
   "Message box": "Caixa de mensagem",
-  "Tools": "Ferramentas"
+  "Tools": "Ferramentas",
+  "Find a setting": "Procurar uma configuração",
+  "Show all settings ({n} more)": "Mostrar todas as configurações (mais {n})",
+  "Show fewer settings": "Mostrar menos configurações",
+  "No setting matches": "Nenhuma configuração corresponde",
+  "Reset to defaults": "Restaurar padrões",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "Padrões preenchidos (seus próprios textos, como tópicos e mensagens rápidas, são mantidos). Toque em Salvar para mantê-los.",
+  "/: find   r: default   R: all defaults   Esc closes": "/: procurar   r: padrão   R: tudo padrão   Esc fecha",
+  "Your own text is kept; Enter changes it.": "Seu próprio texto é mantido; Enter o altera.",
+  "Back to its default.": "Voltou ao padrão.",
+  "your own texts, such as topics and prompts, are kept": "seus próprios textos, como tópicos e mensagens rápidas, são mantidos"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3111,7 +3131,17 @@
   "Turned off: {x}": "Désactivé : {x}",
   "Bar": "Barre",
   "Message box": "Zone de message",
-  "Tools": "Outils"
+  "Tools": "Outils",
+  "Find a setting": "Trouver un réglage",
+  "Show all settings ({n} more)": "Afficher tous les réglages ({n} de plus)",
+  "Show fewer settings": "Afficher moins de réglages",
+  "No setting matches": "Aucun réglage ne correspond",
+  "Reset to defaults": "Rétablir les valeurs par défaut",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "Valeurs par défaut remplies (vos propres textes, comme les sujets et les messages rapides, sont conservés). Appuyez sur Enregistrer pour les garder.",
+  "/: find   r: default   R: all defaults   Esc closes": "/ : chercher   r : par défaut   R : tout par défaut   Échap ferme",
+  "Your own text is kept; Enter changes it.": "Votre propre texte est conservé ; Entrée le modifie.",
+  "Back to its default.": "Revenu à sa valeur par défaut.",
+  "your own texts, such as topics and prompts, are kept": "vos propres textes, comme les sujets et les messages rapides, sont conservés"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4149,7 +4179,17 @@
   "Turned off: {x}": "Ausgeschaltet: {x}",
   "Bar": "Leiste",
   "Message box": "Nachrichtenfeld",
-  "Tools": "Werkzeuge"
+  "Tools": "Werkzeuge",
+  "Find a setting": "Einstellung suchen",
+  "Show all settings ({n} more)": "Alle Einstellungen zeigen ({n} weitere)",
+  "Show fewer settings": "Weniger Einstellungen zeigen",
+  "No setting matches": "Keine Einstellung passt",
+  "Reset to defaults": "Auf Standard zurücksetzen",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "Standardwerte eingetragen (eigene Texte wie Themen und Schnellnachrichten bleiben). Zum Übernehmen auf Speichern drücken.",
+  "/: find   r: default   R: all defaults   Esc closes": "/: suchen   r: Standard   R: alles Standard   Esc schließt",
+  "Your own text is kept; Enter changes it.": "Eigener Text bleibt; Enter ändert ihn.",
+  "Back to its default.": "Auf Standard zurückgesetzt.",
+  "your own texts, such as topics and prompts, are kept": "eigene Texte wie Themen und Schnellnachrichten bleiben"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -4914,7 +4954,7 @@
   "When Claude asks a question or wants to run something, answer right here, or from your phone.": "Claude が質問したり何かを実行したいときは、ここかスマホから答えられます。",
   "You stay in control": "主導権はあなたに",
   "Stop Claude, see what changed and put files back. Nothing leaves this computer unless you turn it on.": "Claude を止め、変更を確認し、ファイルを元に戻せます。あなたがオンにしない限り、何もこのコンピューターの外に出ません。",
-  "The basics": "基本設定",
+  "The basics": "基本",
   "Change these any time in Settings.": "設定からいつでも変更できます。",
   "On": "オン",
   "Off": "オフ",
@@ -5187,7 +5227,17 @@
   "Turned off: {x}": "オフにしました: {x}",
   "Bar": "バー",
   "Message box": "メッセージ欄",
-  "Tools": "ツール"
+  "Tools": "ツール",
+  "Find a setting": "設定を探す",
+  "Show all settings ({n} more)": "すべての設定を表示 (あと {n} 件)",
+  "Show fewer settings": "設定を減らして表示",
+  "No setting matches": "一致する設定はありません",
+  "Reset to defaults": "既定に戻す",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "既定の値を入れました (トピックやクイックプロンプトなど自分で書いた文字はそのままです)。残すには「保存」を押してください。",
+  "/: find   r: default   R: all defaults   Esc closes": "/: 検索   r: 既定に戻す   R: すべて既定   Esc で閉じる",
+  "Your own text is kept; Enter changes it.": "自分で書いた文字はそのままです。Enter で変更できます。",
+  "Back to its default.": "既定に戻しました。",
+  "your own texts, such as topics and prompts, are kept": "トピックやクイックプロンプトなど自分で書いた文字はそのまま"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -6225,7 +6275,17 @@
   "Turned off: {x}": "已关闭：{x}",
   "Bar": "顶栏",
   "Message box": "消息框",
-  "Tools": "工具"
+  "Tools": "工具",
+  "Find a setting": "查找设置",
+  "Show all settings ({n} more)": "显示全部设置 (还有 {n} 项)",
+  "Show fewer settings": "显示较少设置",
+  "No setting matches": "没有匹配的设置",
+  "Reset to defaults": "恢复默认设置",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "已填入默认值 (你自己写的文字,如主题和快捷提示,会保留)。按\"保存\"即可生效。",
+  "/: find   r: default   R: all defaults   Esc closes": "/: 查找   r: 恢复默认   R: 全部恢复默认   Esc 关闭",
+  "Your own text is kept; Enter changes it.": "你自己写的文字会保留;按 Enter 可修改。",
+  "Back to its default.": "已恢复默认。",
+  "your own texts, such as topics and prompts, are kept": "你自己写的文字,如主题和快捷提示,会保留"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -6990,7 +7050,7 @@
   "When Claude asks a question or wants to run something, answer right here, or from your phone.": "जब Claude कुछ पूछे या कुछ चलाना चाहे, तो यहीं या अपने फ़ोन से जवाब दें।",
   "You stay in control": "नियंत्रण आपके हाथ में",
   "Stop Claude, see what changed and put files back. Nothing leaves this computer unless you turn it on.": "Claude को रोकें, देखें क्या बदला और फ़ाइलें वापस लाएँ। जब तक आप चालू न करें, कुछ भी इस कंप्यूटर से बाहर नहीं जाता।",
-  "The basics": "बुनियादी बातें",
+  "The basics": "बुनियादी",
   "Change these any time in Settings.": "इन्हें कभी भी सेटिंग्स में बदलें।",
   "On": "चालू",
   "Off": "बंद",
@@ -7263,7 +7323,17 @@
   "Turned off: {x}": "बंद किया: {x}",
   "Bar": "बार",
   "Message box": "संदेश बॉक्स",
-  "Tools": "टूल"
+  "Tools": "टूल",
+  "Find a setting": "कोई सेटिंग खोजें",
+  "Show all settings ({n} more)": "सभी सेटिंग दिखाएँ ({n} और)",
+  "Show fewer settings": "कम सेटिंग दिखाएँ",
+  "No setting matches": "कोई सेटिंग मेल नहीं खाती",
+  "Reset to defaults": "डिफ़ॉल्ट पर लौटाएँ",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "डिफ़ॉल्ट भर दिए गए (आपके अपने शब्द, जैसे टॉपिक और क्विक प्रॉम्प्ट, बने रहेंगे)। इन्हें रखने के लिए सहेजें दबाएँ।",
+  "/: find   r: default   R: all defaults   Esc closes": "/: खोजें   r: डिफ़ॉल्ट   R: सभी डिफ़ॉल्ट   Esc बंद करता है",
+  "Your own text is kept; Enter changes it.": "आपके अपने शब्द बने रहते हैं; Enter से बदलें।",
+  "Back to its default.": "डिफ़ॉल्ट पर लौटा दिया।",
+  "your own texts, such as topics and prompts, are kept": "आपके अपने शब्द, जैसे टॉपिक और क्विक प्रॉम्प्ट, बने रहते हैं"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -8301,6 +8371,16 @@
   "Turned off: {x}": "تم الإيقاف: {x}",
   "Bar": "الشريط",
   "Message box": "مربع الرسالة",
-  "Tools": "الأدوات"
+  "Tools": "الأدوات",
+  "Find a setting": "ابحث عن إعداد",
+  "Show all settings ({n} more)": "عرض كل الإعدادات ({n} أخرى)",
+  "Show fewer settings": "عرض إعدادات أقل",
+  "No setting matches": "لا يوجد إعداد مطابق",
+  "Reset to defaults": "إعادة الإعدادات الافتراضية",
+  "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.": "تمت تعبئة القيم الافتراضية (نصوصك الخاصة، مثل المواضيع والرسائل السريعة، تبقى كما هي). اضغط حفظ للاحتفاظ بها.",
+  "/: find   r: default   R: all defaults   Esc closes": "/: بحث   r: افتراضي   R: الكل افتراضي   Esc للإغلاق",
+  "Your own text is kept; Enter changes it.": "يبقى نصك الخاص؛ اضغط Enter لتغييره.",
+  "Back to its default.": "عاد إلى قيمته الافتراضية.",
+  "your own texts, such as topics and prompts, are kept": "نصوصك الخاصة، مثل المواضيع والرسائل السريعة، تبقى كما هي"
  }
 }

@@ -98,11 +98,38 @@ $parTestButton = {
 # Speed: the window is built once (~50 controls) and only refilled on later opens;
 # closing hides it. (Rebuilding it plus a Node call each time took ~600 ms, the limit is 150.)
 $parSecretShown = { param($s) $v = "$($script:featCfg["$($s.key)"])"; if ($v) { [string][char]0x2022 * 4 + ' set' } else { '' } }
+$parShowAdvanced = {
+    param([bool]$on)
+    $w = $script:featSetWin; if (-not $w) { return }
+    $w.FindName('SetMore').Visibility = $(if ($on) { 'Visible' } else { 'Collapsed' })
+    $n = @($script:parCatalog.settings | Where-Object { -not $_.inline -and -not $_.basic }).Count
+    $w.FindName('SetAdv').Content = $(if ($on) { Tr 'Show fewer settings' } else { (Tr 'Show all settings ({n} more)').Replace('{n}', "$n") })
+}
+# Find box: words of the label, help and choices (English and the shown language); hides empty groups.
+$parFind = {
+    param([string]$q)
+    $w = $script:featSetWin; $q = $q.Trim().ToLower(); $words = @($q -split '\s+' | Where-Object { $_ })
+    $any = $false
+    foreach ($gp in @($w.FindName('SetBasic')) + @($w.FindName('SetMore').Children)) {
+        $shown = $false
+        foreach ($cell in $gp.Children) {
+            if (-not ($cell -is [System.Windows.Controls.StackPanel])) { continue }
+            $hit = $true; foreach ($x in $words) { if (-not "$($cell.Tag)".Contains($x)) { $hit = $false; break } }
+            $cell.Visibility = $(if ($hit) { 'Visible' } else { 'Collapsed' }); if ($hit) { $shown = $true }
+        }
+        $gp.Visibility = $(if ($shown -or -not $q) { 'Visible' } else { 'Collapsed' }); if ($shown) { $any = $true }
+    }
+    if ($q) { $w.FindName('SetMore').Visibility = 'Visible'; $w.FindName('SetAdv').Visibility = 'Collapsed' }
+    else { $w.FindName('SetAdv').Visibility = 'Visible'; & $parShowAdvanced ([bool]$script:parAdvOpen) }
+    $w.FindName('SetNone').Visibility = $(if ($q -and -not $any) { 'Visible' } else { 'Collapsed' })
+}
 $parFill = {
-    param($w)
+    param($w, [switch]$Defaults)
     foreach ($s in $script:parCatalog.settings) {
         $el = $w.FindName("$($s.win)"); if (-not $el) { continue }
-        $k = "$($s.key)"; $v = if ($script:featCfg.ContainsKey($k)) { $script:featCfg[$k] } else { $s.default }
+        # Reset keeps your own texts (topics, addresses, prompts).
+        if ($Defaults -and "$($s.type)" -in 'text', 'lines') { continue }
+        $k = "$($s.key)"; $v = if (-not $Defaults -and $script:featCfg.ContainsKey($k)) { $script:featCfg[$k] } else { $s.default }
         if ($s.secret) { $v = & $parSecretShown $s }
         switch ("$($s.type)") {
             'bool' { $el.IsChecked = [bool]$v }
@@ -121,6 +148,7 @@ $featOpenSettings = {
     if ($script:featSetWin -and $script:featSetWin.IsVisible) { [void]$script:featSetWin.Activate(); return }
     if ($script:featSetWin) {
         & $parFill $script:featSetWin
+        $script:featSetWin.FindName('SetFind').Text = ''
         if ($featThemes["$($script:featCfg.theme)"]) { & $featPaint $script:featSetWin $featThemes["$($script:featCfg.theme)"] }
         $script:featSetWin.Show(); [void]$script:featSetWin.Activate(); return
     }
@@ -141,10 +169,36 @@ $featOpenSettings = {
     $w.Content = $dock
     $reg = { param($name, $el) $el.Name = $name; $w.RegisterName($name, $el) }
     $valueOf = { param($s) $k = "$($s.key)"; if ($script:featCfg.ContainsKey($k)) { $script:featCfg[$k] } else { $s.default } }
-    foreach ($g in $cat.groups) {
-        $h = & $featText (Tr "$($g.label)") 13 '#FFCCCCCC' $true; $h.Margin = '0,14,0,4'
-        [void]$panel.Children.Add($h)
-        foreach ($s in @($cat.settings | Where-Object { "$($_.group)" -eq "$($g.id)" -and -not $_.inline })) {
+    # Simpler Settings (Phase 3): find box, the 8 basic ones (catalog "basic"), the rest behind
+    # "Show all settings"; each setting sits in its own cell (Tag = words to find it by).
+    $find = & $parBox $false; & $reg 'SetFind' $find; $find.Margin = '0,8,0,2'; $find.ToolTip = Tr 'Find a setting'
+    $hint = & $featText (Tr 'Find a setting') 12 '#FF8C8C8C'; $hint.IsHitTestVisible = $false; $hint.Margin = '7,13,0,0'; $hint.VerticalAlignment = 'Top'
+    $findGrid = New-Object System.Windows.Controls.Grid; [void]$findGrid.Children.Add($find); [void]$findGrid.Children.Add($hint)
+    [void]$panel.Children.Add($findGrid)
+    $basicPanel = New-Object System.Windows.Controls.StackPanel; & $reg 'SetBasic' $basicPanel
+    $hb = & $featText (Tr 'The basics') 13 '#FFCCCCCC' $true; $hb.Margin = '0,14,0,4'; [void]$basicPanel.Children.Add($hb)
+    [void]$panel.Children.Add($basicPanel)
+    $adv = & $featButton '' '#FF3C3C3C' { & $parShowAdvanced ($script:featSetWin.FindName('SetMore').Visibility -ne 'Visible'); $script:parAdvOpen = $script:featSetWin.FindName('SetMore').Visibility -eq 'Visible' }
+    & $reg 'SetAdv' $adv; $adv.HorizontalAlignment = 'Left'; $adv.Margin = '0,10,0,0'
+    [void]$panel.Children.Add($adv)
+    $morePanel = New-Object System.Windows.Controls.StackPanel; & $reg 'SetMore' $morePanel
+    [void]$panel.Children.Add($morePanel)
+    $none = & $featText (Tr 'No setting matches') 12 '#FFA1A1A1'; $none.Margin = '0,10,0,0'; $none.Visibility = 'Collapsed'; & $reg 'SetNone' $none
+    [void]$panel.Children.Add($none)
+    $groupsOf = @(@{ id = '_basic'; label = 'The basics'; holder = $basicPanel; basic = $true }) + @($cat.groups | ForEach-Object { @{ id = "$($_.id)"; label = "$($_.label)"; basic = $false } })
+    foreach ($g in $groupsOf) {
+        $mine = @($cat.settings | Where-Object { -not $_.inline -and $(if ($g.basic) { [bool]$_.basic } else { "$($_.group)" -eq $g.id -and -not $_.basic }) })
+        if (-not $mine.Count) { continue }
+        if ($g.basic) { $gp = $basicPanel }
+        else {
+            $gp = New-Object System.Windows.Controls.StackPanel
+            $h = & $featText (Tr "$($g.label)") 13 '#FFCCCCCC' $true; $h.Margin = '0,14,0,4'
+            [void]$gp.Children.Add($h); [void]$morePanel.Children.Add($gp)
+        }
+        foreach ($s in $mine) {
+            $panel = New-Object System.Windows.Controls.StackPanel
+            $panel.Tag = ((@($s.label, $s.help) + @($s.choices | ForEach-Object { $_.label }) | Where-Object { $_ } | ForEach-Object { "$_ $(Tr "$_")" }) -join ' ').ToLower()
+            [void]$gp.Children.Add($panel)
             $v = & $valueOf $s
             if ($s.secret) { $v = & $parSecretShown $s }
             if ($s.help) { [void]$panel.Children.Add((& $parLabel $s.help -Dim)) }
@@ -198,6 +252,9 @@ $featOpenSettings = {
             }
         }
     }
+    $panel = $sv.Content
+    $find.Add_TextChanged({ param($s, $e) $script:featSetWin.FindName('SetFind').Parent.Children[1].Visibility = $(if ($s.Text) { 'Collapsed' } else { 'Visible' }); & $parFind "$($s.Text)" })
+    & $parShowAdvanced ([bool]$script:parAdvOpen)
     $msg = & $featText '' 12 '#FFF48771'; $msg.Margin = '0,10,0,0'; & $reg 'SetMsg' $msg
     [void]$panel.Children.Add($msg)
     $plugins = & $featButton (Tr 'Open plugins folder') '#FF3C3C3C' { if (-not (Test-Path $featPluginDir)) { New-Item -ItemType Directory $featPluginDir | Out-Null }; & $launch 'explorer.exe' "`"$featPluginDir`"" }
@@ -206,6 +263,8 @@ $featOpenSettings = {
     $logout = & $featButton (Tr 'Phones: log them all out (New key)') '#FF5A1D1D' { & $parNewPhoneKey }; & $reg 'Logout' $logout
     $logout.HorizontalAlignment = 'Left'; $logout.Margin = '0,4,0,0'
     $panel.Children.Insert(0, $logout)
+    $reset = & $featButton (Tr 'Reset to defaults') '#FF3C3C3C' { & $parFill $script:featSetWin -Defaults; $script:featSetWin.FindName('SetMsg').Text = Tr 'Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.' }
+    & $reg 'SetReset' $reset; $reset.Margin = '8,0,0,0'; [System.Windows.Controls.DockPanel]::SetDock($reset, 'Left'); [void]$foot.Children.Add($reset)
     $cancel = & $featButton (Tr 'Cancel') '#FF3C3C3C' { $script:featSetWin.Close() }; & $reg 'Cancel' $cancel
     $save = & $featButton (Tr 'Save') '#FF0E639C' { & $parSaveSettings }; & $reg 'Save' $save; $save.IsDefault = $true
     foreach ($b in @($cancel, $save)) { [System.Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$foot.Children.Add($b) }

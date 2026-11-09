@@ -689,5 +689,11 @@
  "Turned off: {x}",
  "Bar",
  "Message box",
- "Tools"
+ "Tools",
+ "Find a setting",
+ "Show all settings ({n} more)",
+ "Show fewer settings",
+ "No setting matches",
+ "Reset to defaults",
+ "Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them."
 ]

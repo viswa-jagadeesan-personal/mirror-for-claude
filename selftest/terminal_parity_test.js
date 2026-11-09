@@ -22,6 +22,7 @@ const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`$
 const env = { ...process.env, NO_COLOR: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: settingsFile };
 const pic = (keys, extra = []) => spawnSync(process.execPath, [path.join(root, 'mirror.js'), '--once', '--no-color', '--bridge', bridge, '--projects', projects, '--width', '140', '--height', '400', '--keys', keys, ...extra], { encoding: 'utf8', env, timeout: 30000 }).stdout || '';
 
+const nBasic = cat.settings.filter((s) => s.basic || (s.inline && cat.settings.find((x) => x.key === s.inline).basic)).length;
 // ---- every button and every setting, in English and in two other languages
 for (const lang of ['en', 'de', 'ja']) {
   const tr = (s) => (lang === 'en' ? s : (words[lang] && words[lang][s]) || s);
@@ -31,11 +32,31 @@ for (const lang of ['en', 'de', 'ja']) {
   const all = [...seen].join('\n');
   const missing = cat.actions.filter((a) => !all.includes(tr(a.only === 'phoneApp' ? a.elsewhere : a.label).slice(0, 30))).map((a) => a.id);
   check(`${lang}: m lists all ${cat.actions.length} buttons`, missing.length === 0, missing.join(', '));
+  // o shows the basic settings first; "Show all settings" (the row after them) opens the rest.
   const seen2 = new Set();
-  for (let step = 0; step < 90; step += 20) for (const l of pic('o' + 'j'.repeat(step), ['--lang', lang]).split('\n')) seen2.add(l);
+  for (let step = 0; step < 90; step += 20) for (const l of pic('o' + 'j'.repeat(nBasic) + '\r' + 'j'.repeat(step), ['--lang', lang]).split('\n')) seen2.add(l);
   const all2 = [...seen2].join('\n');
   const missing2 = cat.settings.filter((s) => !all2.includes(tr(s.label).slice(0, 30))).map((s) => s.key);
-  check(`${lang}: o lists all ${cat.settings.length} settings`, missing2.length === 0, missing2.join(', '));
+  check(`${lang}: o lists all ${cat.settings.length} settings (after Show all settings)`, missing2.length === 0, missing2.join(', '));
+}
+// ---- simpler Settings: 8 basic first, the rest folded; / finds; r / R put defaults back
+{
+  const first = pic('o').split('Settings (Enter changes')[1] || '';
+  const basicShown = cat.settings.filter((s) => s.basic).every((s) => first.includes(s.label.slice(0, 30)));
+  const otherHidden = cat.settings.filter((s) => !s.basic && !s.inline && s.label.length >= 10).every((s) => !first.includes(s.label.slice(0, 30)));
+  check('o: exactly the 8 basic settings show first, the others are folded away', cat.settings.filter((s) => s.basic).length === 8 && basicShown && otherHidden && /Show all settings \(\d+ more\)/.test(first), first.slice(0, 900));
+  const found = pic('o/quiet\r');
+  check('o then / quiet: finds the quiet-hours settings (advanced ones too), hides the rest', /Quiet hours from/.test(found) && /still alert me/.test(found) && !/Play a sound/.test(found), found.slice(0, 900));
+  const none = pic('o/zzqqx\r');
+  check('o then / with no match: says "No setting matches"', /No setting matches/.test(none));
+  fs.writeFileSync(settingsFile, JSON.stringify({ foreign: 'keep me', sound: false, theme: 'light', ntfy: 'my-topic', prompts: ['Mine'] }));
+  pic('or');
+  let r1 = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+  check('r: the chosen setting (Play a sound) goes back to its default, others untouched', r1.sound === true && r1.theme === 'light' && r1.foreign === 'keep me', JSON.stringify(r1));
+  pic('oRy');
+  r1 = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+  check('R + y: all defaults back, own texts kept (ntfy topic, prompts), unknown keys kept', r1.theme === 'dark' && r1.ntfy === 'my-topic' && r1.prompts.join() === 'Mine' && r1.foreign === 'keep me', JSON.stringify(r1));
+  fs.writeFileSync(settingsFile, JSON.stringify({ foreign: 'keep me' }));
 }
 // ---- a setting changed from the terminal is saved for every player, other keys kept
 pic('o\r');   // first setting (Play a sound) -> off

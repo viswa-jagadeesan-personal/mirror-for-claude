@@ -161,6 +161,26 @@ const REACH = String(async function reach(cat, view) {
     await run('closeSheet()');
   }
 
+  // Simpler Settings: the 8 basic ones show, the rest folded; Find; Reset to defaults (form only, own texts kept).
+  await load(sizes[4]);
+  await run(`store.set('setAdv', false); settingsSheet()`); await sleep(400);
+  const vis = () => run('[...document.querySelectorAll("#sheet .sitem")].filter((e) => e.offsetParent !== null).map((e) => e.querySelector("[data-setting]").dataset.setting)');
+  const basics = catalog.settings.filter((x) => x.basic).map((x) => x.key);
+  let shown = await vis();
+  check('Settings opens with exactly the 8 basic settings shown, the rest folded', basics.length === 8 && shown.length === 8 && basics.every((k) => shown.includes(k)), shown.join(','));
+  await run(`$('setAdv').click()`); shown = await vis();
+  check('"Show all settings" unfolds every setting', shown.length === catalog.settings.filter((x) => !x.inline).length, String(shown.length));
+  await run(`$('setAdv').click(); $('setFind').value = 'quiet'; $('setFind').dispatchEvent(new Event('input'))`); shown = await vis();
+  check('Find "quiet": the quiet-hours settings (folded ones too), nothing else', shown.includes('quietFrom') && shown.includes('quietAllowApproval') && !shown.includes('sound'), shown.join(','));
+  await run(`$('setFind').value = 'zzqqx'; $('setFind').dispatchEvent(new Event('input'))`);
+  check('Find with no match says so', await run(`!$('setNone').hidden && $('setNone').offsetParent !== null`));
+  await run(`$('setFind').value = ''; $('setFind').dispatchEvent(new Event('input')); $('cs_theme').value = 'light'; $('cs_stuckMinutes').value = '33'; $('cs_ntfy').value = 'my-topic'; $('setReset').click()`);
+  check('Reset to defaults fills the defaults in, keeps own texts, says to press Save', await run(`$('cs_theme').value === 'dark' && $('cs_stuckMinutes').value === '5' && $('cs_ntfy').value === 'my-topic' && /Press Save/.test($('setMsg').textContent)`));
+  await run('closeSheet()');
+  await run(`settingsSheet('quietFrom')`); await sleep(300);
+  check('Opening Settings at a folded setting (palette) unfolds it', await run(`!$('setMore').hidden && document.querySelector('[data-setting="quietFrom"]').offsetParent !== null`));
+  await run(`closeSheet(); store.set('setAdv', false)`);
+
   // ---- 3) press the buttons that are safe to press, check what they did
   await load(sizes[4]);
   const before = errors().length;

@@ -101,6 +101,15 @@ Check 'parity: Save keeps settings this window does not show' ($saved.foreignRig
 Check 'parity: the player uses the saved values at once' ((RigT '"$($script:featCfg.stuckMinutes)|$($script:featCfg.autoContinueText)"') -eq '11|keep going') ''
 $msg = RigT '& $featOpenSettings; $w = $script:featSetWin; $w.FindName("QuietFrom").Text = "25:99"; & $parSaveSettings; $m = "$($w.FindName("SetMsg").Text)"; $w.Close(); $m' 30000
 Check 'parity: a wrong value is refused in plain words, nothing written' ($msg -match 'time like 22:00' -and ([System.IO.File]::ReadAllText($sf) | ConvertFrom-Json).quietFrom -eq '22:30') $msg
+# Simpler Settings: 8 basic first, the rest folded; find box; Reset to defaults (fills the form, own texts kept)
+$cells = '$cells = { param($w) @(@($w.FindName("SetBasic")) + @($w.FindName("SetMore").Children) | Where-Object { $_.Visibility -eq "Visible" -and ($_.Name -eq "SetBasic" -or $w.FindName("SetMore").Visibility -eq "Visible") } | ForEach-Object { $_.Children } | Where-Object { $_ -is [System.Windows.Controls.StackPanel] -and $_.Visibility -eq "Visible" }).Count }; '
+$r = RigT ($cells + '$script:parAdvOpen = $false; & $featOpenSettings; $w = $script:featSetWin; & $parShowAdvanced $false; $a = & $cells $w; $w.FindName("SetAdv").RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); $b = & $cells $w; $w.FindName("SetAdv").RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "$a|$b|$($w.FindName("SetMore").Visibility)|$($w.FindName("SetAdv").Content)"')
+$nTop = @($cat.settings | Where-Object { -not $_.inline }).Count
+Check "parity: Settings opens with the 8 basic settings, Show all unfolds all $nTop, and folds again" ($r -match "^8\|$nTop\|Collapsed\|Show all settings \(\d+ more\)$") $r
+$r = RigT ($cells + '$w = $script:featSetWin; $w.FindName("SetFind").Text = "quiet"; $n = & $cells $w; $q = $w.FindName("QuietFrom").IsVisible; $s = $w.FindName("Sound").IsVisible; $w.FindName("SetFind").Text = "zzqqx"; $none = $w.FindName("SetNone").Visibility; $w.FindName("SetFind").Text = ""; "$n|$q|$s|$none|$(& $cells $w)"')
+Check 'parity: find "quiet" shows only the quiet-hours settings (folded ones too); no match says so; clearing brings the 8 back' ($r -match '^[23]\|True\|False\|Visible\|8$') $r
+$r = RigT '$w = $script:featSetWin; $w.FindName("StuckMinutes").Text = "33"; $w.FindName("Ntfy").Text = "my-topic"; foreach ($it in $w.FindName("Theme").Items) { if ("$($it.Tag)" -eq "light") { $w.FindName("Theme").SelectedItem = $it } }; $w.FindName("SetReset").RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "$($w.FindName("StuckMinutes").Text)|$($w.FindName("Ntfy").Text)|$(& $featChoiceKey $w.FindName("Theme"))|$($w.FindName("SetMsg").Text)"; $w.Close()'
+Check 'parity: Reset to defaults fills the defaults in, keeps own texts, says to press Save' ($r -match '^5\|my-topic\|dark\|.*Press Save') $r
 
 # ---- 6) theme System, text 90%
 Rig '$script:featCfg.theme = "system"; & $featApplyTheme; "ok"' | Out-Null

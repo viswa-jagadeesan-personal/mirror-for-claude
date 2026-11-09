@@ -67,28 +67,72 @@ function fieldValue(s) {
   if (s.type === 'fraction') return Number(el.value);
   return el.value;
 }
+// Simpler Settings (Phase 3): the 8 basic ones first (catalog "basic"), the rest
+// behind "Show all settings", a find box on top, and Reset to defaults (fills the
+// defaults in; your own texts such as topics and prompts are kept; Save keeps it).
+const valueNow = (s) => (s.scope === 'device' ? devGet(s.key) : CAT.values[s.key]);
+const keptOnReset = (s) => s.type === 'text' || s.type === 'lines';
+function itemHtml(s) {
+  let h = fieldHtml(s, valueNow(s));
+  for (const inl of CAT.settings.filter((x) => x.inline === s.key)) h += fieldHtml(inl, valueNow(inl));
+  const words = [s.label, s.help, ...(s.choices || []).map((c) => c.label)].filter(Boolean).map((x) => x + ' ' + t(x)).join(' ');
+  return '<div class="sitem" data-find="' + esc(words.toLowerCase()) + '">' + h + '</div>';
+}
 async function settingsSheet(focusKey) {
   await loadCatalog();
   if (!CAT) return toast(t('The player has stopped. Start it again.'));
   let h = '<h3>' + esc(t('Settings')) + '</h3><div class="desc">' + esc(t('Settings marked as this device are kept in this browser; the others are shared by every player.')) + '</div>';
+  h += '<input type="search" id="setFind" class="setfind" placeholder="' + esc(t('Find a setting')) + '" aria-label="' + esc(t('Find a setting')) + '" autocomplete="off" spellcheck="false">';
   // Log out, easy to find (the app: this phone; elsewhere: every phone, with a new key).
   const lo = CAT.actions.find((a) => a.id === 'logout');
   h += '<div class="row"><button class="btn danger" data-act="logout" id="setLogout">' + esc(t(inApp ? lo.label : lo.elsewhere).replace(/\.\.\.$/, '')) + '</button></div>';
+  const top = CAT.settings.filter((s) => !s.inline);
+  h += '<div class="sgroup" id="setBasic"><h4>' + esc(t('The basics')) + '</h4>' + top.filter((s) => s.basic).map(itemHtml).join('') + '</div>';
+  h += '<div class="row"><button class="btn" id="setAdv" aria-expanded="false"></button></div><div id="setMore" hidden>';
   for (const g of CAT.groups) {
-    const items = CAT.settings.filter((s) => s.group === g.id && !s.inline);
-    h += '<div class="sgroup"><h4>' + esc(t(g.label)) + '</h4>';
-    for (const s of items) {
-      const v = s.scope === 'device' ? devGet(s.key) : CAT.values[s.key];
-      h += fieldHtml(s, v);
-      for (const inl of CAT.settings.filter((x) => x.inline === s.key)) h += fieldHtml(inl, inl.scope === 'device' ? devGet(inl.key) : CAT.values[inl.key]);
-    }
+    const items = top.filter((s) => s.group === g.id && !s.basic);
+    if (!items.length) continue;
+    h += '<div class="sgroup"><h4>' + esc(t(g.label)) + '</h4>' + items.map(itemHtml).join('');
     if (g.id === 'prompts') h += '<div class="row"><button class="btn" data-settest="plugins">' + esc(t('Open plugins folder')) + '</button></div>';
     h += '</div>';
   }
-  h += '<div class="msg" id="setMsg"></div><div class="row sticky"><button class="btn main" id="setSave">' + esc(t('Save')) + '</button><button class="btn" data-sheet="close">' + esc(t('Cancel')) + '</button></div>';
+  h += '</div><div class="desc" id="setNone" hidden>' + esc(t('No setting matches')) + '</div>';
+  h += '<div class="msg" id="setMsg"></div><div class="row sticky"><button class="btn main" id="setSave">' + esc(t('Save')) + '</button><button class="btn" data-sheet="close">' + esc(t('Cancel')) + '</button><button class="btn" id="setReset">' + esc(t('Reset to defaults')) + '</button></div>';
   sheet(h);
   $('sheetPanel').classList.add('settings');
+  const focusBasic = focusKey && (CAT.settings.find((s) => s.key === focusKey) || {}).basic;
+  showAdvanced(focusKey && !focusBasic ? true : store.get('setAdv', false));
+  $('setAdv').onclick = () => { showAdvanced($('setMore').hidden); store.set('setAdv', !$('setMore').hidden); };
+  $('setFind').oninput = findSetting;
+  $('setReset').onclick = resetSettings;
   if (focusKey) { const el = document.querySelector('[data-setting="' + focusKey + '"]'); if (el) el.scrollIntoView({ block: 'center' }); }
+}
+function showAdvanced(on) {
+  $('setMore').hidden = !on;
+  const b = $('setAdv'); b.setAttribute('aria-expanded', String(!!on));
+  b.textContent = on ? t('Show fewer settings') : t('Show all settings ({n} more)').replace('{n}', CAT.settings.filter((s) => !s.inline && !s.basic).length);
+}
+function findSetting() {
+  const q = $('setFind').value.trim().toLowerCase();
+  const items = [...document.querySelectorAll('#sheet .sitem')];
+  for (const it of items) it.hidden = !!q && !q.split(/\s+/).every((w) => it.dataset.find.includes(w));
+  for (const g of document.querySelectorAll('#sheet .sgroup')) g.hidden = !!q && !g.querySelector('.sitem:not([hidden])');
+  if (q) { $('setMore').hidden = false; $('setAdv').parentElement.hidden = true; } else { $('setAdv').parentElement.hidden = false; showAdvanced(store.get('setAdv', false)); }
+  $('setNone').hidden = !q || items.some((it) => !it.hidden);
+}
+function setField(s, v) {
+  const el = $('cs_' + s.key);
+  if (s.type === 'multi') { for (const i of document.querySelectorAll('[data-multi="' + s.key + '"]')) i.checked = (v || []).includes(i.value); return; }
+  if (!el || el.disabled) return;
+  if (s.type === 'bool') el.checked = !!v;
+  else if (s.type === 'flag') el.checked = v === s.on;
+  else if (s.type === 'fraction') el.value = Math.round(Number(v) * 100);
+  else if (s.type === 'percent') el.value = v === 0 ? '' : v;
+  else el.value = String(v);
+}
+function resetSettings() {
+  for (const s of CAT.settings) if (!keptOnReset(s) && !(s.localOnly && !local())) setField(s, s.default);
+  $('setMsg').textContent = t('Defaults filled in (your own texts, such as topics and prompts, are kept). Press Save to keep them.');
 }
 async function saveSettings() {
   const shared = {}; const dev = {};

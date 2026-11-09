@@ -3,6 +3,7 @@
 //   m  every button (bar, message box, steps, Smart menu, Tools); Enter runs it
 //   o  every setting; Enter changes it (on/off, next choice, or type a value)
 //   w  write a message to Claude (Enter sends; Esc cancels)
+//   Ctrl+K or /  find any button, setting or chat by typing (palette.js)
 // What a terminal can do runs here (send, stop, mode, model, compact, send
 // later, dashboard, search, export, undo, changes, tools ...); what needs a
 // window (snip a picture, the microphone, push notifications) opens that same
@@ -12,6 +13,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const catalog = require('./catalog.js');
+const palette = require('./palette.js');
 
 const PLACES = [['top', 'Bar'], ['message', 'Message box'], ['step', 'Steps'], ['smart', 'Smart menu'], ['tools', 'Tools']];
 // Done by the browser player (opened at that sheet), because a terminal cannot.
@@ -114,6 +116,7 @@ function create(ctx) {
     shareMode: () => ctx.toggleShare(),
     logout: async () => { if (!await browserPlayer()) return; const r = await localPost('/lan', { newKey: true }); const r2 = await localPost('/remote', { newKey: true }); say(r || r2 ? t('New key made') : t('Could not do it')); },
     tools: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'tools'); },
+    palette: () => { m.open = 'palette'; m.pq = ''; m.pick = 0; },
   };
   for (const [id, sheet] of Object.entries(IN_BROWSER)) run[id] = () => inBrowser(sheet);
   for (const a of actions.filter((x) => x.place === 'tools')) {
@@ -166,6 +169,22 @@ function create(ctx) {
     m.input = { label: `${t(s.label)}${s.type === 'lines' ? '  (' + t('separate with |') + ')' : ''}`, text: start, done: (val) => save(s.type === 'lines' ? String(val).split('|') : val) };
   }
 
+  // ---------------------------------------------------------------- the palette (Ctrl+K or /)
+  m.recent = [];
+  function palRows() {
+    const values = catalog.view();
+    const all = palette.entries(catalog.catalog, { t: (x) => t(x), values, platform: process.platform, chats: (ctx.chats() || []).map((c) => ({ path: c.path, title: c.title || c.project })) });
+    return palette.rank(all, m.pq || '', m.recent).slice(0, 60);
+  }
+  function palRun(e) {
+    m.open = ''; m.recent = palette.used(m.recent, e);
+    if (e.kind === 'action') { if (run[e.id]) Promise.resolve(run[e.id]()).catch((x) => say(x.message)); return; }
+    if (e.kind === 'chat') { if (ctx.follow) ctx.follow(e.id); return; }
+    const s = catalog.catalog.settings.find((x) => x.key === e.id); if (!s) return;
+    if (s.type === 'bool' || s.type === 'flag' || s.type === 'choice') return change(s);
+    m.open = 'settings'; m.pick = settingsList().findIndex((r) => r.s && r.s.key === s.key); change(s);
+  }
+
   // ---------------------------------------------------------------- drawing and keys
   function draw(W, H, fg, C, bold, cut) {
     const lines = [];
@@ -180,6 +199,19 @@ function create(ctx) {
     if (m.confirm) { lines.push(fg(C.approval, '─'.repeat(W))); lines.push(bold(fg(C.text, cut(m.confirm.text, W)))); return lines; }
     if (!m.open) return lines;
     lines.push(fg(C.blue, '─'.repeat(W)));
+    if (m.open === 'palette') {
+      lines.push(bold(fg(C.text, t('Type to find a button, setting or chat'))));
+      lines.push(fg(C.text, '› ' + cut(m.pq, W - 4)) + fg(C.blue, '█'));
+      const found = palRows(); const room = Math.max(3, H - 5);
+      if (!found.length) lines.push(fg(C.dim, t('No match')));
+      const start = Math.max(0, Math.min(m.pick - Math.floor(room / 2), found.length - room));
+      found.slice(start, start + room).forEach((e, k) => {
+        const i = start + k; const st = e.kind === 'setting' && e.type === 'bool' ? '  ' + fg(C.blue, t(e.state ? 'on' : 'off')) : '';
+        lines.push(`${i === m.pick ? fg(C.blue, '›') : ' '} ${cut(e.label, W - 18)}${st}  ${fg(C.dimmer, e.hint)}`);
+      });
+      lines.push(fg(C.dimmer, t('Enter: run   Up/Down: choose   Esc: close')));
+      return lines;
+    }
     if (title) lines.push(bold(fg(C.text, title)));
     let items;
     if (m.open === 'text') { const [head, ...rest] = m.out; lines.push(bold(fg(C.text, cut(head, W)))); for (const l of rest.slice(0, Math.max(3, H - 6))) lines.push(fg(C.text, cut(l, W))); lines.push(fg(C.dimmer, m.onEnter ? t('Enter: OK   Esc: cancel') : t('Esc closes'))); return lines; }
@@ -213,7 +245,16 @@ function create(ctx) {
       return true;
     }
     if (m.confirm) { const c = m.confirm; m.confirm = null; if (k === 'y' || k === 'Y') c.yes(); return true; }
+    if (m.open === 'palette') {
+      if (k === '\x1b' || k === '\x0b') { m.open = ''; return true; }
+      if (k === '\x1b[A' || k === '\x1b[B') { const n = palRows().length; if (n) m.pick = (m.pick + (k === '\x1b[B' ? 1 : -1) + n) % n; return true; }
+      if (k === '\r' || k === '\n') { const e = palRows()[m.pick]; if (e) palRun(e); else m.open = ''; return true; }
+      if (k === '\x7f' || k === '\b') { m.pq = m.pq.slice(0, -1); m.pick = 0; return true; }
+      if (k >= ' ' && !k.startsWith('\x1b')) { m.pq += k; m.pick = 0; }
+      return true;
+    }
     if (!m.open) {
+      if (k === '\x0b' || k === '/') { run.palette(); return true; }
       if (k === 'm') { m.open = 'buttons'; m.pick = 1; return true; }
       if (k === 'o') { m.open = 'settings'; m.pick = 1; return true; }
       if (k === 'w') { run.send(); return true; }

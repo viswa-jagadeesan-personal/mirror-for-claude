@@ -677,5 +677,17 @@
  "Friday",
  "Saturday",
  "Sunday",
- "m: menu"
+ "m: menu",
+ "Find any button, setting or chat (Ctrl+K)",
+ "Type to find a button, setting or chat",
+ "Enter: run   Up/Down: choose   Esc: close",
+ "No match",
+ "Setting",
+ "Chat",
+ "Go to chat: {x}",
+ "Turned on: {x}",
+ "Turned off: {x}",
+ "Bar",
+ "Message box",
+ "Tools"
 ]

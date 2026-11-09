@@ -1023,7 +1023,19 @@
   "Look things up on the internet (exchange rates, newer version)": "Consultar en internet (tipos de cambio, nueva versión)",
   "Evening line: today's chats and their cost": "Línea de la tarde: los chats de hoy y su coste",
   "Working: {what}": "Trabajando: {what}",
-  "m: menu": "m: menú"
+  "m: menu": "m: menú",
+  "Find any button, setting or chat (Ctrl+K)": "Buscar cualquier botón, ajuste o chat (Ctrl+K)",
+  "Type to find a button, setting or chat": "Escribe para buscar un botón, ajuste o chat",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: ejecutar   Arriba/Abajo: elegir   Esc: cerrar",
+  "No match": "Sin resultados",
+  "Setting": "Ajuste",
+  "Chat": "Chat",
+  "Go to chat: {x}": "Ir al chat: {x}",
+  "Turned on: {x}": "Activado: {x}",
+  "Turned off: {x}": "Desactivado: {x}",
+  "Bar": "Barra",
+  "Message box": "Cuadro de mensaje",
+  "Tools": "Herramientas"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2049,7 +2061,19 @@
   "Look things up on the internet (exchange rates, newer version)": "Consultar na internet (câmbio, nova versão)",
   "Evening line: today's chats and their cost": "Linha da noite: os chats de hoje e o custo",
   "Working: {what}": "Trabalhando: {what}",
-  "m: menu": "m: menu"
+  "m: menu": "m: menu",
+  "Find any button, setting or chat (Ctrl+K)": "Encontrar qualquer botão, configuração ou chat (Ctrl+K)",
+  "Type to find a button, setting or chat": "Digite para encontrar um botão, configuração ou chat",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: executar   Cima/Baixo: escolher   Esc: fechar",
+  "No match": "Nenhum resultado",
+  "Setting": "Configuração",
+  "Chat": "Chat",
+  "Go to chat: {x}": "Ir para o chat: {x}",
+  "Turned on: {x}": "Ativado: {x}",
+  "Turned off: {x}": "Desativado: {x}",
+  "Bar": "Barra",
+  "Message box": "Caixa de mensagem",
+  "Tools": "Ferramentas"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3075,7 +3099,19 @@
   "Look things up on the internet (exchange rates, newer version)": "Rechercher sur internet (taux de change, nouvelle version)",
   "Evening line: today's chats and their cost": "Ligne du soir : les discussions du jour et leur coût",
   "Working: {what}": "En cours : {what}",
-  "m: menu": "m : menu"
+  "m: menu": "m : menu",
+  "Find any button, setting or chat (Ctrl+K)": "Trouver un bouton, un réglage ou une discussion (Ctrl+K)",
+  "Type to find a button, setting or chat": "Tapez pour trouver un bouton, un réglage ou une discussion",
+  "Enter: run   Up/Down: choose   Esc: close": "Entrée : lancer   Haut/Bas : choisir   Échap : fermer",
+  "No match": "Aucun résultat",
+  "Setting": "Réglage",
+  "Chat": "Discussion",
+  "Go to chat: {x}": "Aller à la discussion : {x}",
+  "Turned on: {x}": "Activé : {x}",
+  "Turned off: {x}": "Désactivé : {x}",
+  "Bar": "Barre",
+  "Message box": "Zone de message",
+  "Tools": "Outils"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4101,7 +4137,19 @@
   "Look things up on the internet (exchange rates, newer version)": "Im Internet nachschlagen (Wechselkurse, neuere Version)",
   "Evening line: today's chats and their cost": "Abendzeile: die heutigen Chats und ihre Kosten",
   "Working: {what}": "Arbeitet: {what}",
-  "m: menu": "m: Menü"
+  "m: menu": "m: Menü",
+  "Find any button, setting or chat (Ctrl+K)": "Jede Schaltfläche, Einstellung oder jeden Chat finden (Strg+K)",
+  "Type to find a button, setting or chat": "Tippen, um eine Schaltfläche, Einstellung oder einen Chat zu finden",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: ausführen   Auf/Ab: wählen   Esc: schließen",
+  "No match": "Kein Treffer",
+  "Setting": "Einstellung",
+  "Chat": "Chat",
+  "Go to chat: {x}": "Zum Chat: {x}",
+  "Turned on: {x}": "Eingeschaltet: {x}",
+  "Turned off: {x}": "Ausgeschaltet: {x}",
+  "Bar": "Leiste",
+  "Message box": "Nachrichtenfeld",
+  "Tools": "Werkzeuge"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -5127,7 +5175,19 @@
   "Look things up on the internet (exchange rates, newer version)": "インターネットで調べる (為替レート、新しいバージョン)",
   "Evening line: today's chats and their cost": "夕方の一行: 今日のチャットとその費用",
   "Working: {what}": "作業中: {what}",
-  "m: menu": "m: メニュー"
+  "m: menu": "m: メニュー",
+  "Find any button, setting or chat (Ctrl+K)": "ボタン・設定・チャットを探す (Ctrl+K)",
+  "Type to find a button, setting or chat": "入力してボタン・設定・チャットを探す",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: 実行   上/下: 選ぶ   Esc: 閉じる",
+  "No match": "見つかりません",
+  "Setting": "設定",
+  "Chat": "チャット",
+  "Go to chat: {x}": "チャットへ移動: {x}",
+  "Turned on: {x}": "オンにしました: {x}",
+  "Turned off: {x}": "オフにしました: {x}",
+  "Bar": "バー",
+  "Message box": "メッセージ欄",
+  "Tools": "ツール"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -6153,7 +6213,19 @@
   "Look things up on the internet (exchange rates, newer version)": "联网查询（汇率、新版本）",
   "Evening line: today's chats and their cost": "晚间一行：今天的对话及费用",
   "Working: {what}": "工作中：{what}",
-  "m: menu": "m：菜单"
+  "m: menu": "m：菜单",
+  "Find any button, setting or chat (Ctrl+K)": "查找任意按钮、设置或聊天 (Ctrl+K)",
+  "Type to find a button, setting or chat": "输入以查找按钮、设置或聊天",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter：运行   上/下：选择   Esc：关闭",
+  "No match": "没有匹配项",
+  "Setting": "设置",
+  "Chat": "聊天",
+  "Go to chat: {x}": "前往聊天：{x}",
+  "Turned on: {x}": "已开启：{x}",
+  "Turned off: {x}": "已关闭：{x}",
+  "Bar": "顶栏",
+  "Message box": "消息框",
+  "Tools": "工具"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -7179,7 +7251,19 @@
   "Look things up on the internet (exchange rates, newer version)": "इंटरनेट पर देखें (विनिमय दर, नया संस्करण)",
   "Evening line: today's chats and their cost": "शाम की पंक्ति: आज की चैट और उनका खर्च",
   "Working: {what}": "काम जारी: {what}",
-  "m: menu": "m: मेनू"
+  "m: menu": "m: मेनू",
+  "Find any button, setting or chat (Ctrl+K)": "कोई भी बटन, सेटिंग या चैट ढूँढें (Ctrl+K)",
+  "Type to find a button, setting or chat": "बटन, सेटिंग या चैट ढूँढने के लिए लिखें",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: चलाएँ   ऊपर/नीचे: चुनें   Esc: बंद करें",
+  "No match": "कुछ नहीं मिला",
+  "Setting": "सेटिंग",
+  "Chat": "चैट",
+  "Go to chat: {x}": "चैट पर जाएँ: {x}",
+  "Turned on: {x}": "चालू किया: {x}",
+  "Turned off: {x}": "बंद किया: {x}",
+  "Bar": "बार",
+  "Message box": "संदेश बॉक्स",
+  "Tools": "टूल"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -8205,6 +8289,18 @@
   "Look things up on the internet (exchange rates, newer version)": "البحث على الإنترنت (أسعار الصرف، إصدار أحدث)",
   "Evening line: today's chats and their cost": "سطر المساء: محادثات اليوم وتكلفتها",
   "Working: {what}": "يعمل: {what}",
-  "m: menu": "m: القائمة"
+  "m: menu": "m: القائمة",
+  "Find any button, setting or chat (Ctrl+K)": "ابحث عن أي زر أو إعداد أو محادثة (Ctrl+K)",
+  "Type to find a button, setting or chat": "اكتب للبحث عن زر أو إعداد أو محادثة",
+  "Enter: run   Up/Down: choose   Esc: close": "Enter: تشغيل   أعلى/أسفل: اختيار   Esc: إغلاق",
+  "No match": "لا توجد نتائج",
+  "Setting": "إعداد",
+  "Chat": "محادثة",
+  "Go to chat: {x}": "انتقل إلى المحادثة: {x}",
+  "Turned on: {x}": "تم التشغيل: {x}",
+  "Turned off: {x}": "تم الإيقاف: {x}",
+  "Bar": "الشريط",
+  "Message box": "مربع الرسالة",
+  "Tools": "الأدوات"
  }
 }

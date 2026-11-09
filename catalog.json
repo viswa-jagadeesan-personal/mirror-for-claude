@@ -107,6 +107,7 @@
 
     { "id": "details", "place": "step", "label": "Show the whole step" },
 
+    { "id": "palette", "place": "smart", "label": "Find any button, setting or chat (Ctrl+K)" },
     { "id": "dashboard", "place": "smart", "label": "Dashboard: files, tasks, tokens, chats, git (Ctrl+Alt+D)" },
     { "id": "prompts", "place": "smart", "label": "Quick prompts (Ctrl+1 to Ctrl+9)" },
     { "id": "snip", "place": "smart", "label": "Snip part of the screen and add it (Ctrl+Alt+S)" },

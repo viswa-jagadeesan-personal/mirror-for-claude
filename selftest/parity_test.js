@@ -277,6 +277,7 @@ const REACH = String(async function reach(cat, view) {
       if (a.id === 'details' && document.querySelector('#conv .io pre:not(.clamp)')) did.push('step opened');
       if (a.place === 'tools' && $('toolOut') && $('toolOut').textContent && !/^Working/.test($('toolOut').textContent)) did.push('answer: ' + $('toolOut').textContent.slice(0, 50));
       if (document.getElementById('gamesPanel')) { did.push('games panel'); document.getElementById('gamesPanel').remove(); }
+      if (document.getElementById('pal') && document.getElementById('pal').classList.contains('on')) { did.push('palette'); window.mirrorPalette.close(); }
       out[a.id] = err ? 'ERROR ' + err : did.join('; ');
       if (prefs.tiny) toggle('tiny'); if (!prefs.list) toggle('list'); if (prefs.share) toggle('share'); store.set('set.view', 'normal'); applyView(); $('msg').value = ''; attached.length = 0; browseWeb = false; drawAttached();
       if (voiceRec) voiceToggle();

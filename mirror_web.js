@@ -500,6 +500,9 @@ async function main() {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_welcome.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   }).replace('{{plainjs}}', () => {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_plain.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
+  }).replace('{{palettejs}}', () => {
+    // Ctrl+K command palette: the shared finder (palette.js) and the page's box.
+    try { return ['palette.js', 'mirror_web_palette.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   // games.html with the same words and logo as the page; built again only when it changes.
   // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made

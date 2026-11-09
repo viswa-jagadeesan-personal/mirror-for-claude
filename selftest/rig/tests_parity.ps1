@@ -23,6 +23,16 @@ Check 'parity: parity.ps1 loaded (catalog handlers present)' ((RigT 'if ($catalo
 $missing = RigT "@($(($cat.actions | ForEach-Object { "'$($_.id)'" }) -join ',') | Where-Object { -not (`$catalogAct.Contains(`$_) -and `$catalogAct[`$_] -is [scriptblock]) }) -join ','"
 Check "parity: all $($cat.actions.Count) catalog buttons have a handler" (-not $missing.Trim()) "missing: $missing"
 
+# ---- 1b) the command palette (palette.ps1; same order as palette.js is checked by selftest\palette_test.js)
+$r = RigT '& $palOpen; $script:palWin.Tag.box.Text = "dash"; [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, "Background"); "$(@($script:palWin.Tag.found)[0].id)|$($script:palWin.IsVisible)|$($script:palWin.Tag.list.Items.Count)"'
+Check 'palette: opens, "dash" -> Dashboard first' ($r -match '^dashboard\|True\|1$') $r
+$r = RigT '$script:palWin.Tag.box.Text = "zzqqxx"; "$(@($script:palWin.Tag.found).Count)|$($script:palWin.Tag.list.Items[0].Content)"'
+Check 'palette: nonsense -> No match' ($r -eq '0|No match') $r
+$r = RigT '$all = @(& $palAll); $n = @($all | Where-Object { $_.kind -eq "setting" }).Count; $c = @($all | Where-Object { $_.kind -eq "chat" }).Count; $script:palWin.Hide(); "$n|$c|$(@($script:chatsList).Count)"'
+Check "palette: offers every setting ($(@($cat.settings).Count)) and every chat" ($r -match "^$(@($cat.settings).Count)\|(\d+)\|\1$") $r
+$r = RigT '$was = [bool]$script:featCfg.alertOnAsk; $e = @(& $palEntries $script:parCatalog $script:featCfg @() | Where-Object { $_.id -eq "alertOnAsk" })[0]; & $palRun $e; $mid = [bool]$script:featCfg.alertOnAsk; $e = @(& $palEntries $script:parCatalog $script:featCfg @() | Where-Object { $_.id -eq "alertOnAsk" })[0]; & $palRun $e; "$was|$mid|$([bool]$script:featCfg.alertOnAsk)|$($script:palRecent[0])"' 40000
+Check 'palette: Enter on an on/off setting turns it over (and back), remembered as used' ($r -match '^(True\|False\|True|False\|True\|False)\|setting:alertOnAsk$') $r
+
 # ---- 2) the buttons are in the window, with the list's words (top bar, message box, its + menu)
 $finder = @'
 $want = @(WANTS)
@@ -166,8 +176,8 @@ foreach ($a in @($script:parCatalog.actions)) {
     $result[$id] = if ($err) { "ERROR $err" } else { ($did -join '; ') }
     # Back as before: windows closed, view, text, voice, tiny bar, hidden player shown.
     # Closed, not only hidden (no leftovers: a hidden window kept its words when the language changed).
-    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
-    foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
+    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview, $script:palWin)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
+    foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin', 'palWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
     if ($script:phone -and $script:phone.win -and -not $script:phone.win.IsVisible) { try { $script:phone.win.Close() } catch { }; $script:phone.win = $null }
     if ($script:smartVoice) { try { & $smartVoiceToggle } catch { } }
     if ($script:handsFreeOn) { try { & $handsToggle } catch { } }

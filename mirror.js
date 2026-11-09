@@ -82,11 +82,13 @@ let chats = []; let selected = 0; let pinned = ''; let sound = true; let folded 
 const lastState = new Map();
 let message = ''; let messageUntil = 0;
 const say = (s) => { message = s; messageUntil = Date.now() + 3000; };
-// Every button and setting of the shared list (mirror_menu.js): m buttons, o settings, w write.
+// Every button and setting of the shared list (mirror_menu.js): m buttons, o settings, w write,
+// Ctrl+K or / find anything by typing.
 const menu = require('./mirror_menu.js').create({
   bridge, t: (s, v) => t(s, v), followed: () => followed(), say, chats: () => chats, recent,
   view: () => view, setView: (v) => { view = v; try { require('./catalog.js').save({ view: v }); } catch {} },
   toggleShare: () => { share = !share; try { require('./catalog.js').save({ shareMode: share }); } catch {} say(t(share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off')); },
+  follow: (p) => { const c = chats.find((x) => x.path === p); if (!c) return; pinned = p; say(t('Following: {x}', { x: cut(c.title, 50) })); },
   toggleChats: () => { folded = !folded; }, toggleTiny: () => { tiny = !tiny; }, quit: () => { try { leave(); } catch { process.exit(0); } },
   setLanguage: (v) => { LANG = lang.choose({ setting: v }); t = lang.translator(LANG); },
 });

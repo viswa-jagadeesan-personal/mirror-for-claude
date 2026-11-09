@@ -240,7 +240,7 @@ const REACH = String(async function reach(cat, view) {
   await load(sizes[4]);
   const pressed = await run(`(async () => {
     window.confirm = () => false; window.prompt = () => null; window.alert = () => {};
-    const heavy = ['installRepair', 'installUninstall', 'buildApk', 'runTests', 'openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installReport', 'shot'];
+    const heavy = ['installRepair', 'installUninstall', 'buildApk', 'runTests', 'openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installReport', 'shot'];
     const posts = []; const realPost = post;
     post = async (p, b) => { posts.push(p + ' ' + JSON.stringify(b || {}).slice(0, 80)); if (p === '/tool' && heavy.includes(b.id)) return { ok: true, out: 'recorded' }; if (p === '/key' || p === '/send') return { ok: true }; return realPost(p, b); };
     let picked = 0; HTMLInputElement.prototype.click = function () { if (this.type === 'file') picked++; };
@@ -276,6 +276,7 @@ const REACH = String(async function reach(cat, view) {
       if ($('attached').textContent !== before.web) did.push('message chips'); if ($('msg').value !== before.msg) did.push('message box');
       if (a.id === 'details' && document.querySelector('#conv .io pre:not(.clamp)')) did.push('step opened');
       if (a.place === 'tools' && $('toolOut') && $('toolOut').textContent && !/^Working/.test($('toolOut').textContent)) did.push('answer: ' + $('toolOut').textContent.slice(0, 50));
+      if (document.getElementById('gamesPanel')) { did.push('games panel'); document.getElementById('gamesPanel').remove(); }
       out[a.id] = err ? 'ERROR ' + err : did.join('; ');
       if (prefs.tiny) toggle('tiny'); if (!prefs.list) toggle('list'); if (prefs.share) toggle('share'); store.set('set.view', 'normal'); applyView(); $('msg').value = ''; attached.length = 0; browseWeb = false; drawAttached();
       if (voiceRec) voiceToggle();

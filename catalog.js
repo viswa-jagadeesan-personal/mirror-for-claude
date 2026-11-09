@@ -156,6 +156,8 @@ async function tool(id, arg = '', { bridge = path.join(here, 'bridge'), env = pr
   const a = String(arg || '').slice(0, 2000);
   switch (id) {
     case 'openBrowserPlayer': return launch(node, [path.join(here, 'mirror_web.js')]);
+    // The mini games in a window of their own (the Windows player docks it to its side itself).
+    case 'openGames': return launch(node, [path.join(here, 'mirror_web.js'), '--games']);
     case 'openWindowsPlayer': return launch('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'start.ps1'), '-Show']);
     case 'openTerminalPlayer': { const [f, args] = terminalCommand(); return launch(f, args, { show: true }); }
     case 'autostart': {

@@ -86,6 +86,29 @@ async function main() {
       check(`phone: ${g} fits the screen, buttons finger-sized`, fit.length === 0, fit);
       await shot(`phone-game-${g}`);
     }
+    // Speed on the real phone: each game played automatically for 3 s; real frame times.
+    // (The games page itself in this tab: its security rules forbid running text as code inside
+    // the panel's frame, which is right; DevTools may run code in the page it is attached to.)
+    const { AUTO, PROBE, STATS } = require('./games_auto.js');
+    await ev(`location.href = ${JSON.stringify(url.replace('/?t=', '/games?t=') + '&lang=en')}; true`);
+    await until('!!window.MirrorGames && !!document.querySelector(".game")', 15000); await sleep(1000);
+    await ev(PROBE);
+    console.log('      phone   game       start ms  frames  p50 ms  p95 ms  worst ms  freezes>50ms');
+    for (const g of ids) {
+      const start = await ev(`(() => { const a = performance.now(); MirrorGames.startGame("${g}"); return Math.round((performance.now() - a) * 10) / 10; })()`);
+      await ev(`window.__probe.frames = []; window.__probe.long = []; window.__auto = ${AUTO[g]}; true`);
+      await sleep(3000);
+      const st = await ev(`(() => { clearInterval(window.__auto); return ${STATS}; })()`);
+      console.log(`      phone   ${g.padEnd(10)} ${String(start).padStart(8)}  ${String(st.frames).padStart(6)}  ${String(st.p50).padStart(6)}  ${String(st.p95).padStart(6)}  ${String(st.worst).padStart(8)}  ${st.long.length ? st.long.join(',') : '-'}`);
+      check(`phone speed: ${g} starts within 100 ms`, start < 100, start);
+      if (st.frames > 30) check(`phone speed: ${g} smooth (95% of frames within 20 ms)`, st.p95 <= 20, st);
+      check(`phone speed: ${g} never froze for more than 100 ms`, !st.long.some((x) => x > 100), st.long);
+    }
+    // Back to the player, its games panel open again for the touch checks below.
+    await ev(`location.href = ${JSON.stringify(url)}; true`);
+    await until('typeof ACT === "object" && !!ACT.games', 15000);
+    await ev('ACT.games(); true');
+    await until(`!!document.querySelector("#gamesPanel iframe") && !!${W}.MirrorGames`, 8000);
     // Cursor Run: a real touch jumps.
     await ev(`${W}.MirrorGames.startGame("run"); true`); await sleep(500);
     const y0 = await ev(`${W}.MirrorGames.cur.test.P.y`);

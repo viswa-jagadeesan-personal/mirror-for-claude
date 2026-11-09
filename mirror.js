@@ -30,6 +30,8 @@ const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 &&
 const bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
 const projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'));
 const once = args.includes('--once');
+// Internet on this computer (checked below while running; --once draws with MIRROR_NET_ASSUME=off for tests).
+let netOk = process.env.MIRROR_NET_ASSUME !== 'off';
 let tiny = args.includes('--tiny');
 let width = Number(opt('--width', 0)) || process.stdout.columns || 80;
 let height = Number(opt('--height', 0)) || process.stdout.rows || 24;
@@ -156,6 +158,11 @@ function picture() {
   const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
   chats.slice(start, start + room).forEach((c, k) => {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
+  // No internet: Claude cannot work; the mini games (m, then Mini games) work offline.
+  if (!netOk) {
+    lines.push(fg(C.red, '▌ ') + bold(fg(C.text, t('No internet connection'))));
+    for (const l of wrap(t('Claude can\'t work until it is back. m: Mini games (they work offline)'), W - 2, 2)) lines.push('  ' + fg(C.dim, l));
+  }
     const tg = tag(c.state); const right = cols(tg) + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
     const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 8 - cols(name)));
@@ -277,3 +284,13 @@ setInterval(() => { frame++; draw(); }, 120);           // Claude's spinner pace
 setInterval(() => { refresh(); alive(); lastPicture = ''; draw(); }, 1000);
 if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
 draw();
+// Has this computer got the internet (Claude needs it)? A short connection to Claude's servers
+// every 15 s (5 s while down). MIRROR_NET_HOST / MIRROR_NET_PORT point it elsewhere (tests).
+let netAt = 0, netBusy = false;
+setInterval(() => {
+  if (netBusy || Date.now() - netAt < (netOk ? 15000 : 5000)) return;
+  netBusy = true; netAt = Date.now();
+  const s = require('net').connect({ host: process.env.MIRROR_NET_HOST || 'api.anthropic.com', port: Number(process.env.MIRROR_NET_PORT || 443), timeout: 5000 });
+  const done = (ok) => { netBusy = false; s.destroy(); if (ok !== netOk) { netOk = ok; lastPicture = ''; draw(); } };
+  s.once('connect', () => done(true)); s.once('timeout', () => done(false)); s.once('error', () => done(false));
+}, 500);

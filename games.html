@@ -249,7 +249,8 @@ function leave() {
   // Back to the chat: the player's panel closes it (browser / phone); a window of its own closes;
   // the stored copy shown in place of the player opens the player again.
   if (cur) stopGame();
-  if (rescue) { location.reload(); return; }
+  // A real visit of the player's address (also from the phone app's stored copy, which is not a page of its own).
+  if (rescue) { location.replace(location.href); return; }
   // '/' = only to a page of this same origin (also from the stored copy, whose own address is about:srcdoc).
   if (embed && parent !== window) parent.postMessage({ mirrorGames: 'close' }, '/');
   else { window.close(); setTimeout(() => { $('chatAct').textContent = t('You can close this window.'); }, 300); }
@@ -276,8 +277,13 @@ let spinI = 0; const SPIN = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '�
 setInterval(() => { if (!$('spin').hidden && !document.hidden) $('spin').textContent = SPIN[spinI++ % SPIN.length]; }, 120);
 
 function onState(st) {
-  // The computer answers again: the stored copy gives way to the real player.
-  if (rescue) { location.reload(); return; }
+  // The computer answers again: the stored copy gives way to the real player, at once on the
+  // game list; in the middle of a round a note offers it instead of cutting the game off.
+  if (rescue) {
+    if (!cur || overShown) { leave(); return; }
+    if (notice.kind !== 'back') showNotice('back');
+    return;
+  }
   S = st; connected = true; linkLostAt = 0;
   // A request for you: pause and show it.
   const n = st.permission ? 'p:' + st.permission.id : st.question ? 'q:' + st.question.id : '';
@@ -318,7 +324,7 @@ function offlineWhy() {
 }
 function netCheck() {
   const why = offlineWhy();
-  const busy = notice.kind === 'perm' || notice.kind === 'question' || notice.kind === 'failed' || notice.kind === 'answered';
+  const busy = notice.kind === 'perm' || notice.kind === 'question' || notice.kind === 'failed' || notice.kind === 'answered' || notice.kind === 'back';
   if (why && !busy && notice.kind !== 'done' && !(notice.kind === 'net' && notice.why === why) && notice.hiddenWhy !== why) { notice.why = why; showNotice('net'); }
   else if (!why && notice.kind === 'net') { notice.why = ''; showNotice(''); }
   if (!why) notice.hiddenWhy = '';
@@ -337,7 +343,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
 function showNotice(kind, chat) {
   notice.kind = kind; notice.chat = chat || null;
   const el = $('notice'); el.className = kind; el.hidden = !kind;
-  if (!kind) { el.innerHTML = ''; return; }
+  if (!kind) { el.innerHTML = ''; showNotice.last = ''; return; }
   let title = '', body = '', acts = '';
   const answerHere = embed ? `<button class="btn primary" data-n="chat">${esc(t('Answer'))}</button>` : '';
   if (kind === 'perm' && S && S.permission) {
@@ -359,11 +365,17 @@ function showNotice(kind, chat) {
       : w === 'computer' ? t('The computer is offline, so Claude can\'t work until it is back. The games still work.')
       : t('The games still work without the internet.');
     acts = (curDef && curDef.id === 'run' ? '' : `<button class="btn primary" data-n="run">${esc(t('Play Cursor Run'))}</button>`) + `<button class="btn" data-n="hidenet" aria-label="${esc(t('Hide'))}">✕</button>`;
+  } else if (kind === 'back') {
+    title = t('Your computer is back'); body = t('Finish your round, or go back to the player now.');
+    acts = `<button class="btn primary" data-n="chat">${esc(t('Back to the player'))}</button>`;
   } else if (kind === 'answered') {
     title = t('Answered'); body = t('Back to the game in {n}…', { n: notice.count });
     acts = `<button class="btn primary" data-n="resume">${esc(t('Play now'))}</button>`;
   } else { el.hidden = true; return; }
-  el.innerHTML = `<div class="txt"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</div><div class="acts">${acts}</div>`;
+  // Rewritten only when its words change: the live stream updates several times a second, and a
+  // button rebuilt under a finger loses the tap (seen on the phone: an Allow that did nothing).
+  const html = `<div class="txt"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</div><div class="acts">${acts}</div>`;
+  if (showNotice.last !== html || !el.firstChild) { el.innerHTML = html; showNotice.last = html; }
 }
 $('notice').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (b) noticeAct(b.dataset.n); });
 async function noticeAct(a) {
@@ -436,7 +448,8 @@ function drawList() {
     $('list').appendChild(b);
   }
 }
-function setScore(v, label) { score = v; $('gScore').textContent = label != null ? label : t('Score {n}', { n: v }); }
+// Written only when it changes (Cursor Run sets it every frame).
+function setScore(v, label) { score = v; const s = label != null ? label : t('Score {n}', { n: v }); if (setScore.last !== s) { setScore.last = s; $('gScore').textContent = s; } }
 function startGame(id) {
   const def = GAMES.find((g) => g.id === id); if (!def) return;
   if (cur) stopGame();
@@ -446,6 +459,7 @@ function startGame(id) {
   const best = bestOf(def.id); $('gBest').textContent = best == null ? '' : t('Best {n}', { n: fmtBest(def, best) });
   $('stage').innerHTML = ''; $('pauseBtn').textContent = '⏸'; $('pauseBtn').disabled = false;
   setScore(0);
+  readPalette();
   cur = def.make($('stage'));
   // The offline note's "Play Cursor Run" goes away once it is playing.
   if (notice.kind === 'net') showNotice('net');
@@ -535,8 +549,55 @@ function loop(step) {
   const tick = (now) => { if (!on) return; const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now; step(dt); if (on) h = requestAnimationFrame(tick); };
   return { start() { if (on) return; on = true; last = 0; h = requestAnimationFrame(tick); }, stop() { on = false; cancelAnimationFrame(h); }, get on() { return on; } };
 }
-const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// Colours for the canvas games, read from the theme ONCE per game (getComputedStyle on every
+// frame, 19 times, made the phone recompute styles 60 times a second).
+const PAL = {};
+function readPalette() { const s = getComputedStyle(document.documentElement); for (const n of ['--out', '--grid', '--ink', '--focus', '--gold', '--green', '--red', '--dim', '--edge', '--dimmer', '--text']) PAL[n] = s.getPropertyValue(n).trim(); }
+const css = (n) => PAL[n] || (readPalette(), PAL[n]);
 const rnd = (a, b) => a + Math.random() * (b - a);
+// A short coloured ring around an element (no forced layout: the old class-toggle trick made the
+// whole page measure itself again on every answer, 80-140 ms on a slow phone).
+function flash(el, color) { try { el.animate([{ boxShadow: `0 0 0 3px ${color}` }, { boxShadow: '0 0 0 0 transparent' }], { duration: 280, easing: 'ease-out' }); } catch {} }
+// Canvas sharpness: at most 2x (a 2.75x phone screen drew 1.9x more pixels for no visible gain).
+const canvasDpr = () => Math.min(2, window.devicePixelRatio || 1);
+// An image drawn once (w x h in page pixels, at the given sharpness); copied with drawImage each frame.
+function sprite(w, h, dpr, paint) {
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); paint(x); c.w = w; c.h = h; return c;
+}
+// Text images, made once and kept (speed, measured: a new measuring canvas per text cost
+// Cursor Run's start 88 ms on a 4x slower processor; now one shared measurer and a cache).
+const measurer = document.createElement('canvas').getContext('2d');
+const spriteCache = new Map();
+function textSprite(text, font, color, dpr) {
+  const key = text + '\u0001' + font + '\u0001' + color + '\u0001' + dpr;
+  let s = spriteCache.get(key);
+  if (s) return s;
+  measurer.font = font;
+  const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]);
+  const w = Math.ceil(measurer.measureText(text).width) + 2, h = Math.ceil(size * 1.35);
+  s = sprite(w, h, dpr, (c) => { c.font = font; c.fillStyle = color; c.textBaseline = 'alphabetic'; c.fillText(text, 1, Math.round(size * 1.05)); });
+  if (spriteCache.size > 200) spriteCache.clear();
+  spriteCache.set(key, s);
+  return s;
+}
+// Several lines of text in ONE image (one picture to copy per frame instead of one per line).
+function textAtlas(lines, font, color, dpr) {
+  const key = 'atlas\u0001' + lines.join('\u0002') + '\u0001' + font + '\u0001' + color + '\u0001' + dpr;
+  let a = spriteCache.get(key);
+  if (a) return a;
+  measurer.font = font;
+  const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]); const h = Math.ceil(size * 1.35);
+  const items = lines.map((l, i) => ({ w: Math.ceil(measurer.measureText(l).width) + 2, h, y: i * h }));
+  const W = Math.max(...items.map((x) => x.w));
+  const img = sprite(W, h * lines.length, dpr, (c) => { c.font = font; c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, 1, i * h + Math.round(size * 1.05))); });
+  a = { img, items, dpr };
+  spriteCache.set(key, a);
+  return a;
+}
+// A shrinking time bar: the element found once, its width written only when it moves by 0.2% or more.
+const bars = new WeakMap();
+function bar(box, sel, frac) { let b = bars.get(box); if (!b) bars.set(box, b = {}); const el = b[sel] || (b[sel] = box.querySelector(sel)); const w = Math.round(Math.max(0, Math.min(1, frac)) * 500) / 5; if (el.__w !== w) { el.__w = w; el.style.width = w + '%'; } }
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ================================================================== 1. Bug Sweep
@@ -550,7 +611,26 @@ GAMES.push({ id: 'bugs', name: 'Bug Sweep', desc: 'Tap the bugs before they reac
   const COLS = 6, ROWS = 8;
   let W = 0, H = 0, cw = 0, ch = 0, dpr = 1;
   let bugs = [], pops = [], lives = 3, pts = 0, spawnIn = 0.6, speed = 0.11, time = 0, cx = 2, cy = 6;
-  function size() { const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; W = r.width; H = r.height; cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cw = W / COLS; ch = H / ROWS; draw(); }
+  // The board (background, grid, the "main" line) is drawn ONCE per size into an image; each frame
+  // only copies it and draws the bugs (speed: the grid every frame cost the phone half its frames).
+  let board = null;
+  function size() {
+    const r = cv.getBoundingClientRect();
+    // Same size as already drawn (the first resize report right after the start): nothing to redo.
+    if (r.width === W && r.height === H && canvasDpr() === dpr && W) return;
+    dpr = canvasDpr(); W = r.width; H = r.height;
+    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cw = W / COLS; ch = H / ROWS;
+    board = sprite(W, H, dpr, (c) => {
+      c.fillStyle = css('--out'); c.fillRect(0, 0, W, H);
+      c.strokeStyle = css('--grid'); c.lineWidth = 1; c.beginPath();
+      for (let i = 1; i < COLS; i++) { c.moveTo(Math.round(i * cw) + 0.5, 0); c.lineTo(Math.round(i * cw) + 0.5, H); }
+      for (let j = 1; j < ROWS; j++) { c.moveTo(0, Math.round(j * ch) + 0.5); c.lineTo(W, Math.round(j * ch) + 0.5); }
+      c.stroke();
+      c.fillStyle = css('--ink'); c.fillRect(0, H - 3, W, 3);
+      c.font = '600 10px system-ui, sans-serif'; c.fillText('main', 6, H - 7);
+    });
+    draw();
+  }
   const ro = new ResizeObserver(size); ro.observe(cv);
   function score() { setScore(pts, t('Score {n}', { n: pts }) + '  ' + '♥'.repeat(lives) + '♡'.repeat(3 - lives)); }
   function spawn() {
@@ -580,22 +660,31 @@ GAMES.push({ id: 'bugs', name: 'Bug Sweep', desc: 'Tap the bugs before they reac
     draw();
     if (lives <= 0) { L.stop(); gameOver(pts, t('Bugs swept: {n}', { n: Math.round(pts / 10) })); }
   };
+  // A bug = one of 8 ready-made pictures per colour (its legs in 8 positions), copied each frame:
+  // drawing 6 legs and a body per bug per frame made the board's frames uneven on a slow phone.
+  function bugPicture(s, col, frame) {
+    const key = `bug\u0001${col}\u0001${frame}\u0001${Math.round(s * 10)}\u0001${dpr}`;
+    let im = spriteCache.get(key);
+    if (im) return im;
+    const wob = frame / 8 * Math.PI * 2, size = s * 1.2;
+    im = sprite(size, size, dpr, (c) => {
+      const x = size / 2, y = size / 2;
+      c.fillStyle = col; c.strokeStyle = col; c.lineWidth = Math.max(1.2, s * 0.08);
+      for (const side of [-1, 1]) for (const k of [-0.3, 0.05, 0.4]) { const sw = Math.sin(wob + k * 5) * s * 0.08; c.beginPath(); c.moveTo(x + side * s * 0.2, y + k * s); c.lineTo(x + side * s * 0.52, y + k * s + sw); c.stroke(); }
+      c.beginPath(); c.ellipse(x, y + s * 0.05, s * 0.28, s * 0.4, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y - s * 0.42, s * 0.16, 0, Math.PI * 2); c.fill();
+    });
+    spriteCache.set(key, im);
+    return im;
+  }
   function bugShape(x, y, s, col, wob) {
-    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, s * 0.08);
-    for (const side of [-1, 1]) for (const k of [-0.3, 0.05, 0.4]) { const sw = Math.sin(wob + k * 5) * s * 0.08; ctx.beginPath(); ctx.moveTo(x + side * s * 0.2, y + k * s); ctx.lineTo(x + side * s * 0.52, y + k * s + sw); ctx.stroke(); }
-    ctx.beginPath(); ctx.ellipse(x, y + s * 0.05, s * 0.28, s * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(x, y - s * 0.42, s * 0.16, 0, Math.PI * 2); ctx.fill();
+    const frame = ((Math.floor(wob / (Math.PI * 2) * 8) % 8) + 8) % 8;
+    const im = bugPicture(s, col, frame);
+    ctx.drawImage(im, x - im.w / 2, y - im.h / 2, im.w, im.h);
   }
   function draw() {
-    if (!W) return;
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = css('--out'); ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1; ctx.beginPath();
-    for (let i = 1; i < COLS; i++) { ctx.moveTo(Math.round(i * cw) + 0.5, 0); ctx.lineTo(Math.round(i * cw) + 0.5, H); }
-    for (let j = 1; j < ROWS; j++) { ctx.moveTo(0, Math.round(j * ch) + 0.5); ctx.lineTo(W, Math.round(j * ch) + 0.5); }
-    ctx.stroke();
-    ctx.fillStyle = css('--ink'); ctx.fillRect(0, H - 3, W, 3);
-    ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = css('--ink'); ctx.fillText('main', 6, H - 7);
+    if (!W || !board) return;
+    ctx.drawImage(board, 0, 0, W, H);
     if (padOn || usedKeys) { ctx.strokeStyle = css('--focus'); ctx.lineWidth = 2; ctx.strokeRect(cx * cw + 2, cy * ch + 2, cw - 4, ch - 4); }
     const s = Math.min(cw, ch) * 0.62;
     for (const b of bugs) bugShape((b.c + 0.5) * cw, b.y * H, s, b.gold ? css('--gold') : css('--green'), b.wob);
@@ -697,7 +786,7 @@ GAMES.push({ id: 'typing', name: 'Typing Sprint', desc: '30 seconds: type the li
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
   const L = loop((dt) => {
     left = Math.max(0, left - dt);
-    box.querySelector('#tyBar').style.width = (left / 30 * 100) + '%';
+    bar(box, '#tyBar', left / 30);
     if (left <= 0) { L.stop(); inp.disabled = true; const acc = good + wrong ? Math.round(good / (good + wrong) * 100) : 0; gameOver(wpm(), t('{n}% right', { n: acc })); }
   });
   show(); setScore(0, t('{n} wpm', { n: 0 }));
@@ -735,13 +824,13 @@ GAMES.push({ id: 'brackets', name: 'Bracket Match', desc: 'Balanced or not? Answ
   function answer(yes) {
     if (paused || overShown || busy) return;
     const S2 = box.querySelector('#bkS');
-    if (yes === ok) { right++; setScore(right); S2.classList.remove('flash-ok'); void S2.offsetWidth; S2.classList.add('flash-ok'); make(); }
+    if (yes === ok) { right++; setScore(right); flash(S2, css('--green')); make(); }
     else { busy = true; S2.classList.add('flash-bad'); L.stop(); setTimeout(() => gameOver(right, ok ? t('That one was balanced') : t('That one was not balanced')), 350); }
   }
   box.querySelector('#bkYes').onclick = () => answer(true);
   box.querySelector('#bkNo').onclick = () => answer(false);
   const L = loop((dt) => {
-    left -= dt; box.querySelector('#bkBar').style.width = Math.max(0, left / limit * 100) + '%';
+    left -= dt; bar(box, '#bkBar', left / limit);
     if (left <= 0) { L.stop(); busy = true; gameOver(right, t('Time ran out')); }
   });
   make(); setScore(0); L.start();
@@ -796,13 +885,20 @@ GAMES.push({ id: 'run', name: 'Cursor Run', desc: 'Jump over the errors. Works w
   // Sizes in "units" (U = a 24th of the height, at least 6 px), so the game looks the same at every size.
   const P = { x: 0, y: 0, vy: 0, w: 0, h: 0, on: true, hold: false, holdT: 0 };
   let obs = [], dist = 0, speed = 0, nextIn = 0, started = false, dead = false, blink = 0, codeOff = 0;
-  const CODE = ['const run = () => jump();', 'if (err) throw err;', 'while (alive) step();', 'git commit -m "wip"', 'npm run build', 'return ok;', 'let x = 42;', 'fix(bugs);'];
+  const CODE = RUN_CODE;
+  // Text drawn ONCE per size into small images (code lines, ERROR labels, the start line);
+  // each frame only copies them (speed: drawing text every frame cost the phone frames).
+  let codeImgs = null, labelImgs = {}, startImg = null;
   function size() {
-    const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
+    const r = cv.getBoundingClientRect();
+    // Same size as already drawn (the first resize report right after the start): nothing to redo.
+    if (r.width === W && r.height === H && canvasDpr() === dpr && W) return;
+    dpr = canvasDpr(); W = r.width; H = r.height;
     cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // The ground a little below the middle (not at the very bottom of a tall window), so the run sits where the eyes are.
     U = Math.max(6, Math.min(H / 16, W / 22)); ground = Math.min(H - U * 2.2, Math.max(H * 0.62, U * 12));
     P.w = U * 0.9; P.h = U * 2; P.x = U * 2.5; if (P.on || !started) P.y = ground - P.h;
+    ({ codeImgs, labelImgs, startImg } = runSprites(U, dpr));
     draw();
   }
   const ro = new ResizeObserver(size); ro.observe(cv);
@@ -838,24 +934,27 @@ GAMES.push({ id: 'run', name: 'Cursor Run', desc: 'Jump over the errors. Works w
     if (dead) { L.stop(); setTimeout(() => gameOver(pts(), t('Distance: {n}', { n: pts() })), 250); }
   };
   function draw() {
-    if (!W) return;
-    ctx.clearRect(0, 0, W, H);
+    if (!W || !startImg) return;
     ctx.fillStyle = css('--out'); ctx.fillRect(0, 0, W, H);
     // Faint lines of code drifting by behind (own look, not a landscape).
-    ctx.font = `${Math.round(U * 0.7)}px Consolas, Menlo, monospace`; ctx.fillStyle = css('--grid');
-    for (let i = 0; i < 5; i++) { const y = U * (1.6 + i * 1.6); if (y > ground - U * 3) break; ctx.fillText(CODE[(i * 3) % CODE.length], ((i * 137 - codeOff * (0.5 + i * 0.12)) % (W + 300) + W + 300) % (W + 300) - 150, y); }
+    for (let i = 0; i < 5; i++) {
+      const y = U * (1.6 + i * 1.6); if (y > ground - U * 3) break;
+      const it = codeImgs.items[(i * 3) % CODE.length], d = codeImgs.dpr;
+      const x = ((i * 137 - codeOff * (0.5 + i * 0.12)) % (W + 300) + W + 300) % (W + 300) - 150;
+      ctx.drawImage(codeImgs.img, 0, it.y * d, it.w * d, it.h * d, x, y - it.h * 0.8, it.w, it.h);
+    }
     ctx.fillStyle = css('--edge'); ctx.fillRect(0, ground, W, Math.max(1, U * 0.08));
-    ctx.fillStyle = css('--dimmer'); ctx.font = `${Math.round(U * 0.55)}px Consolas, Menlo, monospace`;
-    for (let x = -((dist * 3) % (U * 4)); x < W; x += U * 4) ctx.fillText('·', x, ground + U * 0.9);
+    ctx.fillStyle = css('--dimmer'); const dot = Math.max(1.5, U * 0.1);
+    for (let x = -((dist * 3) % (U * 4)); x < W; x += U * 4) ctx.fillRect(x, ground + U * 0.6, dot, dot);
     for (const o of obs) {
       ctx.fillStyle = css('--red'); ctx.fillRect(o.x, ground - o.h, o.w, o.h);
-      ctx.fillStyle = css('--out'); ctx.font = `700 ${Math.round(U * 0.42)}px Consolas, Menlo, monospace`; ctx.textAlign = 'center';
-      ctx.fillText(o.label, o.x + o.w / 2, ground - o.h / 2 + U * 0.15, o.w - 2); ctx.textAlign = 'start';
+      const im = labelImgs[o.label]; const w = Math.min(im.w, o.w - 2), h = im.h * (w / im.w);
+      ctx.drawImage(im, o.x + (o.w - w) / 2, ground - o.h / 2 - h / 2, w, h);
     }
     // The runner: a text cursor with a little shadow line, blinking while it waits.
     if (started || Math.floor(blink * 2) % 2 === 0 || dead) { ctx.fillStyle = dead ? css('--red') : css('--ink'); ctx.fillRect(P.x, P.y, P.w, P.h); }
     if (!P.on) { ctx.fillStyle = css('--edge'); ctx.fillRect(P.x, ground + U * 0.15, P.w, Math.max(1, U * 0.1)); }
-    if (!started) { ctx.fillStyle = css('--text'); ctx.font = `600 ${Math.round(U * 0.75)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(t('Press Space or tap to start'), W / 2, H * 0.38); ctx.textAlign = 'start'; }
+    if (!started) { const w = Math.min(startImg.w, W - 16), h = startImg.h * (w / startImg.w); ctx.drawImage(startImg, (W - w) / 2, H * 0.38 - h * 0.75, w, h); }
   }
   const idle = setInterval(() => { if (!started && !document.hidden) { blink += 0.5; draw(); } }, 500);
   cv.addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
@@ -904,11 +1003,11 @@ GAMES.push({ id: 'trim', name: 'Token Trim', desc: 'Tap the filler words before 
     if (paused || overShown) return;
     const c = chips[i]; if (!c || c.gone) return;
     if (c.filler) { c.gone = true; c.el.classList.add('cut'); trimmed++; used = Math.max(0, used - 7); setScore(trimmed); }
-    else { c.el.classList.remove('wrong'); void c.el.offsetWidth; c.el.classList.add('wrong'); used += 9; }
+    else { flash(c.el, css('--red')); c.el.classList.add('wrong'); used += 9; }
     if (chips.every((x) => !x.filler || x.gone)) { used = Math.max(0, used - 5); rate += 0.35; setTimeout(() => { if (!overShown) para(); }, 250); }
     show();
   }
-  function show() { const p = Math.min(100, Math.round(used)); box.querySelector('#trBar').style.width = p + '%'; box.querySelector('#trPct').textContent = p + '%'; box.querySelector('#trBar').style.background = p > 80 ? css('--red') : css('--ink'); }
+  function show() { const p = Math.min(100, Math.round(used)); if (show.p === p) return; show.p = p; const b = box.querySelector('#trBar'); b.style.width = p + '%'; box.querySelector('#trPct').textContent = p + '%'; b.style.background = p > 80 ? css('--red') : css('--ink'); }
   const L = loop((dt) => { used += rate * dt; show(); if (used >= 100) { L.stop(); gameOver(trimmed, t('Words trimmed: {n}', { n: trimmed })); } });
   para(); setScore(0); show(); L.start();
   return {
@@ -963,7 +1062,7 @@ GAMES.push({ id: 'indent', name: 'Indent Rush', desc: 'Give each new line of cod
     if (lives <= 0) { draw(); L.stop(); setTimeout(() => gameOver(right, t('Lines placed right: {n}', { n: right })), 300); line = null; return; }
     newLine();
   }
-  const L = loop((dt) => { left -= dt; box.querySelector('#inBar').style.width = Math.max(0, left / limit * 100) + '%'; if (left <= 0) { lvl = -1; place(); } });
+  const L = loop((dt) => { left -= dt; bar(box, '#inBar', left / limit); if (left <= 0) { lvl = -1; place(); } });
   newLine(); L.start();
   return {
     pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
@@ -1002,7 +1101,7 @@ GAMES.push({ id: 'diff', name: 'Diff Spot', desc: 'Find the one character that c
     else { lives--; if (el) { el.classList.add('miss'); } draw(); const right = box.querySelector(`#dfB [data-i="${at}"]`); if (lives > 0 && right) right.classList.add('show'); if (lives <= 0) { L.stop(); setTimeout(() => gameOver(found, t('Changes found: {n}', { n: found })), 500); } else setTimeout(() => { if (!overShown) round(); }, 700); }
   }
   box.querySelector('#dfB').addEventListener('pointerdown', (e) => { const s = e.target.closest('[data-i]'); if (s) { e.preventDefault(); pick(Number(s.dataset.i)); } });
-  const L = loop((dt) => { left -= dt; box.querySelector('#dfBar').style.width = Math.max(0, left / limit * 100) + '%'; if (left <= 0) { left = limit; pick(-1); } });
+  const L = loop((dt) => { left -= dt; bar(box, '#dfBar', left / limit); if (left <= 0) { left = limit; pick(-1); } });
   round(); L.start();
   return {
     pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
@@ -1010,6 +1109,27 @@ GAMES.push({ id: 'diff', name: 'Diff Spot', desc: 'Find the one character that c
     test: { get at() { return at; }, pick, get found() { return found; }, get lives() { return lives; }, get a() { return a; }, get b() { return b; } },
   };
 } });
+
+// Cursor Run's text images for a size (cached; see textSprite). Made ahead while the list shows,
+// so the runner's first start does not pay for them (it is the game the offline notes offer).
+const RUN_CODE = ['const run = () => jump();', 'if (err) throw err;', 'while (alive) step();', 'git commit -m "wip"', 'npm run build', 'return ok;', 'let x = 42;', 'fix(bugs);'];
+function runSprites(U, dpr) {
+  const labelImgs = {};
+  for (const l of ['ERR', '500', 'ERROR']) labelImgs[l] = textSprite(l, `700 ${Math.round(U * 0.42)}px Consolas, Menlo, monospace`, css('--out'), dpr);
+  return { codeImgs: textAtlas(RUN_CODE, `${Math.round(U * 0.7)}px Consolas, Menlo, monospace`, css('--grid'), dpr), labelImgs,
+    startImg: textSprite(t('Press Space or tap to start'), `600 ${Math.round(U * 0.75)}px system-ui, sans-serif`, css('--text'), dpr) };
+}
+function warmRun() {
+  try {
+    readPalette();
+    // The browser's first canvas and fonts are set up once per page (it cost the first game's start
+    // ~200 ms on a slow phone): done here, while the list shows.
+    sprite(40, 20, canvasDpr(), (c) => { c.font = '600 10px system-ui, sans-serif'; c.fillText('main', 2, 12); c.font = '700 13px system-ui, sans-serif'; c.fillText('+10', 2, 14); c.beginPath(); c.ellipse(20, 10, 4, 6, 0, 0, Math.PI * 2); c.fill(); });
+    const W = document.documentElement.clientWidth, H = Math.max(200, innerHeight - 120);
+    for (const h of [H, H - 20, H + 20]) runSprites(Math.max(6, Math.min(h / 16, W / 22)), canvasDpr());
+  } catch {}
+}
+(window.requestIdleCallback || ((f) => setTimeout(f, 300)))(warmRun);
 
 // The order on the list: the offline runner second, right after Bug Sweep.
 GAMES.splice(1, 0, GAMES.splice(GAMES.findIndex((g) => g.id === 'run'), 1)[0]);

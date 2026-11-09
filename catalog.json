@@ -107,6 +107,7 @@
     { "id": "snip", "place": "smart", "label": "Snip part of the screen and add it (Ctrl+Alt+S)" },
     { "id": "phone", "place": "smart", "label": "Phone: open this player on your phone (Wi-Fi or anywhere)" },
     { "id": "browserPlayer", "place": "smart", "tool": "openBrowserPlayer", "label": "Open the browser player (its own window)" },
+    { "id": "games", "place": "smart", "tool": "openGames", "label": "Mini games while Claude works" },
     { "id": "queueFinish", "place": "smart", "label": "Send the message box text when this chat finishes" },
     { "id": "queueTime", "place": "smart", "label": "Send the message box text at a time..." },
     { "id": "compact", "place": "smart", "label": "Free up chat memory now (compact the chat)" },
@@ -133,6 +134,7 @@
 
     { "id": "openBrowserPlayer", "place": "tools", "label": "Open the browser player", "cmd": "node mirror_web.js" },
     { "id": "openWindowsPlayer", "place": "tools", "label": "Open the Windows player", "os": "win32", "cmd": "start.ps1 -Show" },
+    { "id": "openGames", "place": "tools", "label": "Open the mini games (a window of their own)", "cmd": "node mirror_web.js --games" },
     { "id": "openTerminalPlayer", "place": "tools", "label": "Open the terminal player", "cmd": "node mirror.js" },
     { "id": "autostart", "place": "tools", "label": "Start Phone anywhere with the computer", "cmd": "autostart.js" },
     { "id": "installCheck", "place": "tools", "label": "Check the installation", "cmd": "node install.js --check" },

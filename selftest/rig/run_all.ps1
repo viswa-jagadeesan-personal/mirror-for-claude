@@ -65,6 +65,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_usage.log" '^(FAIL|usage bar)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_usage.log"
 
+'=== mini games docked beside the player, and the no-internet strip ==='
+& "$here\tests_games.ps1" *> "$work\data\tests_games.log"
+& $show "$work\data\tests_games.log" '^(FAIL|games \(Windows\))|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_games.log"
+
 '=== phone window (Wi-Fi and anywhere switches, QR, restart keeps the link) ==='
 & "$here\tests_phone.ps1" *> "$work\data\tests_phone.log"
 & $show "$work\data\tests_phone.log" '^(FAIL|phone window)|RIG-ERROR|did not answer|Exception'

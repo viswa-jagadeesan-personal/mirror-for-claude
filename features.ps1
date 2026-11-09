@@ -1040,6 +1040,8 @@ try { . (Join-Path $dir 'phone.ps1') } catch { & $featNote "phone.ps1 failed to 
 # Every button and setting of the shared list (parity.ps1, catalog.json).
 $stepWhole = $null; $catalogAct = $null; $parMemoryTick = $null
 try { . (Join-Path $dir 'parity.ps1') } catch { & $featNote "parity.ps1 failed to load: $_" }
+# Mini games in a window docked to the player's side (games.ps1, games.html).
+try { . (Join-Path $dir 'games.ps1') } catch { & $featNote "games.ps1 failed to load: $_" }
 # Languages (lang.ps1): loaded last, so it can walk everything the parts above built.
 $langLoad = $null
 try { . (Join-Path $dir 'lang.ps1') } catch { & $featNote "lang.ps1 failed to load: $_"; $langLoad = $null }

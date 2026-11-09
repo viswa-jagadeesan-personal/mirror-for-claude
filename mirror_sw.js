@@ -50,11 +50,26 @@ self.addEventListener('notificationclick', (e) => {
 
 // The app opened from the home screen: if this address no longer answers (a
 // quick tunnel got a new one), go to the newest address a push brought.
+// The mini games (games.html) are kept here each time they load, so they also open with no
+// link to the computer and no internet: a page that cannot be reached shows them instead
+// (with a note; the player comes back by itself once the computer answers).
+const GAMES_CACHE = 'mirror-games';
+async function storedGames() { try { const c = await caches.open(GAMES_CACHE); return await c.match('/games'); } catch { return null; } }
 self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (u.origin === self.location.origin && u.pathname === '/games' && e.request.method === 'GET') {
+    e.respondWith(fetch(e.request).then((r) => {
+      if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(GAMES_CACHE).then((c) => c.put('/games', copy)).catch(() => {})); }
+      return r;
+    }).catch(async () => (await storedGames()) || new Response('offline', { status: 503 })));
+    return;
+  }
   if (e.request.mode !== 'navigate') return;
   e.respondWith(fetch(e.request).catch(async () => {
     const link = await latestLink();
     if (link && new URL(link).origin !== self.location.origin) return Response.redirect(link, 302);
+    const games = await storedGames();
+    if (games) return new Response(await games.text(), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     return new Response('<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#252526;color:#ccc;font:15px system-ui;padding:24px">' +
       '<h3>Mirror for Claude is not reachable</h3><p>The computer may be off or asleep, or Phone anywhere is turned off. It opens here again by itself once it is back; a notification brings the new address.</p></body>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

@@ -33,6 +33,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+
 /**
  * The player's own page, full screen (the same design and buttons as in the
  * browser), plus a first-run screen to paste the "Phone anywhere" link. The
@@ -154,6 +160,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ the player page
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void open(String link) {
+        inGames = false;
         if (web == null) {
             web = new WebView(this);
             web.setBackgroundColor(phoneIsLight() ? Color.rgb(0xF3, 0xF3, 0xF3) : Color.rgb(0x25, 0x25, 0x26));
@@ -232,8 +239,27 @@ public class MainActivity extends Activity {
     // moment the computer answers (checked every 2 s in the background, no page
     // reloads in between). Before 2026-11-08 it retried every 15 s.
     private volatile boolean waiting = false;
+    // The mini games (games.html) the player page handed over (Bridge.keepGames): they need no
+    // computer and no internet, so the waiting screen offers them, like a browser's offline game.
+    private volatile boolean inGames = false;
+    private File gamesFile() { return new File(getFilesDir(), "games.html"); }
+    private void playGames() {
+        String html = null;
+        try (FileInputStream in = new FileInputStream(gamesFile())) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
+            while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            html = new String(b.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) { return; }
+        if (web == null || shown == null || shown.isEmpty()) return;
+        // The computer's own address as the base: same best scores (its storage), and the games
+        // open the player again by themselves once the computer answers (they keep checking).
+        waiting = false; inGames = true;
+        web.loadDataWithBaseURL(shown, html, "text/html", "utf-8", null);
+    }
     private void offlinePage() {
+        inGames = false;
         String host = Uri.parse(shown).getHost();
+        boolean games = gamesFile().length() > 1000;
         web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<style>body{background:#252526;color:#ccc;font:15px/1.45 system-ui,sans-serif;margin:0;padding:28px 22px}h3{color:#e7e7e7;font-size:19px;margin:0 0 10px}"
             + ".dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d97757;margin-right:8px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}"
@@ -242,7 +268,8 @@ public class MainActivity extends Activity {
             + "<body><h3><span class=dot></span>Waiting for your computer…</h3>"
             + "<p>The player opens here by itself as soon as your computer answers (" + (host == null ? "" : host.replace("<", "")) + ").</p>"
             + "<p>If it does not: wake the computer, check this phone is on the same Wi-Fi, and keep the player running there. Tip: in the player's phone window tick <b>Start when this computer starts</b>, then it is always ready.</p>"
-            + "<button class=main onclick='location.href=\"" + shown.replace("\"", "") + "\"'>Try now</button>"
+            + (games ? "<button class=main id=games onclick='ClaudeRemoteApp.games()'>Play a game while you wait</button><br>" : "")
+            + "<button" + (games ? "" : " class=main") + " onclick='location.href=\"" + shown.replace("\"", "") + "\"'>Try now</button>"
             + "<button onclick='ClaudeRemoteApp.setup()'>Change link</button>"
             + "<button onclick='ClaudeRemoteApp.logout()'>Log out</button></body>", "text/html", "utf-8", null);
         if (waiting) return;
@@ -256,7 +283,8 @@ public class MainActivity extends Activity {
             final String link = back;
             runOnUiThread(() -> {
                 waiting = false;
-                if (link == null || isFinishing() || web == null || onSetup) return;
+                // Playing: the game itself offers the way back (no jump out of a round).
+                if (link == null || isFinishing() || web == null || onSetup || inGames) return;
                 if (!link.equals(Store.link(this))) Store.setLink(this, link);
                 AlertService.restart(this);
                 open(link);

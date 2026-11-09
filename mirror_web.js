@@ -48,6 +48,10 @@ const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.cla
 const bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
 const projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(configDir, 'projects'));
 const noOpen = args.includes('--no-open');
+// --games opens the mini games (games.html) instead of the player; --query adds to its
+// address (theme, lang, game), --size w,h sizes its window (the Windows player docks it).
+const gamesWanted = args.includes('--games');
+const gamesAddress = (url) => { const q = String(opt('--query', '')).replace(/^[?&]+/, ''); return url.replace(/\/\?t=/, '/games?t=') + (q && /^[\w=&.,-]*$/.test(q) ? '&' + q : ''); };
 // The options are also settings (buttons in every player's Settings, catalog.json):
 // "browser" picks the browser, "browserStay" keeps the server after the window
 // closes. A command-line option still wins (tests, start with the computer).
@@ -408,8 +412,10 @@ function openWindow(url) {
   if (noOpen) return 'none';
   const b = findAppBrowser();
   try {
-    // An app-window browser gets a profile of its own, so it opens as a separate small window.
-    const [cmd, list] = browsers.launch(b, url, path.join(bridge, 'web_window'));
+    // An app-window browser gets a profile of its own, so it opens as a separate small window
+    // (the games one more of their own, so their window size and place never mix with the player's).
+    const size = /^\d{3,4},\d{3,4}$/.test(String(opt('--size', ''))) ? opt('--size', '') : '';
+    const [cmd, list] = browsers.launch(b, url, path.join(bridge, gamesWanted ? 'web_games' : 'web_window'), process.platform, { size });
     const p = spawn(cmd, list, { detached: true, stdio: 'ignore', windowsHide: cmd === 'cmd' });
     p.on('error', (e) => note(`could not open ${b.kind}: ${e.message}`));
     p.unref();
@@ -435,8 +441,8 @@ async function main() {
           req.on('error', done); req.on('timeout', () => { req.destroy(); done(); }); req.end(JSON.stringify({ on: true }));
         });
       }
-      console.log(`MIRROR_WEB_URL ${old.url}`);
-      if (!noOpen) openWindow(old.url);
+      console.log(`MIRROR_WEB_URL ${gamesWanted ? gamesAddress(old.url) : old.url}`);
+      if (!noOpen) openWindow(gamesWanted ? gamesAddress(old.url) : old.url);
       return;
     }
   }
@@ -462,9 +468,39 @@ async function main() {
   }).replace('{{welcomejs}}', () => {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_welcome.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
+  // games.html with the same words and logo as the page; built again only when it changes.
+  // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made
+  // the page 610 KB on every open); sent gzipped with an ETag, so a second open costs a 304.
+  let gamesCache = { at: 0, src: '', words: {}, langs: new Map() };
+  const gamesPage = (want) => {
+    const f = path.join(__dirname, 'games.html');
+    let at = 0; try { at = fs.statSync(f).mtimeMs + fs.statSync(path.join(__dirname, 'web_i18n.json')).mtimeMs; } catch { return null; }
+    if (gamesCache.at !== at) {
+      const src = fs.readFileSync(f, 'utf8').replace(/\{\{asset:([\w.-]+)\}\}/g, (all, name) => { try { return `data:${name.endsWith('.png') ? 'image/png' : 'image/svg+xml'};base64,${fs.readFileSync(path.join(__dirname, 'web_assets', name)).toString('base64')}`; } catch { return ''; } });
+      let words = {}; try { words = JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8')); } catch {}
+      gamesCache = { at, src, words, langs: new Map() };
+    }
+    const lang = gamesCache.words[want] ? want : 'en';
+    if (!gamesCache.langs.has(lang)) {
+      const table = {};
+      if (lang !== 'en') { const all = gamesCache.words[lang]; table[lang] = {}; for (const k of Object.keys(all)) if (gamesCache.src.includes(k)) table[lang][k] = all[k]; }
+      const LT = String.fromCharCode(92) + 'u003c';
+      const html = gamesCache.src.replace('{{i18n}}', () => JSON.stringify(table).split('<').join(LT));
+      gamesCache.langs.set(lang, { html, gz: require('zlib').gzipSync(Buffer.from(html), { level: 9 }), tag: `"g${crypto.createHash('sha1').update(html).digest('hex').slice(0, 20)}"` });
+    }
+    return gamesCache.langs.get(lang);
+  };
+  // The language for the games: ?lang= (the players pass theirs), else the browser's own.
+  const gamesLang = (u, req) => {
+    const q = String(u.searchParams.get('lang') || '');
+    if (/^[a-z]{2}$/.test(q)) return q;
+    for (const part of String(req.headers['accept-language'] || '').split(',')) { const l = part.trim().slice(0, 2).toLowerCase(); if (l === 'en' || gamesCache.words[l]) return l; }
+    return 'en';
+  };
   const pageGz = require('zlib').gzipSync(Buffer.from(page), { level: 9 });
   const pageTag = `"${crypto.createHash('sha1').update(page).digest('hex').slice(0, 20)}"`;
   const clients = new Set();
+  const net = { ok: true };   // internet on this computer (netCheck below)
   let lastClientLeft = Date.now();
   let lastLocalAsk = 0;
   let port = 0;
@@ -482,7 +518,6 @@ async function main() {
   const lanFile = file('lan.json');
   const lanSaved = () => readJson(lanFile) || {};
   const lanSave = (patch) => { try { writeJson(lanFile, { ...lanSaved(), ...patch }); } catch (e) { note(`phone over Wi-Fi: could not save (${e.message})`); } };
-  const net = { ok: true };   // internet on this computer (netCheck below)
   const lanToken = () => { let k = lanSaved().token; if (!/^[0-9a-f]{48}$/.test(String(k || ''))) { k = crypto.randomBytes(24).toString('hex'); lanSave({ token: k }); } return k; };
   async function lanOn() {
     if (lan.on) return { ok: true };
@@ -775,6 +810,16 @@ async function main() {
       return res.end(page);
     }
     // The player as an app: manifest, icons, background helper (all behind the key).
+    // The mini games (games.html): read again when the file changes, so a running server serves the newest.
+    if (req.method === 'GET' && u.pathname === '/games') {
+      if (!gamesPage('en')) return sendJson(404, { error: 'games.html is missing' });
+      const g = gamesPage(gamesLang(u, req));
+      const head = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: g.tag, Vary: 'Accept-Encoding, Accept-Language', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'self'" };
+      if (req.headers['if-none-match'] === g.tag) { res.writeHead(304, head); return res.end(); }
+      if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) { res.writeHead(200, { ...head, 'Content-Encoding': 'gzip', 'Content-Length': g.gz.length }); return res.end(g.gz); }
+      res.writeHead(200, head);
+      return res.end(g.html);
+    }
     if (req.method === 'GET' && u.pathname === '/sw.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
       return res.end(fs.readFileSync(path.join(__dirname, 'mirror_sw.js')));
@@ -821,7 +866,8 @@ async function main() {
       // no-transform / X-Accel-Buffering: tunnels and proxies pass each event at once.
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
       try { req.socket.setNoDelay(true); } catch {}
-      const client = { res, last: '', via, light: u.pathname === '/alerts' };
+      // game: the mini games' own stream; it does not count as an open player (it cannot answer questions).
+      const client = { res, last: '', via, light: u.pathname === '/alerts', game: u.searchParams.get('game') === '1' };
       clients.add(client); alive();
       req.on('close', () => { clients.delete(client); if (!clients.size) lastClientLeft = Date.now(); });
       return push(client);
@@ -973,14 +1019,14 @@ async function main() {
     client.res.write(`data: ${text}\n\n`);
   }
   // Counts as an open player only while a window is connected.
-  function alive() { if (clients.size) { try { fs.writeFileSync(file('player_alive.txt'), `mirror-web ${process.pid}`); } catch {} } }
+  function alive() { if ([...clients].some((c) => !c.game)) { try { fs.writeFileSync(file('player_alive.txt'), `mirror-web ${process.pid}`); } catch {} } }
 
   await new Promise((done, fail) => { server.once('error', fail); server.listen(Number(opt('--port', 0)), '127.0.0.1', done); });
   port = server.address().port;
   const url = `http://127.0.0.1:${port}/?t=${token}`;
   writeJson(instanceFile, { pid: process.pid, url, token, started: new Date().toISOString() });
   note(`started on port ${port}`);
-  console.log(`MIRROR_WEB_URL ${url}`);
+  console.log(`MIRROR_WEB_URL ${gamesWanted ? gamesAddress(url) : url}`);
 
   setInterval(() => { for (const c of clients) push(c); }, 250);
   // As fast as Mirror for Claude: Claude Code writing its record (or a hook writing a
@@ -996,6 +1042,20 @@ async function main() {
   let beats = 0;
   setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 3 === 0) c.res.write(': ping\n\n'); } }, 5000);
   setInterval(alive, 1000);
+  // Has this computer got the internet (Claude needs it)? One short connection to Claude's
+  // servers every 15 s while a window is open; the players show "No internet - play a game".
+  // MIRROR_NET_HOST / MIRROR_NET_PORT / MIRROR_NET_MS: the tests point it elsewhere.
+  const netCheck = () => {
+    if (netCheck.busy) return; netCheck.busy = true;
+    const s = require('net').connect({ host: process.env.MIRROR_NET_HOST || 'api.anthropic.com', port: Number(process.env.MIRROR_NET_PORT || 443), timeout: 5000 });
+    const done = (ok) => {
+      netCheck.busy = false; s.destroy();
+      if (net.ok !== ok) { net.ok = ok; note(ok ? 'internet: back' : 'internet: none (Claude cannot work)'); kick(); }
+    };
+    s.once('connect', () => done(true)); s.once('timeout', () => done(false)); s.once('error', () => done(false));
+  };
+  netCheck();
+  setInterval(() => { if (clients.size) netCheck(); }, Number(process.env.MIRROR_NET_MS || 15000));
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).
   if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
@@ -1023,7 +1083,7 @@ async function main() {
     process.exit(0);
   };
   process.on('SIGINT', leave); process.on('SIGTERM', leave);
-  openWindow(url);
+  openWindow(gamesWanted ? gamesAddress(url) : url);
 }
 
 main().catch((e) => { note(`failed: ${e.stack || e.message}`); console.error(e.message); process.exit(1); });

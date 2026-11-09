@@ -640,8 +640,94 @@ Object.assign(ACT, {
   tools: async () => { await loadCatalog(); toolsSheet(); },
   // Opens the browser player as its own window on the computer (the browser chosen in Settings).
   browserPlayer: async () => { if (!local()) return onlyHere(); const r = await post('/tool', { id: 'openBrowserPlayer' }); toast(r.ok ? t('Opened') : (r.out || r.error || t('Could not do it'))); },
+  // Mini games (games.html): here there is no room for a second window, so they cover the
+  // player as one panel with Claude's status on top; ✕ or "Back to chat" closes it.
+  games: () => openGames(),
 });
-for (const a of ['openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
+// The games work with no internet and no link to the computer: the page keeps a copy of
+// games.html (memory and this browser's storage) and opens that copy when the computer
+// does not answer. A Wi-Fi address (plain http) gets no service worker, so this copy is
+// what makes the games open offline there.
+let gamesCopy = null;
+try { gamesCopy = localStorage.getItem('mirror.gamesCopy'); } catch {}
+async function keepGamesCopy() {
+  try {
+    const r = await fetch('/games?lang=' + encodeURIComponent(LANG) + '&t=' + encodeURIComponent(key), { cache: 'no-cache' });
+    if (!r.ok) return;
+    const html = await r.text();
+    if (!/MirrorGames/.test(html)) return;
+    gamesCopy = html;
+    try { localStorage.setItem('mirror.gamesCopy', html); } catch {}
+    // The phone app keeps its own copy too: its "Waiting for your computer" screen offers the games.
+    try { if (window.ClaudeRemoteApp && ClaudeRemoteApp.keepGames) ClaudeRemoteApp.keepGames(html); } catch {}
+  } catch {}
+}
+setTimeout(keepGamesCopy, 4000);
+async function computerAnswers() {
+  try { const c = new AbortController(); const h = setTimeout(() => c.abort(), 1500); const r = await fetch('/ping?t=' + encodeURIComponent(key), { cache: 'no-store', signal: c.signal }); clearTimeout(h); return r.ok; } catch { return false; }
+}
+async function openGames(game) {
+  let g = document.getElementById('gamesPanel');
+  if (g) { g.querySelector('iframe').focus(); return; }
+  const query = '?embed=1' + (game ? '&game=' + encodeURIComponent(game) : '') + '&lang=' + encodeURIComponent(LANG) + '&t=' + encodeURIComponent(key);
+  g = document.createElement('div'); g.id = 'gamesPanel';
+  g.style.cssText = 'position:fixed;inset:0;z-index:60;background:var(--bg);display:flex';
+  const f = document.createElement('iframe');
+  f.title = t('Mini games while Claude works');
+  f.style.cssText = 'border:0;flex:1;width:100%;height:100%;background:var(--bg)';
+  g.appendChild(f); document.body.appendChild(g);
+  // Known to be cut off (no network here, or the computer has not answered for a while): the
+  // stored copy at once. A check against a dead link can stall for many seconds on a phone.
+  const why = offlineReason(); const cutOff = why === 'link' || why === 'here';
+  if (!cutOff && await computerAnswers()) f.src = '/games' + query;
+  else if (gamesCopy) f.srcdoc = gamesCopy.replace('<head>', '<head><script>window.MIRROR_Q=' + JSON.stringify(query).replace(/</g, '\\u003c') + '<\/script>');
+  else { g.remove(); toast(t('The games load once the computer answers. Try again in a moment.')); return; }
+  f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch {} });
+}
+function closeGames() { const g = document.getElementById('gamesPanel'); if (g) g.remove(); }
+window.addEventListener('message', (e) => { if ((e.origin === location.origin || e.origin === 'null') && e.data && e.data.mirrorGames === 'close') closeGames(); });
+
+// Offline note, like a browser's "no internet" page but with a game: shown when this device
+// has no internet, when the computer has none (Claude cannot work), or when the computer
+// has not answered for 10 s. ✕ hides it until the reason changes.
+let offWhy = '', offHidden = '', offLostAt = 0;
+function offlineReason() {
+  if (navigator.onLine === false) return 'here';
+  const linkDown = typeof es !== 'undefined' && (!es || es.readyState !== 1 || Date.now() - lastBeat > 15000);
+  if (linkDown) { if (!offLostAt) offLostAt = Date.now(); if (Date.now() - offLostAt > 10000) return 'link'; } else offLostAt = 0;
+  if (S && S.online === false && !linkDown) return 'computer';
+  return '';
+}
+function drawOffline() {
+  const why = offlineReason();
+  if (!why) offHidden = '';
+  let b = document.getElementById('offlineNote');
+  if (!why || offHidden === why) { if (b) b.remove(); offWhy = ''; return; }
+  if (b && offWhy === why) return;
+  offWhy = why;
+  if (!b) {
+    b = document.createElement('div'); b.id = 'offlineNote'; b.setAttribute('role', 'status');
+    b.style.cssText = 'display:flex;align-items:flex-start;gap:10px;padding:10px 12px;background:var(--box);border-top:2px solid var(--dim);color:var(--text);flex:none';
+    const conv = document.getElementById('conv');
+    if (conv && conv.parentNode) conv.parentNode.insertBefore(b, conv); else document.body.prepend(b);
+  }
+  const title = why === 'link' ? t('Can\'t reach your computer') : t('No internet connection');
+  const body = why === 'link' ? t('Mirror connects again by itself. Play a game meanwhile; they work offline.')
+    : why === 'computer' ? t('The computer is offline, so Claude can\'t work until it is back. Play a game meanwhile; they work offline.')
+    : t('Play a game meanwhile; they work offline.');
+  const bs = 'min-height:32px;white-space:nowrap';
+  b.innerHTML = '<span style="font:700 22px Consolas,monospace;color:var(--ink);flex:none;align-self:flex-start" aria-hidden="true">▌</span>' +
+    '<div style="flex:1 1 200px;min-width:0"><b style="display:block;color:var(--strong)">' + esc(title) + '</b><span style="display:block;color:var(--dim);font-size:12px">' + esc(body) + '</span>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn main" id="offPlay" style="' + bs + '">' + esc(t('Play Cursor Run')) + '</button><button class="btn" id="offMore" style="' + bs + '">' + esc(t('All games')) + '</button></div></div>' +
+    '<button class="btn" id="offHide" style="align-self:flex-start;min-width:32px;min-height:32px;padding:0" aria-label="' + esc(t('Hide')) + '">✕</button>';
+  b.querySelector('#offPlay').onclick = () => openGames('run');
+  b.querySelector('#offMore').onclick = () => openGames();
+  b.querySelector('#offHide').onclick = () => { offHidden = offWhy; drawOffline(); };
+}
+setInterval(drawOffline, 2000);
+window.addEventListener('offline', drawOffline);
+window.addEventListener('online', drawOffline);
+for (const a of ['openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
 
 // The Smart menu: every catalog entry of the menu, in its order, plus the last task line.
 smartMenu = function (anchor) {

@@ -605,7 +605,7 @@ $smartOpenMenu = {
     foreach ($i in @(
             (& $smartItem 'Send the message box text when this chat finishes' { & $smartQueue 'finish' }),
             (& $smartItem 'Send the message box text at a time...' { & $smartQueue 'time' }),
-            (& $smartItem 'Compact the chat now (/compact)' { & $smartCompact }),
+            (& $smartItem 'Free up chat memory now (compact the chat)' { & $smartCompact }),
             (& $smartItem 'Undo a task (put files back)...' { & $smartOpenUndo }),
             (& $smartItem 'Copy a hand-off note for a new chat' { & $smartHandoff }),
             (& $smartItem 'Search all chats...' { & $smartOpenSearch }),

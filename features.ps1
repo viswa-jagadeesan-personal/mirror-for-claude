@@ -809,7 +809,7 @@ $featSetXaml = @'
       <TextBlock Text="One day" Grid.Column="4" VerticalAlignment="Center" Margin="10,0,6,0"/><TextBox x:Name="CapDaily" Grid.Column="5"/></Grid>
     <CheckBox x:Name="CapStop" Content="At a cap, stop Claude's steps instead of asking me"/>
     <TextBlock Text="Safety and smart helpers" FontWeight="SemiBold" Margin="0,14,0,4"/>
-    <CheckBox x:Name="DangerGuard" Content="Danger guard: ask me before risky steps (rm -rf, force push, reset --hard ...)"/>
+    <CheckBox x:Name="DangerGuard" Content="Danger guard: ask me before risky steps (deleting many files, overwriting git history ...)"/>
     <CheckBox x:Name="GuardPush" Content="Ask me before every git push too"/>
     <CheckBox x:Name="SecretGuard" Content="Secret alarm: ask me before a password or key is written or committed"/>
     <CheckBox x:Name="UndoSnapshots" Content="Save the files before each task (git projects), for Undo"/>

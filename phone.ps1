@@ -46,6 +46,27 @@ $phoneFindServer = {
     return $false
 }
 
+# Phone always connects (2026-11-09, user: "continuous sync"): while this player is
+# open and Phone over Wi-Fi or Phone anywhere is on, the phone server is kept
+# running, so a phone finds the computer also after a restart of it (no clicks).
+# Checked every 20 s; $phoneFindServer starts it hidden when it is not running.
+# Never in the TEST copy (its server would outlive the tests).
+$phoneKeepTimer = New-Object System.Windows.Threading.DispatcherTimer
+$phoneKeepTimer.Interval = [TimeSpan]::FromSeconds(20)
+$phoneKeepTimer.Add_Tick({
+    try {
+        if ("$($window.Title)" -match 'TEST') { $phoneKeepTimer.Stop(); return }
+        if (-not (Test-Path $featSettingsPath)) { return }
+        $cfg = $jsonReader.DeserializeObject([System.IO.File]::ReadAllText($featSettingsPath))
+        if ($cfg -and ($cfg['lan'] -eq $true -or $cfg['remote'] -eq $true)) {
+            $had = [bool]$script:phone.base
+            [void](& $phoneFindServer)
+            if (-not $had -and -not $script:phone.base) { & $featNote 'phone: kept the phone server running (Wi-Fi or anywhere is on)' }
+        }
+    } catch { }
+})
+$phoneKeepTimer.Start()
+
 # A request in the background; $done gets the parsed answer (or $null) on the window's thread.
 $phoneAsk = {
     param([string]$path, $body, [scriptblock]$done, [switch]$Bytes)

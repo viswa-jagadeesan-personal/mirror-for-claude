@@ -52,10 +52,18 @@ function create(ctx) {
     if (await request({ text, submit: true })) { say(t('Sent to Claude')); m.attached = []; m.browseWeb = false; }
   }
   // The browser player, opened at one sheet (for what a terminal cannot show).
-  function inBrowser(sheet) {
-    const inst = readJson(path.join(ctx.bridge, 'mirror_web.json'));
-    let alive = false; try { alive = !!(inst && process.kill(inst.pid, 0)); } catch {}
-    if (!alive) { catalog.tool('openBrowserPlayer'); say(t('Opening the browser player... press it again in a moment.')); return; }
+  // The running browser player, started first when it is not running (no "press it again").
+  async function browserPlayer() {
+    const look = () => { const inst = readJson(path.join(ctx.bridge, 'mirror_web.json')); let alive = false; try { alive = !!(inst && inst.url && process.kill(inst.pid, 0)); } catch {} return alive ? inst : null; };
+    let inst = look(); if (inst) return inst;
+    say(t('Opening the browser player...'));
+    catalog.tool('openBrowserPlayer');
+    for (let i = 0; i < 60 && !inst; i++) { await new Promise((r) => setTimeout(r, 250)); inst = look(); }
+    if (!inst) say(t('The browser player did not start. Try Tools: Check the installation.'));
+    return inst;
+  }
+  async function inBrowser(sheet) {
+    const inst = await browserPlayer(); if (!inst) return;
     const url = `${inst.url}#sheet=${sheet}`;
     const opener = process.platform === 'win32' ? ['cmd.exe', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
     try { const p = spawn(opener[0], opener[1], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref(); } catch {}
@@ -103,7 +111,7 @@ function create(ctx) {
     openVSCode: () => { const cwd = chatCwd(); if (!cwd) return say(t('No project folder is known for this chat yet.')); try { const p = spawn(process.platform === 'win32' ? 'cmd.exe' : 'code', process.platform === 'win32' ? ['/c', 'code', cwd] : [cwd], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => say(t('VS Code was not found (the code command).'))); p.unref(); } catch {} },
     nextView: () => { const order = ['normal', 'chat', 'compact']; const v = order[(order.indexOf(ctx.view()) + 1) % 3]; ctx.setView(v); say(`${t('View')}: ${t({ normal: 'Normal', chat: 'Chat only', compact: 'Compact' }[v])}`); },
     shareMode: () => ctx.toggleShare(),
-    logout: async () => { const r = await localPost('/lan', { newKey: true }); const r2 = await localPost('/remote', { newKey: true }); say(r || r2 ? t('New key made') : t('Start the browser player first (Tools: Open the browser player).')); },
+    logout: async () => { if (!await browserPlayer()) return; const r = await localPost('/lan', { newKey: true }); const r2 = await localPost('/remote', { newKey: true }); say(r || r2 ? t('New key made') : t('Could not do it')); },
     tools: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'tools'); },
   };
   for (const [id, sheet] of Object.entries(IN_BROWSER)) run[id] = () => inBrowser(sheet);
@@ -114,6 +122,8 @@ function create(ctx) {
       runTool(a);
     };
   }
+  // A Smart menu button that runs a tool (catalog "tool", e.g. Open the browser player).
+  for (const a of actions.filter((x) => /^\w+$/.test(x.tool || ''))) run[a.id] = () => runTool({ id: a.tool, label: a.label });
   async function runTool(a, arg) { show(t(a.label), [t('Working...')]); const r = await catalog.tool(a.id, arg, { bridge: ctx.bridge }); show(t(a.label), [`${r.ok ? '✓' : '✗'} ${r.out || r.error || ''}`.split('\n')].flat()); }
   function queue(text, when, time) {
     const c = ctx.followed(); if (!text) return;

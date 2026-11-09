@@ -384,7 +384,7 @@ function toolsSheet() {
   sheet('<h3>' + esc(t('Tools...').replace(/\.\.\.$/, '')) + '</h3>' + (local() ? '' : '<div class="desc">' + esc(t('Only on the computer itself')) + '</div>') + list.map((a) => {
     const no = !local() ? t('Only on the computer itself') : a.why ? t(a.why) : '';
     const arg = a.id === 'dangerCheck' ? '<input type="text" id="arg_dangerCheck" placeholder="git push --force">' : a.id === 'shot' ? '<input type="text" id="arg_shot" placeholder="https://example.com">' : '';
-    return '<div class="srow tool"><button class="btn" data-act="' + a.id + '" data-tool="' + a.id + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + esc(t(a.label)) + '</button>' + arg + (no ? '<span class="desc">' + esc(no) + '</span>' : '') + '<span class="desc mono">' + esc(a.cmd || '') + '</span></div>';
+    return '<div class="srow tool"><button class="btn" data-act="' + a.id + '" data-tool="' + a.id + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + esc(t(a.label)) + '</button>' + arg + (no ? '<span class="desc">' + esc(no) + '</span>' : '') + '</div>';
   }).join('') + '<pre class="msg mono" id="toolOut"></pre><div class="row"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
 }
 async function runTool(id) {
@@ -428,6 +428,8 @@ Object.assign(ACT, {
     toast(a.ok || b.ok ? t('New key made') : t(a.error || b.error || 'Could not change it'));
   },
   tools: async () => { await loadCatalog(); toolsSheet(); },
+  // Opens the browser player as its own window on the computer (the browser chosen in Settings).
+  browserPlayer: async () => { if (!local()) return onlyHere(); const r = await post('/tool', { id: 'openBrowserPlayer' }); toast(r.ok ? t('Opened') : (r.out || r.error || t('Could not do it'))); },
 });
 for (const a of ['openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
 

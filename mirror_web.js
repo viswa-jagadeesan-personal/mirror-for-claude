@@ -39,6 +39,7 @@ const catalog = require('./catalog.js');
 const dashboard = require('./dashboard.js');
 const webpush = require('./webpush.js');
 const appIcon = require('./app_icon.js');
+const browsers = require('./browsers.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -46,7 +47,12 @@ const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.cla
 const bridge = opt('--bridge', process.env.MINI_PLAYER_BRIDGE || path.join(__dirname, 'bridge'));
 const projects = opt('--projects', process.env.MINI_PLAYER_PROJECTS || path.join(configDir, 'projects'));
 const noOpen = args.includes('--no-open');
-const stay = args.includes('--stay');
+// The options are also settings (buttons in every player's Settings, catalog.json):
+// "browser" picks the browser, "browserStay" keeps the server after the window
+// closes. A command-line option still wins (tests, start with the computer).
+const ownSetting = (k) => { try { return JSON.parse(fs.readFileSync(process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json'), 'utf8'))[k]; } catch { return undefined; } };
+const stayFlag = args.includes('--stay');
+const stay = () => stayFlag || ownSetting('browserStay') === true;
 const LINGER_MS = Number(opt('--linger-ms', 30000));   // stop this long after the window closes
 scanner.configure({ projects, bridge });
 // The smart engine (smart.js) reads the same folders as the scanner.
@@ -358,7 +364,7 @@ let kickAll = null;
 // The player's app window to the front (Ctrl+Alt+M and the others open it).
 function raiseAppWindow() {
   if (process.platform !== 'win32') return;
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'vscode_button', 'keys_windows.ps1'), '-Raise', 'Claude Mini Player', '-Exe', path.basename(findAppBrowser() || 'chrome.exe').replace(/\.exe$/i, '')], { windowsHide: true, timeout: 8000 }, () => {});
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'vscode_button', 'keys_windows.ps1'), '-Raise', 'Claude Mini Player', '-Exe', path.basename(findAppBrowser().path || 'chrome.exe').replace(/\.exe$/i, '')], { windowsHide: true, timeout: 8000 }, () => {});
 }
 
 // A picture or file for the next message (pasted, chosen, dropped or snipped in
@@ -389,50 +395,25 @@ function saveAttachment(data) {
 }
 
 // ---------------------------------------------------------------- opening the window
-// Chrome first: a fresh Edge profile shows its own sign-in / sync popup over
-// the window (seen 2026-11-06). --browser <path> or MIRROR_BROWSER picks one.
+// The browser comes from the "Browser" setting (browsers.js: chosen one first, else
+// Chrome, Edge, Brave, Vivaldi, Chromium, Firefox, Opera, else the default browser).
+// MIRROR_BROWSER (a path; tests) still wins.
 function findAppBrowser() {
-  const env = process.env;
-  const chosen = opt('--browser', env.MIRROR_BROWSER || '');
-  if (chosen) return chosen;
-  const list = process.platform === 'win32' ? [
-    path.join(env.ProgramFiles || '', 'Google/Chrome/Application/chrome.exe'),
-    path.join(env['ProgramFiles(x86)'] || '', 'Google/Chrome/Application/chrome.exe'),
-    path.join(env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'),
-    path.join(env['ProgramFiles(x86)'] || '', 'Microsoft/Edge/Application/msedge.exe'),
-    path.join(env.ProgramFiles || '', 'Microsoft/Edge/Application/msedge.exe'),
-    path.join(env.ProgramFiles || '', 'BraveSoftware/Brave-Browser/Application/brave.exe'),
-    path.join(env.LOCALAPPDATA || '', 'BraveSoftware/Brave-Browser/Application/brave.exe'),
-  ] : process.platform === 'darwin' ? [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    path.join(os.homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
-  ] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'microsoft-edge-stable', 'brave-browser'];
-  for (const p of list) {
-    if (path.isAbsolute(p)) { if (fs.existsSync(p)) return p; continue; }
-    const r = spawnSync('which', [p], { encoding: 'utf8' });
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-  }
-  return '';
+  const chosen = opt('--browser', process.env.MIRROR_BROWSER || '');
+  const pick = chosen || String(ownSetting('browser') || 'auto');
+  return browsers.pick(pick);
 }
 function openWindow(url) {
   if (noOpen) return 'none';
-  const browser = findAppBrowser();
+  const b = findAppBrowser();
   try {
-    if (browser) {
-      // A profile of its own, so it opens as a separate small app window.
-      const profile = path.join(bridge, 'web_window');
-      const flags = [`--app=${url}`, `--user-data-dir=${profile}`, '--window-size=440,720', '--no-first-run', '--no-default-browser-check', '--disable-sync'];
-      // Edge signs a fresh profile in by itself and says so in a popup.
-      if (/edge/i.test(path.basename(browser))) flags.push('--disable-features=msImplicitSignin,msEdgeSyncConsent');
-      spawn(browser, flags, { detached: true, stdio: 'ignore', windowsHide: false }).unref();
-      return browser;
-    }
-    const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    return cmd[0];
+    // An app-window browser gets a profile of its own, so it opens as a separate small window.
+    const [cmd, list] = browsers.launch(b, url, path.join(bridge, 'web_window'));
+    const p = spawn(cmd, list, { detached: true, stdio: 'ignore', windowsHide: cmd === 'cmd' });
+    p.on('error', (e) => note(`could not open ${b.kind}: ${e.message}`));
+    p.unref();
+    note(`window opened with ${b.kind}${b.path ? ` (${b.path})` : ''}`);
+    return b.path || cmd;
   } catch (e) { note(`could not open a window: ${e.message}`); return ''; }
 }
 
@@ -1008,7 +989,7 @@ async function main() {
     // While Phone anywhere is on, the server stays for the phone (like a remote).
     // Also while Phone over Wi-Fi is on, and while a window on this computer
     // (the Windows player's phone window) asked something in the last 30 s.
-    if (!stay && !remote.on && !lan.on && !clients.size && Date.now() - Math.max(lastClientLeft, lastLocalAsk) > LINGER_MS) leave();
+    if (!stay() && !remote.on && !lan.on && !clients.size && Date.now() - Math.max(lastClientLeft, lastLocalAsk) > LINGER_MS) leave();
   }, 1000);
 
   // Phone anywhere at start: --remote (old start-with-the-computer entries) or "Keep it on".
@@ -1026,8 +1007,7 @@ async function main() {
     process.exit(0);
   };
   process.on('SIGINT', leave); process.on('SIGTERM', leave);
-  const used = openWindow(url);
-  if (used) note(`window opened with ${path.basename(used)}`);
+  openWindow(url);
 }
 
 main().catch((e) => { note(`failed: ${e.stack || e.message}`); console.error(e.message); process.exit(1); });

@@ -358,7 +358,20 @@ $parOpenBrowserSheet = {
     param($sheetName)
     $found = $false; try { $found = [bool](& $phoneFindServer) } catch { }
     if ($found -and $script:phone.base) { Start-Process "$($script:phone.base)/?t=$($script:phone.token)#sheet=$sheetName"; return }
-    & $say 'Starting the browser player... press it again in a moment.'
+    # Not running: $phoneFindServer has just started it; the sheet opens BY ITSELF
+    # once it answers (no "press it again"), or a plain message after 12 s.
+    & $say 'Opening the browser player...'
+    $script:parSheetWanted = $sheetName; $script:parSheetUntil = (Get-Date).AddSeconds(12)
+    if (-not $script:parSheetTimer) {
+        $script:parSheetTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:parSheetTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+        $script:parSheetTimer.Add_Tick({
+            $ok = $false; try { $ok = [bool](& $phoneFindServer) } catch { }
+            if ($ok -and $script:phone.base) { $script:parSheetTimer.Stop(); Start-Process "$($script:phone.base)/?t=$($script:phone.token)#sheet=$($script:parSheetWanted)"; return }
+            if ((Get-Date) -gt $script:parSheetUntil) { $script:parSheetTimer.Stop(); & $say 'The browser player did not start. Try Tools: Check the installation.' }
+        })
+    }
+    $script:parSheetTimer.Start()
 }
 $parNewPhoneKey = {
     if (-not (& $smartConfirm 'Make a new key? Links and QR codes shown before stop working.' 'Phones')) { return }
@@ -386,9 +399,6 @@ $parOpenTools = {
             $script:parToolsArgs["$($a.id)"] = $t; [void]$row.Children.Add($t)
         }
         [void]$st.Children.Add($row)
-        $cmd = & $featText "$($a.cmd)" 10.5 '#FF8A8A8A'; $cmd.FontFamily = 'Consolas'; $cmd.Margin = '2,-4,0,6'
-        $cmd.Name = 'LangSkip'   # a command line: never translated
-        [void]$st.Children.Add($cmd)
     }
     $o = $script:parToolsOut; $o.IsReadOnly = $true; $o.FontFamily = 'Consolas'; $o.FontSize = 11.5; $o.MinHeight = 120; $o.MaxHeight = 260
     $o.VerticalScrollBarVisibility = 'Auto'; $o.HorizontalScrollBarVisibility = 'Auto'; $o.Background = & $featBrush '#FF161616'; $o.Foreground = & $featBrush '#FFCCCCCC'
@@ -486,6 +496,8 @@ $catalogAct = [ordered]@{
     push = { & $parOpenBrowserSheet 'push' }; installApp = { & $parOpenBrowserSheet 'installApp' }; logout = { & $parNewPhoneKey }; tools = { & $parOpenTools }
 }
 foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) { $catalogAct["$($a.id)"] = [scriptblock]::Create("& `$parRunTool '$($a.id)'") }
+# A Smart menu button that runs a tool (catalog "tool", e.g. Open the browser player).
+foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.tool)" -match '^\w+$' })) { $catalogAct["$($a.id)"] = [scriptblock]::Create("& `$parRunTool '$($a.tool)'") }
 
 # The Smart menu: every catalog entry of the menu, in its order; then text sizes; then the last task.
 $smartOpenMenu = {

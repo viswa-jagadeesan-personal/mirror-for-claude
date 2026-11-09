@@ -146,13 +146,16 @@ function chromeNotes() {
     const keep = setInterval(() => { try { fs.writeFileSync(path.join(bridge, 'player_alive.txt'), 'test'); } catch {} }, 500);
     t0 = Date.now();
     const h = spawn(process.execPath, [path.join(root, 'permission_hook.js')], { env: hookEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    // Listen for the end at once: the hook gives up after 8 s, before the 25 s look
+    // below ends, and a listener added later never heard it (the test hung for ever).
+    const hookDone = new Promise((res) => h.on('exit', res));
     h.stdin.end(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm run build', description: 'Build the checkout page (test)' }, session_id: 'push-demo', cwd: 'C:/demo/shop', hook_event_name: 'PermissionRequest' }));
     shown = await waitFor(() => chromeNotes().find((n) => /needs your OK/.test(n.title)), 25000, 400);
     check('phone, page closed: "Claude needs your OK" shows', !!shown && /Build the checkout page/.test(shown.text), JSON.stringify(chromeNotes().slice(0, 3)));
     console.log(`      permission: on the phone ${Date.now() - t0} ms after the request`);
     const pic = spawnSync(adb, ['exec-out', 'screencap', '-p'], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     if (pic.stdout && pic.stdout.length > 1000) fs.writeFileSync(path.join(outDir, 'push_2_home_screen.png'), pic.stdout);
-    await new Promise((res) => h.on('exit', res));
+    await hookDone;
     clearInterval(keep);
 
     // ---- the notification channel rings (Chrome's channel for this site)

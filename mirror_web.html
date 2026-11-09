@@ -1038,10 +1038,33 @@ function apply(next) {
 function connect() {
   // Draw at once from one plain read, then follow the live stream.
   fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.json()).then((s) => { if (!S) apply(s); }).catch(() => {});
-  const es = new EventSource('/events?t=' + encodeURIComponent(key));
-  es.onmessage = (e) => { $('conn').classList.remove('off'); $('conn').title = t('Connected'); try { apply(JSON.parse(e.data)); } catch (err) { console.error('mirror apply failed: ' + (err && err.stack || err)); } };
+  openStream();
+}
+// Always in sync: the stream is opened again BY ITSELF when it closed, when the
+// server's 5 s beat stops for 15 s (Wi-Fi slept, computer away; Android may keep a
+// dead link looking open), when the page comes back to the front, and when the
+// network returns. A fresh /state read redraws everything missed meanwhile.
+let es = null, lastBeat = Date.now();
+function openStream() {
+  try { if (es) es.close(); } catch {}
+  lastBeat = Date.now();
+  es = new EventSource('/events?t=' + encodeURIComponent(key));
+  const on = () => { lastBeat = Date.now(); $('conn').classList.remove('off'); $('conn').title = t('Connected'); };
+  es.onopen = on;
+  es.addEventListener('beat', on);
+  es.onmessage = (e) => { on(); try { apply(JSON.parse(e.data)); } catch (err) { console.error('mirror apply failed: ' + (err && err.stack || err)); } };
   es.onerror = () => { $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
 }
+function wake() {
+  if (es && es.readyState === 1 && Date.now() - lastBeat < 8000) return;
+  fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.ok ? r.json() : null).then((s) => { if (s) apply(s); }).catch(() => {});
+  openStream();
+}
+window.mirrorWake = wake;
+setInterval(() => { if (!es || es.readyState === 2 || Date.now() - lastBeat > 15000) wake(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+window.addEventListener('online', wake);
+window.addEventListener('pageshow', wake);
 setInterval(() => { frame++; if (S) drawBusy(); }, 120);
 
 // ------------------------------------------------ controls

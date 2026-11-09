@@ -70,6 +70,13 @@ public class MainActivity extends Activity {
         super.onResume();
         IntentFilter f = new IntentFilter(LINK_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkChanged, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(linkChanged, f);
+        // Back in front: in sync at once. The player page opens its live link again if
+        // it went quiet (window.mirrorWake); the waiting screen checks the computer now.
+        if (web != null && !onSetup && Store.valid(shown)) {
+            String url = web.getUrl();
+            if (url != null && url.startsWith("http")) web.evaluateJavascript("window.mirrorWake&&mirrorWake()", null);
+            else if (!waiting) offlinePage();
+        }
     }
 
     @Override protected void onPause() {

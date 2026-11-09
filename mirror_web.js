@@ -993,7 +993,11 @@ async function main() {
   kickAll = kick;
   try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) kick(); }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
   try { fs.watch(bridge, (e, f) => { if (!f || /^(permission|question|guard)\.json$|^failed|^compacting/.test(String(f))) kick(); }); } catch {}
-  setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);
+  // The page's stream gets a "still here" beat every 5 s it can see (a comment is
+  // invisible to the page), so a phone notices a dead link (Wi-Fi slept, computer gone)
+  // within ~15 s and opens it again by itself. The app's light /alerts stream keeps the ping.
+  let beats = 0;
+  setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 3 === 0) c.res.write(': ping\n\n'); } }, 5000);
   setInterval(alive, 1000);
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).

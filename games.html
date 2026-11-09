@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#252526">
+<title>Mirror for Claude — Mini games</title>
+<link rel="icon" type="image/svg+xml" href="{{asset:logo.svg}}">
+<style>
+/* Mirror games: small games of our own to play while Claude works. Same colours
+   as the player (Figma "Mini player everywhere", section 6). It pauses by itself
+   when Claude asks something, needs an OK or stops on an error. */
+:root {
+  --bg: #252526; --bar: #303031; --list: #2A2A2B; --pick: #37373D; --box: #3C3C3C; --edge: #474747; --code: #1E1E1E; --out: #1A1A1B;
+  --text: #CCCCCC; --strong: #E7E7E7; --dim: #9A9A9A; --dimmer: #8C8C8C; --ink: #D97757; --blue: #0E639C; --bluetext: #FFFFFF; --link: #3794FF;
+  --green: #74C991; --red: #F48771; --gold: #E3B341; --approval: #F2C14E; --working: #E8957D; --done: #8FD9A8; --failed: #F48771; --idle: #9A9A9A;
+  --grid: #2E2E30; --focus: #007FD4; --cardback: #2F3A4A;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #FFFFFF;
+  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #6B6B6B; --ink: #B5502F; --link: #0B6BB5;
+  --green: #146B2E; --red: #A1260D; --gold: #8A5A00; --approval: #7A5100; --working: #9E4224; --done: #146B2E; --failed: #A1260D; --idle: #6E6E6E;
+  --grid: #E4E4E4; --cardback: #DCE6F2;
+} }
+:root[data-theme="light"] {
+  --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #FFFFFF;
+  --text: #1F1F1F; --strong: #111111; --dim: #616161; --dimmer: #6B6B6B; --ink: #B5502F; --link: #0B6BB5;
+  --green: #146B2E; --red: #A1260D; --gold: #8A5A00; --approval: #7A5100; --working: #9E4224; --done: #146B2E; --failed: #A1260D; --idle: #6E6E6E;
+  --grid: #E4E4E4; --cardback: #DCE6F2;
+}
+:root[data-theme="contrast"] {
+  --bg: #000000; --bar: #000000; --list: #000000; --pick: #0F4A85; --box: #000000; --edge: #6FC3DF; --code: #000000; --out: #000000;
+  --text: #FFFFFF; --strong: #FFFFFF; --dim: #FFFFFF; --dimmer: #D0D0D0; --ink: #FFB27A; --link: #3794FF;
+  --green: #89E09F; --red: #FF8A80; --gold: #FFD866; --approval: #FFD866; --working: #FFB27A; --done: #89E09F; --failed: #FF8A80; --idle: #D0D0D0;
+  --grid: #3A3A3A; --cardback: #0F2F55;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Ubuntu, sans-serif;
+  display: flex; flex-direction: column; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+[hidden] { display: none !important; }
+.mono { font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, "Ubuntu Mono", monospace; }
+
+/* status bar: what Claude is doing, always on top */
+header { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; background: var(--bar); flex: none; min-width: 0; }
+header img { width: 16px; height: 16px; flex: none; }
+#spin { color: var(--ink); font-weight: 700; width: 14px; text-align: center; flex: none; }
+.who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.who b { font-weight: 500; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who span { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { font-size: 11px; padding: 1px 7px; border-radius: 3px; flex: none; white-space: nowrap; border: 1px solid transparent; }
+.pill.working, .pill.compacting { color: var(--working); border-color: currentColor; }
+.pill.approval { color: var(--approval); border-color: currentColor; }
+.pill.done, .pill.waiting { color: var(--done); border-color: currentColor; }
+.pill.failed { color: var(--failed); border-color: currentColor; }
+.pill.idle, .pill.off { color: var(--idle); border-color: currentColor; }
+.iconbtn { background: none; border: 0; color: var(--dim); min-width: 28px; height: 28px; border-radius: 4px; font-size: 14px; flex: none; }
+.iconbtn:hover { background: var(--pick); color: var(--strong); }
+
+/* the notice under the status bar: Claude needs you / finished / stopped */
+#notice { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--box); border-top: 2px solid var(--blue); }
+#notice.perm, #notice.question { border-top-color: var(--approval); }
+#notice.failed { border-top-color: var(--failed); }
+#notice.done { border-top-color: var(--done); }
+#notice.net { border-top-color: var(--dim); }
+#notice .txt { flex: 1 1 180px; min-width: 0; }
+#notice .txt b { display: block; color: var(--strong); font-weight: 600; }
+#notice .txt span { display: block; color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#notice .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--edge); background: var(--pick); color: var(--text); border-radius: 4px; padding: 5px 12px; min-height: 30px; display: inline-flex; align-items: center; gap: 6px; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--bluetext); }
+.btn:hover { filter: brightness(1.12); }
+.btn:disabled { opacity: .5; cursor: default; }
+.pad { display: inline-flex; width: 18px; height: 18px; border-radius: 9px; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; border: 1px solid currentColor; background: rgba(0,0,0,.25); }
+.pad.a { color: #6CC24A; } .pad.b { color: #E5534B; }
+body:not(.pad-on) .pad, body:not(.pad-on) .padhint { display: none; }
+
+/* game list */
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+#picker { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+#picker h1 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 2px 2px 2px; letter-spacing: .02em; }
+.game { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 6px; background: var(--list); border: 1px solid var(--edge); text-align: left; width: 100%; min-height: 56px; }
+.game:hover, .game:focus-visible { background: var(--pick); }
+.game:hover .gt span, .game:focus-visible .gt span, .game:hover .best, .game:focus-visible .best { color: var(--text); }
+.game .ico { width: 34px; height: 34px; border-radius: 6px; background: var(--out); color: var(--ink); display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; font-size: 15px; }
+.game .gt { flex: 1; min-width: 0; }
+.game .gt b { display: block; color: var(--strong); font-weight: 600; }
+.game .gt span { display: block; color: var(--dim); font-size: 12px; }
+.game .best { color: var(--dim); font-size: 12px; white-space: nowrap; text-align: right; flex: none; }
+.opt { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; padding: 6px 2px 0; }
+.opt input { width: 16px; height: 16px; accent-color: var(--blue); margin: 0; flex: none; }
+.foot { color: var(--dimmer); font-size: 11px; padding: 2px 2px 8px; }
+
+/* one game */
+#play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-bottom: 1px solid var(--edge); flex: none; min-width: 0; }
+.top b { color: var(--strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.top .sc { margin-left: auto; display: flex; gap: 12px; font-size: 12px; white-space: nowrap; flex: none; }
+.top .sc .best { color: var(--dim); }
+#stage { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+#pauseLayer { position: absolute; inset: 0; background: rgba(20,20,21,.78); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; z-index: 5; }
+:root[data-theme="light"] #pauseLayer { background: rgba(243,243,243,.86); }
+#pauseLayer b { font-size: 18px; color: var(--strong); }
+#pauseLayer span { color: var(--dim); max-width: 320px; }
+.over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; background: var(--bg); z-index: 4; }
+.over b { font-size: 20px; color: var(--strong); }
+.over .big { font-size: 34px; font-weight: 700; color: var(--ink); }
+.over span { color: var(--dim); }
+.hint { color: var(--dimmer); font-size: 11px; padding: 6px 10px; flex: none; display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* Bug Sweep */
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.lives { color: var(--red); letter-spacing: 1px; }
+
+/* Memory Pairs */
+.pairs { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px; align-content: center; max-width: 460px; width: 100%; margin: 0 auto; }
+.card { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--edge); background: var(--cardback); color: transparent; font-weight: 700; font-size: clamp(14px, 5vw, 22px); display: flex; align-items: center; justify-content: center; padding: 0; transition: transform .15s; }
+.card.up { background: var(--out); color: var(--ink); }
+.card.ok { background: var(--out); color: var(--green); border-color: var(--green); }
+.card:focus-visible { outline: 2px solid var(--focus); }
+
+/* Typing Sprint */
+.typing { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; justify-content: center; max-width: 560px; width: 100%; margin: 0 auto; }
+.target { font-size: 16px; line-height: 1.6; background: var(--out); border: 1px solid var(--edge); border-radius: 6px; padding: 10px 12px; word-break: break-all; min-height: 52px; }
+.target .ok { color: var(--green); } .target .bad { color: var(--red); background: rgba(244,135,113,.18); } .target .cur { border-left: 2px solid var(--ink); margin-left: -2px; }
+.next { color: var(--dimmer); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.typing input { font: 15px "JetBrains Mono", Menlo, Consolas, monospace; background: var(--box); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 9px 10px; width: 100%; user-select: text; }
+.typing input:focus { border-color: var(--focus); outline: none; }
+.timebar { height: 4px; background: var(--box); border-radius: 2px; overflow: hidden; }
+.timebar i { display: block; height: 100%; background: var(--ink); width: 100%; }
+
+/* Bracket Match */
+.brackets { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
+.brackets .seq { font-size: clamp(22px, 7vw, 34px); letter-spacing: 3px; color: var(--strong); background: var(--out); border: 1px solid var(--edge); border-radius: 8px; padding: 12px 16px; max-width: 100%; word-break: break-all; text-align: center; }
+.brackets .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.brackets .row .btn { min-width: 140px; justify-content: center; min-height: 40px; }
+.brackets .timebar { width: min(320px, 90%); }
+.flash-ok { animation: fo .25s; } .flash-bad { animation: fb .3s; }
+@keyframes fo { from { box-shadow: 0 0 0 3px var(--green); } to { box-shadow: none; } }
+@keyframes fb { from { box-shadow: 0 0 0 3px var(--red); } to { box-shadow: none; } }
+
+/* Token Trim */
+.trim { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 14px; max-width: 560px; width: 100%; margin: 0 auto; justify-content: center; }
+.trim .ctx { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.trim .ctx .timebar { flex: 1; height: 8px; border-radius: 4px; }
+.trim .words { display: flex; flex-wrap: wrap; gap: 6px; line-height: 1; }
+.chip { border: 1px solid var(--edge); background: var(--list); color: var(--text); border-radius: 4px; padding: 7px 8px; font-size: 14px; min-height: 32px; }
+.chip.sel { outline: 2px solid var(--focus); }
+.chip.cut { opacity: .25; text-decoration: line-through; pointer-events: none; }
+.chip.wrong { animation: fb .35s; border-color: var(--red); }
+
+/* Indent Rush */
+.indent { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px; max-width: 560px; width: 100%; margin: 0 auto; justify-content: center; }
+.indent .prog { background: var(--out); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 10px; min-height: 150px; white-space: pre; overflow: hidden; font-size: 13px; color: var(--dim); }
+.indent .prog .bad { color: var(--red); } .indent .prog .fix { color: var(--dimmer); font-size: 11px; }
+.indent .cur { white-space: pre; font-size: 15px; color: var(--strong); background: var(--pick); border-left: 3px solid var(--ink); border-radius: 4px; padding: 8px 10px; overflow: hidden; }
+.indent .row { display: flex; gap: 8px; justify-content: center; }
+.indent .row .btn { min-width: 48px; justify-content: center; min-height: 36px; }
+
+/* Diff Spot */
+.diff { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px; max-width: 600px; width: 100%; margin: 0 auto; justify-content: center; }
+.diff .lab { color: var(--dim); font-size: 12px; }
+.diff .line { font-size: clamp(14px, 4.2vw, 18px); background: var(--out); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; word-break: break-all; line-height: 1.7; }
+.diff .pick span { cursor: pointer; border-radius: 2px; padding: 1px 0; }
+.diff .pick span:hover, .diff .pick span.sel { background: var(--pick); outline: 1px solid var(--focus); }
+.diff .pick span.hit { background: var(--green); color: var(--out); }
+.diff .pick span.miss { background: var(--red); color: var(--out); }
+.diff .pick span.show { outline: 2px solid var(--green); }
+
+/* Reaction Test */
+.react { flex: 1; margin: 12px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; background: var(--list); border: 1px solid var(--edge); cursor: pointer; padding: 16px; touch-action: manipulation; }
+.react b { font-size: 22px; color: var(--strong); }
+.react span { color: var(--dim); }
+.react.go { background: var(--ink); border-color: var(--ink); }
+.react.go b, .react.go span { color: #1A1A1A; }
+.react.early { border-color: var(--red); }
+.tries { display: flex; gap: 6px; justify-content: center; padding: 0 12px 4px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <img src="{{asset:logo.svg}}" alt="" id="logo">
+  <span id="spin" hidden>✻</span>
+  <div class="who"><b id="chatTitle">Mini games</b><span id="chatAct">Connecting…</span></div>
+  <span class="pill off" id="pill">…</span>
+  <button class="iconbtn" id="closeBtn" title="Back to the chat (Esc on the game list)" aria-label="Back to the chat">✕</button>
+</header>
+<div id="notice" hidden role="alert" aria-live="assertive"></div>
+<main>
+  <section id="picker" aria-label="Games">
+    <h1 id="pickTitle">Play while Claude works</h1>
+    <div id="list"></div>
+    <label class="opt"><input type="checkbox" id="closeDone"> <span id="closeDoneLabel">Close the game when Claude finishes</span></label>
+    <div class="foot" id="foot">Pauses by itself when Claude asks, needs your OK or stops. Best scores stay on this device.</div>
+  </section>
+  <section id="play" hidden>
+    <div class="top">
+      <button class="iconbtn" id="back" title="Back to the game list (Esc)" aria-label="Back to the game list">←</button>
+      <b id="gName"></b>
+      <div class="sc"><span id="gScore"></span><span class="best" id="gBest"></span></div>
+      <button class="iconbtn" id="pauseBtn" title="Pause (P)" aria-label="Pause">⏸</button>
+    </div>
+    <div id="stage"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const I18N = {{i18n}};
+// The address's settings; a copy the player keeps (opened with no link to the computer) gets them as MIRROR_Q.
+const qs = new URLSearchParams(window.MIRROR_Q || location.search);
+const key = qs.get('t') || '';
+const embed = qs.get('embed') === '1';
+// Served by the phone's stored copy in place of the player (the computer could not be reached):
+// the games work, and the player comes back by itself once the computer answers again.
+const rescue = !embed && !window.MIRROR_Q && location.pathname !== '/games';
+const $ = (id) => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('mirror.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mirror.' + k, JSON.stringify(v)); } catch {} } };
+// Same language and theme as the player (its choice is kept in this browser; the Windows player passes its own).
+function pickLang() {
+  const have = new Set(['en', ...Object.keys(I18N)]);
+  const want = qs.get('lang') || store.get('lang', 'auto');
+  if (want && want !== 'auto' && have.has(want)) return want;
+  for (const l of (navigator.languages || [navigator.language || 'en'])) { const b = String(l).toLowerCase().split('-')[0]; if (have.has(b)) return b; }
+  return 'en';
+}
+const LANG = pickLang();
+const t = (s, vars) => { let r = (LANG !== 'en' && I18N[LANG] && I18N[LANG][s]) || s; if (vars) for (const k in vars) r = r.split('{' + k + '}').join(vars[k]); return r; };
+document.documentElement.lang = LANG;
+if (LANG === 'ar') document.documentElement.dir = 'rtl';
+const theme = qs.get('theme') || store.get('theme', 'dark');
+if (theme && theme !== 'system') document.documentElement.dataset.theme = theme;
+const scale = Number(qs.get('scale') || store.get('scale', 1)) || 1;
+if (scale !== 1) document.body.style.zoom = String(scale);
+for (const el of document.querySelectorAll('#pickTitle, #closeDoneLabel, #foot')) el.textContent = t(el.textContent);
+for (const el of document.querySelectorAll('[title]')) el.title = t(el.title);
+for (const el of document.querySelectorAll('[aria-label]')) el.setAttribute('aria-label', t(el.getAttribute('aria-label')));
+$('chatAct').textContent = t('Connecting…');
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function leave() {
+  // Back to the chat: the player's panel closes it (browser / phone); a window of its own closes;
+  // the stored copy shown in place of the player opens the player again.
+  if (cur) stopGame();
+  if (rescue) { location.reload(); return; }
+  // '/' = only to a page of this same origin (also from the stored copy, whose own address is about:srcdoc).
+  if (embed && parent !== window) parent.postMessage({ mirrorGames: 'close' }, '/');
+  else { window.close(); setTimeout(() => { $('chatAct').textContent = t('You can close this window.'); }, 300); }
+}
+$('closeBtn').onclick = leave;
+
+// ------------------------------------------------------------------ Claude's state (live stream)
+let S = null, before = new Map(), need = '', needSince = 0, finishedNote = null, connected = false;
+const LABEL = { working: 'Working', compacting: 'Compacting', approval: 'Needs you', done: 'Done', waiting: 'Waiting', failed: 'Failed', idle: 'Idle' };
+function mainChat(st) {
+  const cs = (st && st.chats) || [];
+  return cs.find((c) => c.state === 'approval') || cs.find((c) => c.state === 'working' || c.state === 'compacting') || cs[0] || null;
+}
+function drawBar() {
+  const c = mainChat(S);
+  $('chatTitle').textContent = c ? c.title || t('Claude') : t('No chats');
+  $('chatAct').textContent = !connected ? t('Not connected; trying again…') : c ? (c.activity || t(LABEL[c.state] || 'Idle')) : t('Nothing running');
+  const st = connected ? (c ? c.state : 'idle') : 'off';
+  const p = $('pill'); p.className = 'pill ' + st; p.textContent = st === 'off' ? t('Offline') : t(LABEL[st] || 'Idle');
+  const busy = st === 'working' || st === 'compacting';
+  $('spin').hidden = !busy; $('logo').hidden = busy;
+}
+let spinI = 0; const SPIN = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
+setInterval(() => { if (!$('spin').hidden && !document.hidden) $('spin').textContent = SPIN[spinI++ % SPIN.length]; }, 120);
+
+function onState(st) {
+  // The computer answers again: the stored copy gives way to the real player.
+  if (rescue) { location.reload(); return; }
+  S = st; connected = true; linkLostAt = 0;
+  // A request for you: pause and show it.
+  const n = st.permission ? 'p:' + st.permission.id : st.question ? 'q:' + st.question.id : '';
+  if (n !== need) {
+    const was = need; need = n; needSince = Date.now();
+    if (n) { pause(n[0] === 'p' ? 'perm' : 'question'); }
+    else if (was) answered();
+  }
+  // A chat stopped on an error, or finished.
+  for (const c of st.chats || []) {
+    const was = before.get(c.id);
+    if (was !== undefined && was !== c.state) {
+      if (c.state === 'failed') { pause('failed', c); }
+      else if ((was === 'working' || was === 'compacting') && (c.state === 'done' || c.state === 'waiting')) finished(c);
+    }
+    before.set(c.id, c.state);
+  }
+  drawBar();
+  if (notice.kind === 'perm' || notice.kind === 'question') showNotice(notice.kind, notice.chat);
+  netCheck();
+}
+let es = null, lastBeat = 0, linkLostAt = 0;
+function connect() {
+  try { if (es) es.close(); } catch {}
+  es = new EventSource('/alerts?game=1&t=' + encodeURIComponent(key));
+  es.onmessage = (e) => { lastBeat = Date.now(); try { onState(JSON.parse(e.data)); } catch {} };
+  es.onopen = () => { lastBeat = Date.now(); };
+  es.onerror = () => { connected = false; if (!linkLostAt) linkLostAt = Date.now(); drawBar(); netCheck(); };
+}
+// Offline: no internet here (the browser says so) or on the computer (the server checks Claude's
+// servers), or no link to the computer at all. The games keep working; a note says what is going on.
+// Words for each, in order of importance: "net" = no internet, "link" = the computer does not answer.
+function offlineWhy() {
+  if (navigator.onLine === false) return 'here';
+  if (S && S.online === false && connected) return 'computer';
+  if (rescue || (linkLostAt && Date.now() - linkLostAt > 8000)) return 'link';
+  return '';
+}
+function netCheck() {
+  const why = offlineWhy();
+  const busy = notice.kind === 'perm' || notice.kind === 'question' || notice.kind === 'failed' || notice.kind === 'answered';
+  if (why && !busy && notice.kind !== 'done' && !(notice.kind === 'net' && notice.why === why) && notice.hiddenWhy !== why) { notice.why = why; showNotice('net'); }
+  else if (!why && notice.kind === 'net') { notice.why = ''; showNotice(''); }
+  if (!why) notice.hiddenWhy = '';
+}
+window.addEventListener('online', () => { netCheck(); connect(); });
+window.addEventListener('offline', netCheck);
+setInterval(netCheck, 2000);
+connect();
+// The stream sends a comment every 15 s; a dead link (computer asleep, Wi-Fi gone) is reopened.
+setInterval(() => { if (Date.now() - lastBeat > 40000) { lastBeat = Date.now(); connect(); } }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastBeat > 20000) connect(); });
+
+// ------------------------------------------------------------------ the notice bar
+const notice = { kind: '', chat: null };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function showNotice(kind, chat) {
+  notice.kind = kind; notice.chat = chat || null;
+  const el = $('notice'); el.className = kind; el.hidden = !kind;
+  if (!kind) { el.innerHTML = ''; return; }
+  let title = '', body = '', acts = '';
+  const answerHere = embed ? `<button class="btn primary" data-n="chat">${esc(t('Answer'))}</button>` : '';
+  if (kind === 'perm' && S && S.permission) {
+    title = t('Claude needs your OK'); body = [S.permission.tool, S.permission.words].filter(Boolean).join(': ');
+    acts = `<button class="btn primary" data-n="allow"><span class="pad a">A</span>${esc(t('Allow'))}</button><button class="btn" data-n="deny"><span class="pad b">B</span>${esc(t('Deny'))}</button>`;
+  } else if (kind === 'question' && S && S.question) {
+    title = t('Claude has a question'); body = S.question.text || '';
+    acts = answerHere || `<span class="who"><span>${esc(t('Answer it in the player next to this window.'))}</span></span>`;
+  } else if (kind === 'failed') {
+    title = t('Claude stopped'); body = chat ? [chat.title, chat.activity].filter(Boolean).join(': ') : '';
+    acts = `<button class="btn primary" data-n="chat">${esc(t('Back to chat'))}</button><button class="btn" data-n="resume">${esc(t('Keep playing'))}</button>`;
+  } else if (kind === 'done') {
+    title = t('Claude finished. Your turn.'); body = chat ? chat.title : '';
+    acts = `<button class="btn primary" data-n="chat">${esc(t('Back to chat'))}</button><button class="btn" data-n="dismiss" aria-label="${esc(t('Hide'))}">✕</button>`;
+  } else if (kind === 'net') {
+    const w = notice.why;
+    title = w === 'link' ? t('Can\'t reach your computer') : t('No internet connection');
+    body = w === 'link' ? t('The games still work. Mirror connects again by itself.')
+      : w === 'computer' ? t('The computer is offline, so Claude can\'t work until it is back. The games still work.')
+      : t('The games still work without the internet.');
+    acts = (curDef && curDef.id === 'run' ? '' : `<button class="btn primary" data-n="run">${esc(t('Play Cursor Run'))}</button>`) + `<button class="btn" data-n="hidenet" aria-label="${esc(t('Hide'))}">✕</button>`;
+  } else if (kind === 'answered') {
+    title = t('Answered'); body = t('Back to the game in {n}…', { n: notice.count });
+    acts = `<button class="btn primary" data-n="resume">${esc(t('Play now'))}</button>`;
+  } else { el.hidden = true; return; }
+  el.innerHTML = `<div class="txt"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</div><div class="acts">${acts}</div>`;
+}
+$('notice').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (b) noticeAct(b.dataset.n); });
+async function noticeAct(a) {
+  if (a === 'allow' || a === 'deny') {
+    const r = await post('/permission', { action: a });
+    if (!r.ok) { $('notice').querySelector('.txt span') && ($('notice').querySelector('.txt span').textContent = r.error || t('Could not do it')); }
+  } else if (a === 'chat') leave();
+  else if (a === 'resume') { clearInterval(countH); showNotice(''); resume(); }
+  else if (a === 'dismiss') showNotice('');
+  else if (a === 'run') { startGame('run'); showNotice('net'); }
+  else if (a === 'hidenet') { notice.hiddenWhy = notice.why; showNotice(''); }
+}
+let countH = 0;
+function answered() {
+  // The request was answered (here, in the player or in VS Code): back to the game after 3 s.
+  if (notice.kind !== 'perm' && notice.kind !== 'question') return;
+  if (!paused) { showNotice(''); return; }
+  notice.count = 3; showNotice('answered');
+  clearInterval(countH);
+  countH = setInterval(() => { notice.count--; if (notice.count <= 0) { clearInterval(countH); showNotice(''); resume(); } else showNotice('answered'); }, 1000);
+}
+function finished(c) {
+  if (notice.kind === 'perm' || notice.kind === 'question' || notice.kind === 'failed') return;
+  showNotice('done', c);
+  if ($('closeDone').checked) { if (!cur || overShown) setTimeout(leave, 2500); else closeAfterRound = true; }
+}
+$('closeDone').checked = !!store.get('games.closeDone', false);
+$('closeDone').onchange = () => store.set('games.closeDone', $('closeDone').checked);
+let closeAfterRound = false, overShown = false;
+
+// ------------------------------------------------------------------ pause / resume
+let paused = '';
+function pause(why, chat) {
+  clearInterval(countH);
+  if (why === 'perm' || why === 'question' || why === 'failed') showNotice(why, chat);
+  if (!cur || overShown) return;
+  if (!paused && cur.pause) cur.pause();
+  paused = why;
+  const layer = document.getElementById('pauseLayer') || Object.assign(document.createElement('div'), { id: 'pauseLayer' });
+  const words = { perm: t('Claude needs your OK (see above).'), question: t('Claude has a question (see above).'), failed: t('Claude stopped on an error.'), hidden: t('The game waits while this window is hidden.'), user: t('Take your time.') };
+  layer.innerHTML = `<b>⏸ ${esc(t('Paused'))}</b><span>${esc(words[why] || '')}</span>` + (why === 'user' || why === 'hidden' || why === 'failed' ? `<button class="btn primary" id="resumeBtn">${esc(t('Resume'))}</button>` : '');
+  $('stage').appendChild(layer);
+  const rb = $('resumeBtn'); if (rb) { rb.onclick = () => { showNotice(''); resume(); }; }
+  $('pauseBtn').textContent = '▶'; $('pauseBtn').title = t('Resume (P)');
+}
+function resume() {
+  if (!paused) return;
+  // Not while Claude still waits for an answer.
+  if (S && (S.permission || S.question)) { pause(S.permission ? 'perm' : 'question'); return; }
+  paused = '';
+  const l = $('pauseLayer'); if (l) l.remove();
+  $('pauseBtn').textContent = '⏸'; $('pauseBtn').title = t('Pause (P)');
+  if (cur && cur.resume) cur.resume();
+}
+$('pauseBtn').onclick = () => (paused ? resume() : pause('user'));
+document.addEventListener('visibilitychange', () => { if (document.hidden && cur && !paused && !overShown) pause('hidden'); });
+
+// ------------------------------------------------------------------ game list and frame
+const GAMES = [];
+let cur = null, curDef = null, score = 0;
+const bestOf = (id) => store.get('games.best.' + id, null);
+function fmtBest(def, v) { return v == null ? '' : def.fmt ? def.fmt(v) : String(v); }
+function drawList() {
+  $('list').innerHTML = '';
+  for (const g of GAMES) {
+    const b = document.createElement('button'); b.className = 'game'; b.dataset.g = g.id;
+    const best = bestOf(g.id);
+    b.innerHTML = `<span class="ico mono">${esc(g.icon)}</span><span class="gt"><b>${esc(t(g.name))}</b><span>${esc(t(g.desc))}</span></span><span class="best">${best == null ? '' : esc(t('Best')) + '<br>' + esc(fmtBest(g, best))}</span>`;
+    b.onclick = () => startGame(g.id);
+    $('list').appendChild(b);
+  }
+}
+function setScore(v, label) { score = v; $('gScore').textContent = label != null ? label : t('Score {n}', { n: v }); }
+function startGame(id) {
+  const def = GAMES.find((g) => g.id === id); if (!def) return;
+  if (cur) stopGame();
+  curDef = def; overShown = false; paused = ''; closeAfterRound = false;
+  $('picker').hidden = true; $('play').hidden = false;
+  $('gName').textContent = t(def.name);
+  const best = bestOf(def.id); $('gBest').textContent = best == null ? '' : t('Best {n}', { n: fmtBest(def, best) });
+  $('stage').innerHTML = ''; $('pauseBtn').textContent = '⏸'; $('pauseBtn').disabled = false;
+  setScore(0);
+  cur = def.make($('stage'));
+  // The offline note's "Play Cursor Run" goes away once it is playing.
+  if (notice.kind === 'net') showNotice('net');
+  if (S && (S.permission || S.question)) pause(S.permission ? 'perm' : 'question');
+}
+function stopGame() { if (cur && cur.stop) cur.stop(); cur = null; curDef = null; paused = ''; overShown = false; }
+function toList() { stopGame(); $('play').hidden = true; $('picker').hidden = false; drawList(); const f = document.querySelector('.game'); if (f) f.focus(); }
+$('back').onclick = toList;
+// The end of a round: score, best, again.
+function gameOver(value, line) {
+  if (!curDef) return;
+  overShown = true;
+  if (cur && cur.stop) cur.stop();
+  const def = curDef; const old = bestOf(def.id);
+  const better = value != null && (old == null || (def.low ? value < old : value > old));
+  if (better) store.set('games.best.' + def.id, value);
+  const o = document.createElement('div'); o.className = 'over';
+  o.innerHTML = `<b>${esc(better ? t('New best!') : t('Round over'))}</b><div class="big">${esc(value == null ? '—' : fmtBest(def, value))}</div><span>${esc(line || '')}</span>` +
+    `<span>${esc(old == null || better ? '' : t('Best {n}', { n: fmtBest(def, old) }))}</span>` +
+    `<div class="acts" style="display:flex;gap:8px;margin-top:6px"><button class="btn primary" id="again"><span class="pad a">A</span>${esc(t('Play again'))}</button><button class="btn" id="toList"><span class="pad b">B</span>${esc(t('Games'))}</button></div>`;
+  $('stage').appendChild(o);
+  $('pauseBtn').disabled = true;
+  $('again').onclick = () => startGame(def.id); $('toList').onclick = toList;
+  $('again').focus();
+  if (better) $('gBest').textContent = t('Best {n}', { n: fmtBest(def, value) });
+  if (closeAfterRound) setTimeout(leave, 2500);
+}
+
+// ------------------------------------------------------------------ keys: keyboard, and a controller mapped onto them
+// One name per key, so a controller button does exactly what its key does.
+function press(k, e) {
+  // Typing in a box: only Escape (back) and Enter belong to the page.
+  const typing = e && e.target && e.target.tagName === 'INPUT' && e.target.type === 'text';
+  if (typing && k !== 'Escape') return false;
+  if (k === 'Escape') {
+    if (cur) { toList(); return true; }
+    leave(); return true;
+  }
+  if ((k === 'p' || k === 'P' || k === 'Pause') && cur && !overShown) { paused ? resume() : pause('user'); return true; }
+  if (paused) {
+    if (k === ' ' || k === 'Enter') { const rb = $('resumeBtn') || document.querySelector('#notice [data-n="resume"]'); if (rb) { rb.click(); return true; } }
+    return false;
+  }
+  if (cur && !overShown && cur.key) return cur.key(k) === true;
+  return false;
+}
+document.addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (press(e.key, e)) e.preventDefault(); });
+
+// Controller (any gamepad the browser sees): D-pad / stick = arrows, A = Enter, B = Escape, Start = pause.
+// A and B answer "Allow this?" only after it showed for 0.8 s, so a button pressed for the game never says yes by mistake.
+let padOn = false, padPrev = {};
+window.addEventListener('gamepadconnected', () => { if (!padOn) { padOn = true; document.body.classList.add('pad-on'); requestAnimationFrame(padLoop); } });
+function padLoop() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  if (!pads.length) { padOn = false; document.body.classList.remove('pad-on'); return; }
+  const p = pads[0], now = {};
+  const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  now.Enter = b(0); now.B = b(1); now.Start = b(9);
+  now.ArrowUp = b(12) || p.axes[1] < -0.6; now.ArrowDown = b(13) || p.axes[1] > 0.6; now.ArrowLeft = b(14) || p.axes[0] < -0.6; now.ArrowRight = b(15) || p.axes[0] > 0.6;
+  for (const k in now) {
+    if (now[k] && !padPrev[k]) {
+      const asking = notice.kind === 'perm' && S && S.permission && Date.now() - needSince > 800;
+      if (asking && k === 'Enter') noticeAct('allow');
+      else if (asking && k === 'B') noticeAct('deny');
+      else if (k === 'B') { const tl = $('toList'); if (overShown && tl) tl.click(); else press('Escape'); }
+      else if (k === 'Start') press('p');
+      else if (k === 'Enter') { const a = document.activeElement; if (overShown && $('again')) $('again').click(); else if (!press('Enter') && a && a !== document.body && a.click) a.click(); }
+      else if (!press(k) && !cur) moveFocus(k);
+    }
+  }
+  padPrev = now;
+  requestAnimationFrame(padLoop);
+}
+function moveFocus(k) {
+  const all = [...document.querySelectorAll('.game, #closeDone, #notice button')];
+  if (!all.length) return;
+  const i = all.indexOf(document.activeElement);
+  const n = k === 'ArrowUp' || k === 'ArrowLeft' ? Math.max(0, i - 1) : Math.min(all.length - 1, i + 1);
+  all[i < 0 ? 0 : n].focus();
+}
+// Arrow keys move between games on the list.
+document.addEventListener('keydown', (e) => { if (!cur && /^Arrow(Up|Down)$/.test(e.key) && !e.defaultPrevented) { moveFocus(e.key); e.preventDefault(); } });
+
+// ------------------------------------------------------------------ a loop that only runs while a game moves
+function loop(step) {
+  let h = 0, last = 0, on = false;
+  const tick = (now) => { if (!on) return; const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now; step(dt); if (on) h = requestAnimationFrame(tick); };
+  return { start() { if (on) return; on = true; last = 0; h = requestAnimationFrame(tick); }, stop() { on = false; cancelAnimationFrame(h); }, get on() { return on; } };
+}
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rnd = (a, b) => a + Math.random() * (b - a);
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ================================================================== 1. Bug Sweep
+// Bugs crawl down the board; sweep them before they reach the orange line (main).
+GAMES.push({ id: 'bugs', name: 'Bug Sweep', desc: 'Tap the bugs before they reach main', icon: '✲', make(stage) {
+  const cv = document.createElement('canvas'); stage.appendChild(cv);
+  const hint = document.createElement('div'); hint.className = 'hint';
+  hint.innerHTML = `<span>${esc(t('Click or tap a bug'))}</span><span>${esc(t('Arrows + Space'))}</span><span class="padhint"><span class="pad a">A</span> ${esc(t('sweep'))}</span>`;
+  stage.appendChild(hint);
+  const ctx = cv.getContext('2d');
+  const COLS = 6, ROWS = 8;
+  let W = 0, H = 0, cw = 0, ch = 0, dpr = 1;
+  let bugs = [], pops = [], lives = 3, pts = 0, spawnIn = 0.6, speed = 0.11, time = 0, cx = 2, cy = 6;
+  function size() { const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; W = r.width; H = r.height; cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cw = W / COLS; ch = H / ROWS; draw(); }
+  const ro = new ResizeObserver(size); ro.observe(cv);
+  function score() { setScore(pts, t('Score {n}', { n: pts }) + '  ' + '♥'.repeat(lives) + '♡'.repeat(3 - lives)); }
+  function spawn() {
+    const free = [...Array(COLS).keys()].filter((c) => !bugs.some((b) => b.c === c && b.y < 0.18));
+    if (!free.length) return;
+    const gold = Math.random() < 0.12;
+    bugs.push({ c: free[Math.floor(Math.random() * free.length)], y: -0.04, v: speed * (gold ? 1.7 : rnd(0.8, 1.2)), gold, wob: rnd(0, 6) });
+  }
+  function hitAt(col, yFrac, slack) {
+    let best = null;
+    for (const b of bugs) if (b.c === col && Math.abs(b.y - yFrac) < slack && (!best || Math.abs(b.y - yFrac) < Math.abs(best.y - yFrac))) best = b;
+    if (!best) return false;
+    bugs.splice(bugs.indexOf(best), 1);
+    const add = best.gold ? 30 : 10; pts += add; score();
+    pops.push({ x: (best.c + 0.5) * cw, y: best.y * H, txt: '+' + add, life: 0.6, col: best.gold ? css('--gold') : css('--green') });
+    return true;
+  }
+  const step = (dt) => {
+    time += dt;
+    speed = 0.11 + Math.min(0.22, time * 0.0045);
+    spawnIn -= dt; if (spawnIn <= 0) { spawn(); spawnIn = Math.max(0.35, 1.1 - time * 0.012) * rnd(0.7, 1.3); }
+    for (const b of bugs) { b.y += b.v * dt; b.wob += dt * 10; }
+    const lost = bugs.filter((b) => b.y >= 0.985);
+    if (lost.length) { bugs = bugs.filter((b) => b.y < 0.985); lives = Math.max(0, lives - lost.length); score(); for (const b of lost) pops.push({ x: (b.c + 0.5) * cw, y: H - 14, txt: '✗', life: 0.6, col: css('--red') }); }
+    for (const p of pops) { p.life -= dt; p.y -= 30 * dt; }
+    pops = pops.filter((p) => p.life > 0);
+    draw();
+    if (lives <= 0) { L.stop(); gameOver(pts, t('Bugs swept: {n}', { n: Math.round(pts / 10) })); }
+  };
+  function bugShape(x, y, s, col, wob) {
+    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, s * 0.08);
+    for (const side of [-1, 1]) for (const k of [-0.3, 0.05, 0.4]) { const sw = Math.sin(wob + k * 5) * s * 0.08; ctx.beginPath(); ctx.moveTo(x + side * s * 0.2, y + k * s); ctx.lineTo(x + side * s * 0.52, y + k * s + sw); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(x, y + s * 0.05, s * 0.28, s * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y - s * 0.42, s * 0.16, 0, Math.PI * 2); ctx.fill();
+  }
+  function draw() {
+    if (!W) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = css('--out'); ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 1; i < COLS; i++) { ctx.moveTo(Math.round(i * cw) + 0.5, 0); ctx.lineTo(Math.round(i * cw) + 0.5, H); }
+    for (let j = 1; j < ROWS; j++) { ctx.moveTo(0, Math.round(j * ch) + 0.5); ctx.lineTo(W, Math.round(j * ch) + 0.5); }
+    ctx.stroke();
+    ctx.fillStyle = css('--ink'); ctx.fillRect(0, H - 3, W, 3);
+    ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = css('--ink'); ctx.fillText('main', 6, H - 7);
+    if (padOn || usedKeys) { ctx.strokeStyle = css('--focus'); ctx.lineWidth = 2; ctx.strokeRect(cx * cw + 2, cy * ch + 2, cw - 4, ch - 4); }
+    const s = Math.min(cw, ch) * 0.62;
+    for (const b of bugs) bugShape((b.c + 0.5) * cw, b.y * H, s, b.gold ? css('--gold') : css('--green'), b.wob);
+    for (const p of pops) { ctx.globalAlpha = Math.max(0, p.life / 0.6); ctx.fillStyle = p.col; ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(p.txt, p.x, p.y); ctx.textAlign = 'start'; ctx.globalAlpha = 1; }
+  }
+  let usedKeys = false;
+  cv.addEventListener('pointerdown', (e) => {
+    if (paused || overShown) return;
+    const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top;
+    const col = Math.min(COLS - 1, Math.max(0, Math.floor(x / cw)));
+    if (!hitAt(col, y / H, (ch * 0.85) / H)) pops.push({ x, y, txt: '·', life: 0.3, col: css('--dim') });
+  });
+  const L = loop(step);
+  score(); size(); L.start();
+  return {
+    pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); ro.disconnect(); },
+    key(k) {
+      usedKeys = true;
+      if (k === 'ArrowLeft') cx = Math.max(0, cx - 1); else if (k === 'ArrowRight') cx = Math.min(COLS - 1, cx + 1);
+      else if (k === 'ArrowUp') cy = Math.max(0, cy - 1); else if (k === 'ArrowDown') cy = Math.min(ROWS - 1, cy + 1);
+      else if (k === ' ' || k === 'Enter') hitAt(cx, (cy + 0.5) / ROWS, 1.1 / ROWS);
+      else return false;
+      draw(); return true;
+    },
+    test: { get bugs() { return bugs; }, get lives() { return lives; }, get pts() { return pts; }, get running() { return L.on; }, hitAt },
+  };
+} });
+
+// ================================================================== 2. Memory Pairs
+GAMES.push({ id: 'pairs', name: 'Memory Pairs', desc: 'Find the 8 pairs in as few moves as you can', icon: '{ }', low: true, fmt: (v) => t('{n} moves', { n: v }), make(stage) {
+  const SYM = ['{ }', '</>', '$_', '#!', 'λ', '&&', '=>', '[ ]'];
+  const deck = shuffle([...SYM, ...SYM]);
+  const grid = document.createElement('div'); grid.className = 'pairs'; stage.appendChild(grid);
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Arrows + Enter'))}</span><span class="padhint"><span class="pad a">A</span> ${esc(t('flip'))}</span>`; stage.appendChild(hint);
+  let open = [], moves = 0, found = 0, lock = false, timer = 0, held = false;
+  const cards = deck.map((s, i) => {
+    const b = document.createElement('button'); b.className = 'card mono'; b.textContent = s; b.dataset.i = i; b.setAttribute('aria-label', t('Card {n}', { n: i + 1 }));
+    b.onclick = () => flip(i); grid.appendChild(b); return b;
+  });
+  function flip(i) {
+    if (lock || paused || overShown) return;
+    const c = cards[i];
+    if (c.classList.contains('up') || c.classList.contains('ok')) return;
+    c.classList.add('up'); c.setAttribute('aria-label', deck[i]); open.push(i);
+    if (open.length === 2) {
+      moves++; setScore(moves, t('{n} moves', { n: moves }));
+      const [a, b] = open;
+      if (deck[a] === deck[b]) { cards[a].classList.add('ok'); cards[b].classList.add('ok'); open = []; found++; if (found === SYM.length) setTimeout(() => gameOver(moves, t('All 8 pairs found')), 350); }
+      else { lock = true; timer = setTimeout(close, 750); }
+    }
+  }
+  function close() { for (const i of open) { cards[i].classList.remove('up'); cards[i].setAttribute('aria-label', t('Card {n}', { n: i + 1 })); } open = []; lock = false; }
+  setScore(0, t('{n} moves', { n: 0 }));
+  setTimeout(() => cards[0].focus(), 0);
+  return {
+    pause() { if (lock) { clearTimeout(timer); held = true; } }, resume() { if (held) { held = false; close(); } }, stop() { clearTimeout(timer); },
+    key(k) {
+      const i = cards.indexOf(document.activeElement);
+      const at = i < 0 ? 0 : i;
+      const m = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[k];
+      if (m !== undefined) { const n = at + m; if (n >= 0 && n < 16) cards[n].focus(); else cards[at].focus(); return true; }
+      if (k === ' ' || k === 'Enter') { flip(at); return true; }
+      return false;
+    },
+    test: { deck, cards, flip, get moves() { return moves; } },
+  };
+} });
+
+// ================================================================== 3. Typing Sprint
+GAMES.push({ id: 'typing', name: 'Typing Sprint', desc: '30 seconds: type the lines of code', icon: '⌨', fmt: (v) => t('{n} wpm', { n: v }), make(stage) {
+  const LINES = ['const total = items.length;', 'if (!ok) return null;', 'for (let i = 0; i < n; i++) {}', 'git commit -m "fix the bar"', 'npm test -- --watch', 'export default function App() {}',
+    'let user = await getUser(id);', 'console.log(`done in ${ms} ms`);', 'return a.filter(Boolean);', 'def add(a, b): return a + b', 'SELECT name FROM users;', 'cd src && ls -la',
+    'while (queue.length) next();', 'import fs from "node:fs";', 'x = [n * 2 for n in nums]', 'fn main() { println!("hi"); }', 'docker compose up -d', 'git push origin main',
+    'const [a, setA] = useState(0);', 'try { run(); } catch (e) {}', 'public static void main()', 'echo $PATH | tr ":" "\\n"', 'mkdir -p build/out', 'throw new Error("nope");'];
+  const box = document.createElement('div'); box.className = 'typing'; stage.appendChild(box);
+  box.innerHTML = `<div class="timebar"><i id="tyBar"></i></div><div class="target mono" id="tyT"></div><div class="next mono" id="tyN"></div><input type="text" id="tyIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${esc(t('Type here'))}" placeholder="${esc(t('Start typing to begin'))}">`;
+  const order = shuffle([...LINES]); let li = 0, good = 0, typed = 0, wrong = 0, left = 30, started = false, last = 0;
+  const inp = box.querySelector('#tyIn');
+  function show() {
+    const target = order[li % order.length], v = inp.value;
+    let h = '';
+    for (let i = 0; i < target.length; i++) {
+      const c = esc(target[i] === ' ' ? ' ' : target[i]);
+      h += i < v.length ? `<span class="${v[i] === target[i] ? 'ok' : 'bad'}">${c}</span>` : i === v.length ? `<span class="cur">${c}</span>` : c;
+    }
+    box.querySelector('#tyT').innerHTML = h;
+    box.querySelector('#tyN').textContent = order[(li + 1) % order.length];
+  }
+  const wpm = () => { const mins = (30 - left) / 60; return mins > 0 ? Math.round(good / 5 / mins) : 0; };
+  inp.addEventListener('input', () => {
+    if (paused || overShown) return;
+    if (!started) { started = true; L.start(); }
+    const target = order[li % order.length], v = inp.value;
+    if (v.length > typed) { const c = v.length - 1; if (v[c] === target[c]) good++; else wrong++; }
+    typed = v.length;
+    if (v === target) { li++; inp.value = ''; typed = 0; }
+    show(); setScore(wpm(), t('{n} wpm', { n: wpm() }));
+  });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  const L = loop((dt) => {
+    left = Math.max(0, left - dt);
+    box.querySelector('#tyBar').style.width = (left / 30 * 100) + '%';
+    if (left <= 0) { L.stop(); inp.disabled = true; const acc = good + wrong ? Math.round(good / (good + wrong) * 100) : 0; gameOver(wpm(), t('{n}% right', { n: acc })); }
+  });
+  show(); setScore(0, t('{n} wpm', { n: 0 }));
+  setTimeout(() => inp.focus(), 0);
+  return {
+    pause() { L.stop(); inp.disabled = true; }, resume() { inp.disabled = false; if (started) L.start(); inp.focus(); }, stop() { L.stop(); },
+    key() { return false; },
+    test: { inp, get left() { return left; }, set left(v) { left = v; }, get target() { return order[li % order.length]; }, get running() { return L.on; } },
+  };
+} });
+
+// ================================================================== 4. Bracket Match
+GAMES.push({ id: 'brackets', name: 'Bracket Match', desc: 'Balanced or not? Answer before time runs out', icon: '( )', make(stage) {
+  const box = document.createElement('div'); box.className = 'brackets'; stage.appendChild(box);
+  box.innerHTML = `<div class="seq mono" id="bkS"></div><div class="timebar"><i id="bkBar"></i></div><div class="row"><button class="btn primary" id="bkYes">← ${esc(t('Balanced'))}</button><button class="btn" id="bkNo">${esc(t('Not balanced'))} →</button></div>`;
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Left = balanced, Right = not balanced'))}</span>`; stage.appendChild(hint);
+  const P = ['()', '[]', '{}'];
+  let seq = '', ok = false, right = 0, limit = 4, left = 4, busy = false;
+  function balanced(s) { const st = []; for (const c of s) { const o = '([{'.indexOf(c); if (o >= 0) st.push(c); else { const want = '([{'[')]}'.indexOf(c)]; if (st.pop() !== want) return false; } } return !st.length; }
+  function make() {
+    const pairs = 2 + Math.min(5, Math.floor(right / 3));
+    const gen = (n) => { if (!n) return ''; const k = Math.floor(Math.random() * n); const p = P[Math.floor(Math.random() * 3)]; return p[0] + gen(k) + p[1] + gen(n - 1 - k); };
+    let s = gen(pairs);
+    if (Math.random() < 0.5) {
+      const a = s.split(''); const i = Math.floor(Math.random() * a.length); const kind = Math.random();
+      if (kind < 0.4) a[i] = '([{)]}'.replace(a[i], '')[Math.floor(Math.random() * 5)];
+      else if (kind < 0.7) a.splice(i, 1);
+      else { const j = Math.floor(Math.random() * a.length); [a[i], a[j]] = [a[j], a[i]]; }
+      s = a.join('');
+    }
+    seq = s; ok = balanced(s);
+    box.querySelector('#bkS').textContent = s;
+    limit = Math.max(1.6, 4 - right * 0.08); left = limit;
+  }
+  function answer(yes) {
+    if (paused || overShown || busy) return;
+    const S2 = box.querySelector('#bkS');
+    if (yes === ok) { right++; setScore(right); S2.classList.remove('flash-ok'); void S2.offsetWidth; S2.classList.add('flash-ok'); make(); }
+    else { busy = true; S2.classList.add('flash-bad'); L.stop(); setTimeout(() => gameOver(right, ok ? t('That one was balanced') : t('That one was not balanced')), 350); }
+  }
+  box.querySelector('#bkYes').onclick = () => answer(true);
+  box.querySelector('#bkNo').onclick = () => answer(false);
+  const L = loop((dt) => {
+    left -= dt; box.querySelector('#bkBar').style.width = Math.max(0, left / limit * 100) + '%';
+    if (left <= 0) { L.stop(); busy = true; gameOver(right, t('Time ran out')); }
+  });
+  make(); setScore(0); L.start();
+  return {
+    pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
+    key(k) { if (k === 'ArrowLeft') { answer(true); return true; } if (k === 'ArrowRight') { answer(false); return true; } return false; },
+    test: { balanced, get ok() { return ok; }, get seq() { return seq; }, answer, get right() { return right; } },
+  };
+} });
+
+// ================================================================== 5. Reaction Test
+GAMES.push({ id: 'reaction', name: 'Reaction Test', desc: 'Press the moment it turns orange (5 tries)', icon: '⚡', low: true, fmt: (v) => v + ' ms', make(stage) {
+  const pad = document.createElement('div'); pad.className = 'react'; pad.tabIndex = 0; stage.appendChild(pad);
+  const tries = document.createElement('div'); tries.className = 'tries'; stage.appendChild(tries);
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Click, tap or Space'))}</span><span class="padhint"><span class="pad a">A</span></span>`; stage.appendChild(hint);
+  let st = 'ready', h = 0, goAt = 0, times = [];
+  function view(title, sub, cls) { pad.className = 'react ' + (cls || ''); pad.innerHTML = `<b>${esc(title)}</b><span>${esc(sub || '')}</span>`; }
+  function drawTries() { tries.innerHTML = [0, 1, 2, 3, 4].map((i) => `<span>${times[i] != null ? times[i] + ' ms' : '·'}</span>`).join(''); }
+  function arm() { st = 'wait'; view(t('Wait for orange…'), t('Try {n} of 5', { n: times.length + 1 })); h = setTimeout(() => { st = 'go'; goAt = performance.now(); view(t('Now!'), '', 'go'); }, rnd(1200, 3400)); }
+  function hit() {
+    if (paused || overShown) return;
+    if (st === 'ready' || st === 'result') { arm(); return; }
+    if (st === 'wait') { clearTimeout(h); st = 'result'; view(t('Too soon!'), t('Press to try again'), 'early'); return; }
+    if (st === 'go') {
+      const ms = Math.round(performance.now() - goAt); times.push(ms); drawTries(); setScore(ms, ms + ' ms');
+      if (times.length >= 5) { st = 'end'; const avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length); gameOver(avg, t('Average of 5 tries')); return; }
+      st = 'result'; view(ms + ' ms', t('Press for the next try'));
+    }
+  }
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); hit(); });
+  view(t('Press to start'), t('Then wait for orange'));
+  drawTries(); setScore(0, '— ms');
+  setTimeout(() => pad.focus(), 0);
+  return {
+    // A try that was waiting starts again after the pause (no free head start).
+    pause() { if (st === 'wait' || st === 'go') { clearTimeout(h); st = 'result'; view(t('Paused'), t('Press to try again')); } }, resume() {}, stop() { clearTimeout(h); },
+    key(k) { if (k === ' ' || k === 'Enter') { hit(); return true; } return false; },
+    test: { get st() { return st; }, hit, get times() { return times; } },
+  };
+} });
+
+// ================================================================== 6. Cursor Run
+// Mirror's own runner (works with no internet at all): the text cursor runs along a line of
+// code and jumps over red error blocks. Space, Up, a tap or A jumps; holding it jumps higher.
+GAMES.push({ id: 'run', name: 'Cursor Run', desc: 'Jump over the errors. Works with no internet', icon: '▌', make(stage) {
+  const cv = document.createElement('canvas'); stage.appendChild(cv);
+  const hint = document.createElement('div'); hint.className = 'hint';
+  hint.innerHTML = `<span>${esc(t('Space, Up or tap = jump'))}</span><span>${esc(t('hold = higher'))}</span><span class="padhint"><span class="pad a">A</span> ${esc(t('jump'))}</span>`;
+  stage.appendChild(hint);
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1, ground = 0, U = 1;
+  // Sizes in "units" (U = a 24th of the height, at least 6 px), so the game looks the same at every size.
+  const P = { x: 0, y: 0, vy: 0, w: 0, h: 0, on: true, hold: false, holdT: 0 };
+  let obs = [], dist = 0, speed = 0, nextIn = 0, started = false, dead = false, blink = 0, codeOff = 0;
+  const CODE = ['const run = () => jump();', 'if (err) throw err;', 'while (alive) step();', 'git commit -m "wip"', 'npm run build', 'return ok;', 'let x = 42;', 'fix(bugs);'];
+  function size() {
+    const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
+    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // The ground a little below the middle (not at the very bottom of a tall window), so the run sits where the eyes are.
+    U = Math.max(6, Math.min(H / 16, W / 22)); ground = Math.min(H - U * 2.2, Math.max(H * 0.62, U * 12));
+    P.w = U * 0.9; P.h = U * 2; P.x = U * 2.5; if (P.on || !started) P.y = ground - P.h;
+    draw();
+  }
+  const ro = new ResizeObserver(size); ro.observe(cv);
+  const pts = () => Math.floor(dist / 10);
+  function spawn() {
+    const k = Math.random();
+    const h = U * (k < 0.5 ? rnd(1.1, 1.6) : k < 0.85 ? rnd(1.7, 2.3) : 1.2);
+    const w = U * (k < 0.85 ? rnd(0.9, 1.6) : rnd(2.4, 3.2));
+    obs.push({ x: W + U, w, h, label: w > U * 2 ? 'ERROR' : h > U * 1.9 ? '500' : 'ERR' });
+  }
+  function jump() {
+    if (dead || paused || overShown) return;
+    if (!started) { started = true; L.start(); }
+    if (P.on) { P.vy = -U * 23; P.on = false; P.hold = true; P.holdT = 0; }
+  }
+  const step = (dt) => {
+    speed = U * (11 + Math.min(14, dist / U / 60));
+    dist += speed * dt / U * 3; codeOff = (codeOff + speed * dt * 0.35) % (W + 400); blink += dt;
+    // Holding the key keeps the jump going a little longer (higher jump).
+    if (P.hold && P.vy < 0 && P.holdT < 0.18) { P.holdT += dt; P.vy -= U * 32 * dt; }
+    P.vy += U * 80 * dt; P.y += P.vy * dt;
+    // Landing only while coming down (the first frame of a jump has not moved yet).
+    if (P.vy >= 0 && P.y >= ground - P.h) { P.y = ground - P.h; P.vy = 0; P.on = true; }
+    nextIn -= speed * dt;
+    if (nextIn <= 0) { spawn(); nextIn = U * rnd(9, 17) + speed * 0.45; }
+    for (const o of obs) o.x -= speed * dt;
+    obs = obs.filter((o) => o.x + o.w > -U);
+    // A small forgiving margin: only a real overlap counts.
+    const m = U * 0.18;
+    for (const o of obs) if (P.x + P.w - m > o.x && P.x + m < o.x + o.w && P.y + P.h - m > ground - o.h) { dead = true; break; }
+    setScore(pts());
+    draw();
+    if (dead) { L.stop(); setTimeout(() => gameOver(pts(), t('Distance: {n}', { n: pts() })), 250); }
+  };
+  function draw() {
+    if (!W) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = css('--out'); ctx.fillRect(0, 0, W, H);
+    // Faint lines of code drifting by behind (own look, not a landscape).
+    ctx.font = `${Math.round(U * 0.7)}px Consolas, Menlo, monospace`; ctx.fillStyle = css('--grid');
+    for (let i = 0; i < 5; i++) { const y = U * (1.6 + i * 1.6); if (y > ground - U * 3) break; ctx.fillText(CODE[(i * 3) % CODE.length], ((i * 137 - codeOff * (0.5 + i * 0.12)) % (W + 300) + W + 300) % (W + 300) - 150, y); }
+    ctx.fillStyle = css('--edge'); ctx.fillRect(0, ground, W, Math.max(1, U * 0.08));
+    ctx.fillStyle = css('--dimmer'); ctx.font = `${Math.round(U * 0.55)}px Consolas, Menlo, monospace`;
+    for (let x = -((dist * 3) % (U * 4)); x < W; x += U * 4) ctx.fillText('·', x, ground + U * 0.9);
+    for (const o of obs) {
+      ctx.fillStyle = css('--red'); ctx.fillRect(o.x, ground - o.h, o.w, o.h);
+      ctx.fillStyle = css('--out'); ctx.font = `700 ${Math.round(U * 0.42)}px Consolas, Menlo, monospace`; ctx.textAlign = 'center';
+      ctx.fillText(o.label, o.x + o.w / 2, ground - o.h / 2 + U * 0.15, o.w - 2); ctx.textAlign = 'start';
+    }
+    // The runner: a text cursor with a little shadow line, blinking while it waits.
+    if (started || Math.floor(blink * 2) % 2 === 0 || dead) { ctx.fillStyle = dead ? css('--red') : css('--ink'); ctx.fillRect(P.x, P.y, P.w, P.h); }
+    if (!P.on) { ctx.fillStyle = css('--edge'); ctx.fillRect(P.x, ground + U * 0.15, P.w, Math.max(1, U * 0.1)); }
+    if (!started) { ctx.fillStyle = css('--text'); ctx.font = `600 ${Math.round(U * 0.75)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(t('Press Space or tap to start'), W / 2, H * 0.38); ctx.textAlign = 'start'; }
+  }
+  const idle = setInterval(() => { if (!started && !document.hidden) { blink += 0.5; draw(); } }, 500);
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
+  const up = () => { P.hold = false; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  const keyUp = (e) => { if (e.key === ' ' || e.key === 'ArrowUp') up(); };
+  document.addEventListener('keyup', keyUp);
+  const L = loop(step);
+  setScore(0); size();
+  return {
+    pause() { L.stop(); P.hold = false; }, resume() { if (started && !dead) L.start(); }, stop() { L.stop(); ro.disconnect(); clearInterval(idle); document.removeEventListener('keyup', keyUp); },
+    key(k) { if (k === ' ' || k === 'ArrowUp' || k === 'Enter') { jump(); return true; } return false; },
+    test: { get P() { return P; }, get obs() { return obs; }, get dead() { return dead; }, get started() { return started; }, get running() { return L.on; }, jump, spawnAt(x) { spawn(); obs[obs.length - 1].x = x; } },
+  };
+} });
+// ================================================================== 7. Token Trim (Mirror's own)
+// Claude's context window fills while you watch. Tap the filler words to give the space back
+// before it is full; a real word costs space. A clean paragraph brings the next one.
+GAMES.push({ id: 'trim', name: 'Token Trim', desc: 'Tap the filler words before the context fills up', icon: '✂', make(stage) {
+  const FILL = ['basically', 'just', 'really', 'very', 'actually', 'literally', 'simply', 'quite', 'totally', 'kind of', 'sort of', 'honestly', 'obviously', 'clearly', 'somewhat'];
+  const TEXT = ['The test {f} fails because the {f} old cache is {f} never cleared before the next run.', 'Please {f} read the config file and {f} explain which setting {f} turns the dark theme on.',
+    'We {f} need a button that {f} saves the draft and {f} shows a short message when it worked.', 'The login page is {f} slow because it {f} loads every picture before the form {f} appears.',
+    'Rename the {f} helper so the name {f} says what it does, then {f} run the tests again.', 'The phone {f} loses the link when the screen {f} sleeps, so the page {f} reconnects by itself.',
+    'Move the {f} settings into one file and {f} remove the copies that are {f} no longer used.', 'Add a {f} check that stops the push when a {f} secret key is {f} inside the commit.'];
+  const box = document.createElement('div'); box.className = 'trim'; stage.appendChild(box);
+  box.innerHTML = `<div class="ctx"><span>${esc(t('Context'))}</span><div class="timebar"><i id="trBar"></i></div><span id="trPct">0%</span></div><div class="words" id="trW"></div>`;
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Tap a filler word'))}</span><span>${esc(t('Arrows + Enter'))}</span><span class="padhint"><span class="pad a">A</span> ${esc(t('trim'))}</span>`; stage.appendChild(hint);
+  let used = 30, trimmed = 0, rate = 4.2, chips = [], sel = 0, round = 0;
+  function para() {
+    round++;
+    const tpl = TEXT[Math.floor(Math.random() * TEXT.length)];
+    // 2 to 5 fillers: the {f} places, plus more as rounds go by.
+    const words = []; const extra = Math.min(2, Math.floor(round / 3));
+    for (const part of tpl.split(' ')) {
+      if (part === '{f}') { words.push({ w: FILL[Math.floor(Math.random() * FILL.length)], filler: true }); continue; }
+      words.push({ w: part, filler: false });
+    }
+    for (let i = 0; i < extra; i++) words.splice(1 + Math.floor(Math.random() * (words.length - 1)), 0, { w: FILL[Math.floor(Math.random() * FILL.length)], filler: true });
+    const w = box.querySelector('#trW'); w.innerHTML = '';
+    chips = words.map((x, i) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = x.w; b.onclick = () => cut(i); w.appendChild(b); return { ...x, el: b, gone: false }; });
+    sel = 0; mark();
+  }
+  function mark() { chips.forEach((c, i) => c.el.classList.toggle('sel', i === sel && (padOn || usedKeys))); }
+  let usedKeys = false;
+  function cut(i) {
+    if (paused || overShown) return;
+    const c = chips[i]; if (!c || c.gone) return;
+    if (c.filler) { c.gone = true; c.el.classList.add('cut'); trimmed++; used = Math.max(0, used - 7); setScore(trimmed); }
+    else { c.el.classList.remove('wrong'); void c.el.offsetWidth; c.el.classList.add('wrong'); used += 9; }
+    if (chips.every((x) => !x.filler || x.gone)) { used = Math.max(0, used - 5); rate += 0.35; setTimeout(() => { if (!overShown) para(); }, 250); }
+    show();
+  }
+  function show() { const p = Math.min(100, Math.round(used)); box.querySelector('#trBar').style.width = p + '%'; box.querySelector('#trPct').textContent = p + '%'; box.querySelector('#trBar').style.background = p > 80 ? css('--red') : css('--ink'); }
+  const L = loop((dt) => { used += rate * dt; show(); if (used >= 100) { L.stop(); gameOver(trimmed, t('Words trimmed: {n}', { n: trimmed })); } });
+  para(); setScore(0); show(); L.start();
+  return {
+    pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
+    key(k) {
+      usedKeys = true;
+      const live = chips.map((c, i) => (c.gone ? -1 : i)).filter((i) => i >= 0);
+      const at = Math.max(0, live.indexOf(sel));
+      if (k === 'ArrowRight' || k === 'ArrowDown') sel = live[Math.min(live.length - 1, at + 1)];
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') sel = live[Math.max(0, at - 1)];
+      else if (k === ' ' || k === 'Enter') { const was = sel; cut(sel); const nx = chips.findIndex((c, i) => i > was && !c.gone); sel = nx >= 0 ? nx : live[0]; }
+      else return false;
+      mark(); return true;
+    },
+    test: { get chips() { return chips; }, cut, get used() { return used; }, set used(v) { used = v; } },
+  };
+} });
+
+// ================================================================== 8. Indent Rush (Mirror's own)
+// A program arrives one line at a time. Give each line its right indent before its time runs out.
+GAMES.push({ id: 'indent', name: 'Indent Rush', desc: 'Give each new line of code its right indent', icon: '⇥', make(stage) {
+  const box = document.createElement('div'); box.className = 'indent'; stage.appendChild(box);
+  box.innerHTML = `<div class="prog mono" id="inP"></div><div class="cur mono" id="inC"></div><div class="timebar"><i id="inBar"></i></div><div class="row" id="inLv"></div>`;
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Left / Right = indent, Enter = place'))}</span><span class="padhint"><span class="pad a">A</span> ${esc(t('place'))}</span>`; stage.appendChild(hint);
+  const OPEN = ['if (ready) {', 'for (const f of files) {', 'while (queue.length) {', 'function save(doc) {', 'try {', 'if (user.admin) {', 'items.forEach((x) => {'];
+  const STMT = ['count++;', 'log(f.name);', 'await save(doc);', 'next = queue.shift();', 'return true;', 'cache.clear();', 'send(msg);', 'x.done = true;', 'total += x.size;'];
+  const CLOSE = (o) => (o.endsWith('=> {') ? '});' : '}');
+  let depth = 0, stack = [], lines = [], line = null, lvl = 0, right = 0, lives = 3, limit = 4, left = 4;
+  function nextLine() {
+    // A valid program: open a block (up to 3 deep), write a statement, or close the newest block.
+    const r = Math.random();
+    if (stack.length && (r < 0.3 || stack[stack.length - 1].n >= 2 && r < 0.6)) { const o = stack.pop(); depth = stack.length; return { text: CLOSE(o.text), want: depth }; }
+    if (stack.length < 3 && r < 0.62) { const text = OPEN[Math.floor(Math.random() * OPEN.length)]; const want = stack.length; if (stack.length) stack[stack.length - 1].n++; stack.push({ text, n: 0 }); return { text, want }; }
+    if (stack.length) stack[stack.length - 1].n++;
+    return { text: STMT[Math.floor(Math.random() * STMT.length)], want: stack.length };
+  }
+  const pad2 = (n) => '  '.repeat(n);
+  function draw() {
+    box.querySelector('#inP').innerHTML = lines.length ? '' : `<div class="fix">// ${esc(t('Your program builds up here'))}</div>`;
+    if (lines.length) box.querySelector('#inP').innerHTML = lines.slice(-7).map((l) => `<div class="${l.ok ? '' : 'bad'}">${esc(pad2(l.at))}${esc(l.text)}${l.ok ? '' : ' <span class="fix">← ' + esc(t('was {n}', { n: l.want })) + '</span>'}</div>`).join('');
+    box.querySelector('#inC').textContent = pad2(lvl) + (line ? line.text : '');
+    box.querySelector('#inLv').innerHTML = [0, 1, 2, 3].map((i) => `<button class="btn${i === lvl ? ' primary' : ''}" data-lv="${i}">${i}</button>`).join('');
+    setScore(right, t('Score {n}', { n: right }) + '  ' + '♥'.repeat(lives) + '♡'.repeat(3 - lives));
+  }
+  box.querySelector('#inLv').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (b) { lvl = Number(b.dataset.lv); place(); } });
+  function newLine() { line = nextLine(); lvl = lines.length ? lines[lines.length - 1].at : 0; limit = Math.max(1.8, 4 - right * 0.07); left = limit; draw(); }
+  function place() {
+    if (paused || overShown || !line || lives <= 0) return;
+    const ok = lvl === line.want;
+    lines.push({ text: line.text, at: lvl, want: line.want, ok });
+    if (ok) right++; else lives--;
+    if (lives <= 0) { draw(); L.stop(); setTimeout(() => gameOver(right, t('Lines placed right: {n}', { n: right })), 300); line = null; return; }
+    newLine();
+  }
+  const L = loop((dt) => { left -= dt; box.querySelector('#inBar').style.width = Math.max(0, left / limit * 100) + '%'; if (left <= 0) { lvl = -1; place(); } });
+  newLine(); L.start();
+  return {
+    pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
+    key(k) { if (k === 'ArrowLeft') { lvl = Math.max(0, lvl - 1); draw(); return true; } if (k === 'ArrowRight') { lvl = Math.min(3, lvl + 1); draw(); return true; } if (k === ' ' || k === 'Enter') { place(); return true; } return false; },
+    test: { get line() { return line; }, set lvl(v) { lvl = v; }, place, get right() { return right; }, get lives() { return lives; }, get lines() { return lines; } },
+  };
+} });
+
+// ================================================================== 9. Diff Spot (Mirror's own)
+// Two copies of a line of code; one character differs (l and 1, O and 0, ; and :). Tap it in the new line.
+GAMES.push({ id: 'diff', name: 'Diff Spot', desc: 'Find the one character that changed', icon: '±', make(stage) {
+  const LINES = ['const total = items.length;', 'if (user.isLoggedIn) return;', 'let value = list[0] || null;', 'export function load(path) {', 'for (let i = 0; i < 10; i++)', 'console.log("Saved all files");',
+    'const ok = res.status === 200;', 'git checkout -b feature/login', 'SELECT id FROM orders LIMIT 50;', 'return a.filter((x) => x.on);', 'fetch(url, { method: "POST" })', 'def clean(self, value=None):'];
+  const SWAP = { l: '1', 1: 'l', O: '0', 0: 'O', ';': ':', ':': ';', '(': '[', ')': ']', '[': '(', ']': ')', '=': '-', '.': ',', ',': '.', '"': "'", i: 'j', o: 'a', e: 'c', s: 'z', t: 'f', n: 'm', '{': '(', '}': ')', '<': '>', '>': '<' };
+  const box = document.createElement('div'); box.className = 'diff'; stage.appendChild(box);
+  box.innerHTML = `<div class="lab">${esc(t('Before'))}</div><div class="line mono" id="dfA"></div><div class="lab">${esc(t('After: tap what changed'))}</div><div class="line mono pick" id="dfB"></div><div class="timebar"><i id="dfBar"></i></div>`;
+  const hint = document.createElement('div'); hint.className = 'hint'; hint.innerHTML = `<span>${esc(t('Tap the character'))}</span><span>${esc(t('Left / Right + Enter'))}</span>`; stage.appendChild(hint);
+  let a = '', b = '', at = 0, sel = 0, found = 0, lives = 3, limit = 9, left = 9;
+  function round() {
+    a = LINES[Math.floor(Math.random() * LINES.length)];
+    const can = [...a].map((c, i) => (SWAP[c] !== undefined ? i : -1)).filter((i) => i >= 0);
+    at = can[Math.floor(Math.random() * can.length)];
+    b = a.slice(0, at) + SWAP[a[at]] + a.slice(at + 1);
+    sel = 0; limit = Math.max(3, 9 - found * 0.35); left = limit; draw();
+  }
+  function draw() {
+    box.querySelector('#dfA').textContent = a;
+    box.querySelector('#dfB').innerHTML = [...b].map((c, i) => `<span data-i="${i}" class="${i === sel && (padOn || usedKeys) ? 'sel' : ''}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('');
+    setScore(found, t('Score {n}', { n: found }) + '  ' + '♥'.repeat(lives) + '♡'.repeat(3 - lives));
+  }
+  let usedKeys = false;
+  function pick(i) {
+    if (paused || overShown || lives <= 0) return;
+    const el = box.querySelector(`#dfB [data-i="${i}"]`);
+    if (i === at) { found++; if (el) el.classList.add('hit'); setTimeout(() => { if (!overShown) round(); }, 220); }
+    else { lives--; if (el) { el.classList.add('miss'); } draw(); const right = box.querySelector(`#dfB [data-i="${at}"]`); if (lives > 0 && right) right.classList.add('show'); if (lives <= 0) { L.stop(); setTimeout(() => gameOver(found, t('Changes found: {n}', { n: found })), 500); } else setTimeout(() => { if (!overShown) round(); }, 700); }
+  }
+  box.querySelector('#dfB').addEventListener('pointerdown', (e) => { const s = e.target.closest('[data-i]'); if (s) { e.preventDefault(); pick(Number(s.dataset.i)); } });
+  const L = loop((dt) => { left -= dt; box.querySelector('#dfBar').style.width = Math.max(0, left / limit * 100) + '%'; if (left <= 0) { left = limit; pick(-1); } });
+  round(); L.start();
+  return {
+    pause() { L.stop(); }, resume() { L.start(); }, stop() { L.stop(); },
+    key(k) { usedKeys = true; if (k === 'ArrowLeft') { sel = Math.max(0, sel - 1); draw(); return true; } if (k === 'ArrowRight') { sel = Math.min(b.length - 1, sel + 1); draw(); return true; } if (k === ' ' || k === 'Enter') { pick(sel); return true; } return false; },
+    test: { get at() { return at; }, pick, get found() { return found; }, get lives() { return lives; }, get a() { return a; }, get b() { return b; } },
+  };
+} });
+
+// The order on the list: the offline runner second, right after Bug Sweep.
+GAMES.splice(1, 0, GAMES.splice(GAMES.findIndex((g) => g.id === 'run'), 1)[0]);
+
+drawList();
+drawBar();
+netCheck();
+// Opened straight into a game (?game=bugs), as the player's menu may do.
+if (qs.get('game')) startGame(qs.get('game'));
+else { const f = document.querySelector('.game'); if (f) f.focus(); }
+// For the tests: the page's parts, read-only.
+window.MirrorGames = { GAMES, startGame, toList, pause, resume, onState, get cur() { return cur; }, get paused() { return paused; }, get notice() { return notice.kind; }, gameOver, press };
+</script>
+</body>
+</html>

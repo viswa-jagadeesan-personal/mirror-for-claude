@@ -145,7 +145,10 @@ function transcribe(pcm, cb, where = find()) {
   fs.writeFileSync(f, wav(pcm));
   const threads = String(Math.max(2, Math.min(8, (os.cpus() || []).length - 1)));
   const isJs = /\.js$/i.test(where.bin);   // tests: a stand-in written in Node
-  const wargs = ['-m', where.model, '-f', f, '-l', 'en', '-nt', '-np', '-t', threads];
+  // Quick settings, measured on this laptop (8 cores, one 5 s question): defaults 6.4 s,
+  // -bs 1 -bo 1 (plain decoding) 6.0 s, plus -ac 768 (a 15 s window, the longest a
+  // Segmenter sentence can be) 2.1 s, the same words each time.
+  const wargs = ['-m', where.model, '-f', f, '-l', 'en', '-nt', '-np', '-t', threads, '-bs', '1', '-bo', '1', '-ac', '768'];
   const p = spawn(isJs ? process.execPath : where.bin, isJs ? [where.bin, ...wargs] : wargs, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = ''; let err = '';
   p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });

@@ -416,10 +416,18 @@ function handsFlush() {
   sendText(text);
 }
 function handsToggle() {
-  handsOn = !handsOn; handsSync();
+  handsOn = !handsOn; handsSync(); hfState();
   toast(handsOn ? t('Hands-free on: just talk. Your words are sent when you pause.') : t('Hands-free off.'));
 }
-setInterval(handsSync, 2000);
+// The two buttons left of the microphone: grey = off, red = on, orange = only waiting for "Hey Claude".
+function hfState() {
+  const h = $('bHands'), m = $('bMeet'); if (!h || !m) return;
+  h.classList.toggle('on', handsOn && !!handsRec); h.classList.toggle('wait', !handsOn && !!handsRec);
+  m.classList.toggle('on', typeof meetRun !== 'undefined' && !!meetRun);
+}
+if ($('bHands')) $('bHands').onclick = () => ACT.handsFree();
+if ($('bMeet')) $('bMeet').onclick = () => ACT.meeting();
+setInterval(() => { handsSync(); hfState(); }, 2000);
 
 // ------------------------------------------------ meetings on any system (meeting_server.js, local Whisper)
 // Sound sources: a shared Chrome tab (Meet / Teams / Zoom on the web), a sound
@@ -505,7 +513,7 @@ async function meetStart(source) {
   if (them) meetHear(them, 'Them');
   if (you) meetHear(you, 'You');
   if (them) them.getAudioTracks()[0].onended = () => meetStop();
-  meetRun.timer = setInterval(meetPump, 500);
+  meetRun.timer = setInterval(meetPump, 500); hfState();
   meetDraw();
 }
 async function meetPump() {
@@ -573,7 +581,7 @@ async function meetStop() {
   m.nodes.forEach((n) => { try { n.disconnect(); } catch {} });
   m.streams.forEach((s) => s.getTracks().forEach((x) => x.stop()));
   try { await m.ctx.close(); } catch {}
-  await post('/meet', { action: 'stop' });
+  await post('/meet', { action: 'stop' }); hfState();
   toast(t('Meeting ended'));
 }
 window.addEventListener('pagehide', () => { if (meetRun) meetStop(); });

@@ -56,7 +56,7 @@ const REACH = String(async function reach(cat, view) {
   out.__bar = view === 'tiny' || barNow === 'chats smart settings tiny close' ? 'ok' : '';
   out.__barIs = barNow;
   const boxNow = [...document.querySelectorAll('#send .bottom button, #send .bottom [role=button], #send .top button')].filter(vis).map((b) => b.dataset.act || b.id);
-  out.__box = view === 'tiny' || boxNow.every((x) => ['attach', 'slash', 'model', 'mode', 'mic', 'send', 'stop', 'bCtx'].includes(x)) ? 'ok' : '';
+  out.__box = view === 'tiny' || boxNow.every((x) => ['attach', 'slash', 'model', 'mode', 'handsFree', 'meeting', 'mic', 'send', 'stop', 'bCtx'].includes(x)) ? 'ok' : '';
   out.__boxIs = boxNow.join(' ');
   for (const a of cat.actions) {
     let how = '';

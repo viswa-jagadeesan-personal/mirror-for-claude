@@ -40,6 +40,7 @@ const dashboard = require('./dashboard.js');
 const webpush = require('./webpush.js');
 const appIcon = require('./app_icon.js');
 const browsers = require('./browsers.js');
+const meetings = require('./meeting_server.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -906,6 +907,11 @@ async function main() {
         const r = data.on ? await lanOn() : lanOff();
         if (r.ok) setSetting('lan', !!data.on);
         return sendJson(200, r);
+      // Meetings: sound from this computer turned into captions by local Whisper (meeting_server.js).
+      if (u.pathname === '/meet') {
+        if (!local) return sendJson(200, { ok: false, error: 'Meetings work only on the computer itself.' });
+        return sendJson(200, await meetings.handle(data, note));
+      }
       }
       // Push notifications: each device turns its own on or off; a test goes to all.
       if (u.pathname === '/push') {

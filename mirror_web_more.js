@@ -421,6 +421,163 @@ function handsToggle() {
 }
 setInterval(handsSync, 2000);
 
+// ------------------------------------------------ meetings on any system (meeting_server.js, local Whisper)
+// Sound sources: a shared Chrome tab (Meet / Teams / Zoom on the web), a sound
+// input (BlackHole on a Mac, Stereo Mix or a virtual cable on Windows), or the
+// whole Mac (helper mac_audio.swift, run by the server). The microphone is "You".
+// This page captures and sends 16 kHz pieces every 0.5 s; the server makes the words.
+let meetRun = null;
+const MEET_PROMPT = (q) => 'Question heard in my meeting: "' + q + '"\nGive me a short, clear answer I can say out loud (2 to 4 sentences, plain words, no tools).';
+async function meetSheet() {
+  if (!local()) return toast(t('Meetings work only on the computer itself.'));
+  if (meetRun) return meetDraw();
+  const st = await post('/meet', { action: 'status' });
+  if (!st || !st.ok) return toast((st && st.error) || t('Could not do it'));
+  const mac = st.mac || {};
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch {}
+  const need = !st.whisper.ready;
+  sheet('<h3>' + esc(t('Meeting')) + '</h3>'
+    + '<div class="desc">' + esc(t('Tell the others you are taking a transcript. The words are made on this computer (local Whisper); only questions go to Claude.')) + '</div>'
+    + (need ? '<div class="srow"><button class="btn" id="meetInstall">' + esc(t('Get the speech engine (about 160 MB, once)')) + '</button><span class="desc" id="meetMsg">' + esc(st.installing || t(st.whisper.problem)) + '</span></div>' : '')
+    + '<div class="srow"><button class="btn" data-meet="tab"' + (need ? ' disabled' : '') + '>' + esc(t('Hear a browser tab (Meet, Teams, Zoom on the web)')) + '</button></div>'
+    + '<div class="srow"><select id="meetDev">' + devs.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || (t('Sound input') + ' ' + (i + 1))) + '</option>').join('') + '</select>'
+    + '<button class="btn" data-meet="device"' + (need ? ' disabled' : '') + '>' + esc(t('Hear this sound input (BlackHole, Stereo Mix)')) + '</button></div>'
+    + '<div class="srow"><button class="btn" data-meet="mac"' + (need || !mac.available ? ' disabled' : '') + '>' + esc(t(mac.available && !mac.built ? 'Whole Mac sound (builds a small helper first)' : 'Whole Mac sound (any app)')) + '</button>' + (mac.available ? '' : '<span class="desc">' + esc(t(mac.why || '')) + '</span>') + '</div>'
+    + '<label class="srow"><input type="checkbox" id="meetMic" checked> ' + esc(t('Also caption my microphone (You)')) + '</label>'
+    + '<label class="srow"><input type="checkbox" id="meetAns"' + (devGet('meetingAnswers') !== false ? ' checked' : '') + '> ' + esc(t("Meetings: answer questions heard in the computer's sound")) + '</label>'
+    + '<pre class="msg" id="meetErr"></pre><div class="row"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+  if ($('meetInstall')) $('meetInstall').onclick = async () => {
+    $('meetInstall').disabled = true; await post('/meet', { action: 'install' });
+    const tick = setInterval(async () => {
+      const s = await post('/meet', { action: 'status' });
+      if (!$('meetMsg')) return clearInterval(tick);
+      $('meetMsg').textContent = s.installing || (s.whisper.ready ? t('Ready') : t(s.whisper.problem));
+      if (s.whisper.ready || !s.installing) { clearInterval(tick); if (s.whisper.ready) meetSheet(); else $('meetInstall').disabled = false; }
+    }, 1500);
+  };
+  document.querySelectorAll('[data-meet]').forEach((b) => { b.onclick = () => meetStart(b.dataset.meet).catch((e) => { if ($('meetErr')) $('meetErr').textContent = String(e && e.message || e); meetStop(); }); });
+}
+function meetPcm(f) {   // Float32 -> base64 of 16-bit samples
+  const b = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); b[i] = v * 32767; }
+  return b;
+}
+function meetB64(parts) {
+  let n = 0; for (const p of parts) n += p.length;
+  const all = new Int16Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
+  const bytes = new Uint8Array(all.buffer); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function meetHear(stream, who) {
+  const src = meetRun.ctx.createMediaStreamSource(stream);
+  const node = meetRun.ctx.createScriptProcessor(4096, 1, 1);
+  node.onaudioprocess = (e) => { if (meetRun && !meetRun.paused) meetRun.pend[who].push(meetPcm(e.inputBuffer.getChannelData(0))); };
+  src.connect(node); node.connect(meetRun.ctx.destination);   // writes nothing to its output: no echo
+  meetRun.nodes.push(node, src);
+}
+async function meetStart(source) {
+  const mic = $('meetMic') && $('meetMic').checked; const answers = $('meetAns') && $('meetAns').checked;
+  const streams = [];
+  let them = null;
+  if (source === 'tab') {
+    them = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: false, selfBrowserSurface: 'exclude', systemAudio: 'include' });
+    if (!them.getAudioTracks().length) { them.getTracks().forEach((x) => x.stop()); throw new Error(t('No sound was shared: pick the meeting tab and tick "Share tab audio".')); }
+    them.getVideoTracks().forEach((x) => x.stop());
+  } else if (source === 'device') {
+    const id = $('meetDev') && $('meetDev').value;
+    them = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  }
+  if (them) streams.push(them);
+  let you = null;
+  if (mic) { try { you = await navigator.mediaDevices.getUserMedia({ audio: true }); streams.push(you); } catch { toast(t('The microphone is not allowed for this page.')); } }
+  let r = await post('/meet', { action: 'start', source });
+  // Whole Mac sound: the small helper is built once (Apple's own compiler), then started.
+  if (!r.ok && r.needs === 'macBuild') {
+    if ($('meetErr')) $('meetErr').textContent = t('Building the Mac helper (once, about a minute)...');
+    const b = await post('/meet', { action: 'macBuild' });
+    r = b.ok ? await post('/meet', { action: 'start', source }) : b;
+  }
+  if (!r.ok) { streams.forEach((s) => s.getTracks().forEach((x) => x.stop())); throw new Error(r.error || t('Could not do it')); }
+  meetRun = { source, file: r.file, streams, nodes: [], pend: { Them: [], You: [] }, after: 0, lines: [], answers, paused: false, ctx: new AudioContext({ sampleRate: 16000 }), info: {} };
+  try { await meetRun.ctx.resume(); } catch {}
+  if (them) meetHear(them, 'Them');
+  if (you) meetHear(you, 'You');
+  if (them) them.getAudioTracks()[0].onended = () => meetStop();
+  meetRun.timer = setInterval(meetPump, 500);
+  meetDraw();
+}
+async function meetPump() {
+  if (!meetRun || meetRun.busy) return;
+  meetRun.busy = true;
+  try {
+    let r = null;
+    for (const who of ['Them', 'You']) {
+      const parts = meetRun.pend[who]; if (!parts.length) continue;
+      meetRun.pend[who] = [];
+      r = await post('/meet', { action: 'audio', who, pcm: meetB64(parts), after: meetRun.after });
+      if (r && r.lines) meetTake(r);
+    }
+    if (!r) { r = await post('/meet', { action: 'poll', after: meetRun.after }); if (r && r.lines) meetTake(r); }
+    if (r && r.running === false && meetRun) meetStop();
+  } catch {} finally { if (meetRun) meetRun.busy = false; }
+}
+function meetTake(r) {
+  if (!meetRun) return;
+  meetRun.info = r;
+  for (const l of r.lines) {
+    if (l.n <= meetRun.after) continue;
+    meetRun.after = l.n; meetRun.lines.push(l);
+    if (l.question && meetRun.answers) sendText(MEET_PROMPT(l.text));
+  }
+  meetDrawLive();
+}
+function meetDraw() {
+  if (!meetRun) return meetSheet();
+  const b = (id, label) => '<button class="btn" data-meetdo="' + id + '">' + esc(t(label)) + '</button>';
+  sheet('<h3>' + esc(t('Meeting')) + ' <span class="desc" id="meetClock"></span></h3>'
+    + '<div class="desc" id="meetMeter"></div>'
+    + '<pre class="msg" id="meetCap" style="max-height:45vh;overflow:auto;white-space:pre-wrap"></pre>'
+    + '<div class="desc" id="meetNow"></div>'
+    + '<label class="srow"><input type="checkbox" id="meetAns2"' + (meetRun.answers ? ' checked' : '') + '> ' + esc(t("Meetings: answer questions heard in the computer's sound")) + '</label>'
+    + '<div class="row">' + b('summary', 'Summary') + b('actions', 'Action items') + b('email', 'Follow-up email') + b('save', 'Save transcript') + b('pause', meetRun.paused ? 'Resume' : 'Pause') + b('stop', 'Stop') + '<button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+  $('meetAns2').onchange = () => { if (meetRun) meetRun.answers = $('meetAns2').checked; };
+  document.querySelectorAll('[data-meetdo]').forEach((x) => { x.onclick = () => meetDo(x.dataset.meetdo); });
+  meetDrawLive();
+}
+function meetDrawLive() {
+  if (!meetRun || !$('meetCap')) return;
+  const box = $('meetCap'); const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+  box.textContent = meetRun.lines.map((l) => '[' + l.at + '] ' + l.who + ': ' + l.text).join('\n');
+  if (end) box.scrollTop = box.scrollHeight;
+  const i = meetRun.info || {}; const s = i.seconds || 0;
+  $('meetClock').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  const all = (i.you || 0) + (i.them || 0);
+  $('meetMeter').textContent = all ? 'You ' + Math.round(100 * i.you / all) + '% / Them ' + Math.round(100 * i.them / all) + '%' : '';
+  $('meetNow').textContent = meetRun.paused ? t('Paused') : i.problem ? i.problem : i.hearing ? t('Turning speech into words...') : t('Listening');
+}
+async function meetDo(what) {
+  if (!meetRun) return;
+  const f = meetRun.file;
+  if (what === 'summary') return sendText('Read the meeting transcript at ' + f + ' and write a short summary: key points, decisions made, open questions.');
+  if (what === 'actions') return sendText('Read the meeting transcript at ' + f + " and list the action items as a checklist: who does what, by when (say 'not said' when unknown).");
+  if (what === 'email') return sendText('Read the meeting transcript at ' + f + ' and draft a short follow-up email to the other people in the meeting: thanks, what was agreed, action items, next step.');
+  if (what === 'save') { const r = await post('/meet', { action: 'save' }); return toast(r.ok ? t('Saved') + ': ' + r.to : r.error); }
+  if (what === 'pause') { meetRun.paused = !meetRun.paused; return meetDraw(); }
+  if (what === 'stop') { await meetStop(); closeSheet(); }
+}
+async function meetStop() {
+  const m = meetRun; if (!m) return; meetRun = null;
+  clearInterval(m.timer);
+  m.nodes.forEach((n) => { try { n.disconnect(); } catch {} });
+  m.streams.forEach((s) => s.getTracks().forEach((x) => x.stop()));
+  try { await m.ctx.close(); } catch {}
+  await post('/meet', { action: 'stop' });
+  toast(t('Meeting ended'));
+}
+window.addEventListener('pagehide', () => { if (meetRun) meetStop(); });
+
 // ------------------------------------------------ Tools (the terminal-only commands as buttons)
 function toolsSheet() {
   const list = CAT.actions.filter((a) => a.place === 'tools');
@@ -462,7 +619,7 @@ Object.assign(ACT, {
   handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), weekly: () => weekly(),
   room: () => roomSheet(), preview: () => previewSheet(), voice: () => voiceToggle(),
   handsFree: () => handsToggle(),
-  meeting: () => toast(t('Meetings (hearing the computer\'s sound) run in the Windows player: Smart menu or Ctrl+Alt+L there.')),
+  meeting: () => meetSheet(),
   openVSCode: async () => { if (!local()) return onlyHere(); const r = await post('/jump', { path: S && S.followed || '' }); toast(r.ok ? t('Brought to the front') : r.error); },
   nextView: () => nextView(), shareMode: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); },
   push: () => pushSheet(), installApp: () => (appMode ? toast(t('This player is already installed as an app.')) : installApp()),
@@ -482,7 +639,7 @@ for (const a of ['openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer',
 smartMenu = function (anchor) {
   const items = CAT ? CAT.actions.filter((a) => a.place === 'smart').map((a) => {
     if (a.only === 'phoneApp' && !inApp) return { id: a.id, label: t(a.elsewhere), run: ACT[a.id] };
-    const on = (a.id === 'voice' && voiceRec) || (a.id === 'shareMode' && prefs.share) || (a.id === 'handsFree' && handsOn);
+    const on = (a.id === 'voice' && voiceRec) || (a.id === 'shareMode' && prefs.share) || (a.id === 'handsFree' && handsOn) || (a.id === 'meeting' && meetRun);
     return { id: a.id, label: (on ? '✓ ' : '') + t(a.label), run: ACT[a.id] };
   }) : [];
   if (lastSummary) items.push('-', { info: 'Last task: ' + lastSummary.lines.join(' | ') });

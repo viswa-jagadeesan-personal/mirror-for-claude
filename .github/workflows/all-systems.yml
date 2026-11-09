@@ -29,6 +29,21 @@ jobs:
           git config --global user.name "CI"
       - name: Every Node test (hooks, smart engine, installer, add-on, terminal and window players)
         run: npm test
+      - name: Mac helper for meetings (whole computer's sound) compiles
+        if: always() && runner.os == 'macOS'
+        run: |
+          mkdir -p tools
+          swiftc -O mac_audio.swift -o tools/mirror-audio -framework ScreenCaptureKit -framework CoreMedia -framework AVFoundation
+          file tools/mirror-audio
+      - name: Real Whisper hears a spoken sentence (Mac and Linux)
+        if: always() && runner.os != 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then say -o q.wav --file-format=WAVE --data-format=LEI16@16000 "Can you walk me through how you would design a rate limiter?"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null && espeak-ng -w q22.wav "Can you walk me through how you would design a rate limiter?" && ffmpeg -loglevel error -y -i q22.wav -ar 16000 -ac 1 q.wav; fi
+          node whisper.js --download
+          node selftest/meeting_test.js --real q.wav
       - name: Terminal player, one picture as text
         if: always()
         shell: bash

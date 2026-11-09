@@ -84,6 +84,7 @@ $trayRender = {
     $tray.Text = if ($s.text.Length -gt 63) { $s.text.Substring(0, 60) + '...' } else { $s.text }
     $trayMenu.Items.Clear()
     [void]$trayMenu.Items.Add((Tr 'Open the player'), $null, { & $featShowPlayer })
+    if ($welcomeOpen) { [void]$trayMenu.Items.Add((Tr 'Welcome tour'), $null, { & $featShowPlayer; & $welcomeOpen }) }
     foreach ($c in @($s.need | Select-Object -First 5)) {
         $item = $trayMenu.Items.Add("$(& $featShort "$($c.title)" 40) - $(& $featShort (Tr "$($c.activity)") 30)", $null, { param($sender, $e) & $featShowPlayer; & $chatsFollow "$($sender.Tag)" })
         $item.Tag = "$($c.path)"

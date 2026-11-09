@@ -5132,6 +5132,9 @@ namespace MiniPlayerLive {
     # Extras (alerts, permission box, dashboard, settings, themes, hotkeys...).
     $featFile = Join-Path $dir 'features.ps1'
     if (Test-Path $featFile) { try { . $featFile } catch { "$(Get-Date -Format s)  features.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
+    # Welcome tour and sample chat (welcome.ps1).
+    $welcomeFileP = Join-Path $dir 'welcome.ps1'
+    if (Test-Path $welcomeFileP) { try { . $welcomeFileP } catch { "$(Get-Date -Format s)  welcome.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     & $startMark 'extras'
     # ContentRendered = the window's first picture is on the screen.
     $script:startNoted = $false

@@ -87,6 +87,7 @@ const menu = require('./mirror_menu.js').create({
 });
 function followed() {
   if (pinned) { const c = chats.find((x) => x.path === pinned); if (c) return c; pinned = ''; }
+  if (!chats.length && !QUIET && fs.existsSync(SAMPLE)) return sampleChat();
   return chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0];
 }
 function refresh() {
@@ -104,6 +105,17 @@ function refresh() {
 function alive() { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFileSync(path.join(bridge, 'player_alive.txt'), `mirror ${process.pid}`); } catch {} }
 
 // ---------------------------------------------------------------- drawing
+// No chat at all yet: a clearly labelled made-up chat (sample/sample_chat.jsonl, the same
+// story as the browser and Windows players). Tests turn it off (MIRROR_TEST_QUIET=1).
+const QUIET = process.env.MIRROR_TEST_QUIET === '1';
+const SAMPLE = path.join(__dirname, 'sample', 'sample_chat.jsonl');
+const sampleChat = () => ({ id: 'sample', path: SAMPLE, title: t('Sample chat'), project: 'sample-app', state: 'done', changed: new Date().toISOString(), cwd: '', sample: true });
+// First-run tour (mirror_welcome.js), W shows it again.
+const tour = require('./mirror_welcome.js').create({
+  bridge, quiet: QUIET || once && !args.includes('--tour'), t: (x, v) => t(x, v), say,
+  soundOn: () => sound, toggleSound: () => { sound = !sound; },
+  nextLanguage: () => key('L'), langName: () => (lang.LANGS[LANG] || LANG),
+});
 const signal = (state) => {
   if (state === 'working' || state === 'compacting') return fg(C.spin, FRAMES[frame % FRAMES.length]);
   if (state === 'approval') return fg(C.approval, bold('!'));
@@ -146,23 +158,24 @@ function picture() {
   const label = t('Weekly (7 day)') + ' ';
   const u = usageBar(W - cols(label) - 5);
   if (u) lines.push(fg(C.dim, label) + u.bar + ' ' + fg(C.text, u.pct.padStart(4)));
-  lines.push(fg(C.line, '─'.repeat(W)));
-  const busy = chats.filter((c) => c.rank <= 1).length;
-  lines.push(fg(C.dim, bold(t('CHATS ({n})', { n: chats.length }) + (busy ? ' - ' + t('{n} busy', { n: busy }) : ''))) + (pinned ? fg(C.blue, '   ' + t('n: follow newest')) : '') + (folded ? fg(C.dimmer, '   ' + t('(c shows them)')) : ''));
-  const mine = followed();
-  // A menu, the settings or the typing line takes the lower part of the screen.
-  if (menu.isOpen()) { for (const l of menu.draw(W, height - lines.length, fg, C, bold, cut)) lines.push(mask(l)); return lines; }
-  if (!folded && view !== 'compact') {
-  if (!chats.length) lines.push('  ' + fg(C.dim, t('No sessions  -  Run claude in a terminal or in your editor')));
-  const room = Math.max(3, Math.min(8, height - 16));
-  const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
-  chats.slice(start, start + room).forEach((c, k) => {
-    const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
   // No internet: Claude cannot work; the mini games (m, then Mini games) work offline.
   if (!netOk) {
     lines.push(fg(C.red, '▌ ') + bold(fg(C.text, t('No internet connection'))));
     for (const l of wrap(t('Claude can\'t work until it is back. m: Mini games (they work offline)'), W - 2, 2)) lines.push('  ' + fg(C.dim, l));
   }
+  lines.push(fg(C.line, '─'.repeat(W)));
+  const busy = chats.filter((c) => c.rank <= 1).length;
+  lines.push(fg(C.dim, bold(t('CHATS ({n})', { n: chats.length }) + (busy ? ' - ' + t('{n} busy', { n: busy }) : ''))) + (pinned ? fg(C.blue, '   ' + t('n: follow newest')) : '') + (folded ? fg(C.dimmer, '   ' + t('(c shows them)')) : ''));
+  const mine = followed();
+  if (tour.isOpen()) { for (const l of tour.draw(W, height - lines.length, fg, C, bold, cut, wrap)) lines.push(l); return lines; }
+  // A menu, the settings or the typing line takes the lower part of the screen.
+  if (menu.isOpen()) { for (const l of menu.draw(W, height - lines.length, fg, C, bold, cut)) lines.push(mask(l)); return lines; }
+  if (!folded && view !== 'compact') {
+  if (!chats.length) lines.push('  ' + fg(C.dim, cut(t('No sessions  -  Run claude in a terminal or in your editor'), W - 2)));
+  const room = Math.max(3, Math.min(8, height - 16));
+  const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
+  chats.slice(start, start + room).forEach((c, k) => {
+    const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
     const tg = tag(c.state); const right = cols(tg) + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
     const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 8 - cols(name)));
@@ -179,6 +192,7 @@ function picture() {
     // Room for the tag and "(followed)" measured in the chosen language (Arabic's tag is 14 columns).
     const after = '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  ' + t('(followed)')) : '');
     lines.push(bold(fg(C.text, cut(mine.title, Math.max(8, W - cols(after))))) + after);
+    if (mine.sample) for (const l of wrap(t("This is how Claude's work shows here. Start a chat with Claude Code to see yours."), W - 2, 3)) lines.push(fg(C.orange, '▌') + ' ' + fg(C.dim, l));
     const room2 = Math.max(4, height - lines.length - 6);
     const rows = [];
     for (const it of (mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14))) {
@@ -235,6 +249,7 @@ function answerQuestion(n) {
 
 // ---------------------------------------------------------------- keys
 function key(k) {
+  if (!menu.isOpen() && tour.key(k)) return;
   if (menu.key(k)) return;
   if (k === '\x1b[A' || k === 'k') selected = Math.max(0, selected - 1);
   else if (k === '\x1b[B' || k === 'j') selected = Math.min(chats.length - 1, selected + 1);
@@ -273,7 +288,7 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.setEncoding('utf8');
   process.stdin.on('data', (k) => {
     if (k === '\u0003') return leave();
-    if (k === 'q' && !menu.isOpen()) return leave();
+    if (k === 'q' && !menu.isOpen() && !tour.isOpen()) return leave();
     if (k === 't' && !menu.isOpen()) out.write('\x1b[2J');
     key(k);
     lastPicture = ''; draw();

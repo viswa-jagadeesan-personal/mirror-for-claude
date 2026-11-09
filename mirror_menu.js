@@ -35,6 +35,7 @@ function create(ctx) {
     if (!addonAlive()) { say(t('Open VS Code with the Mirror for Claude add-on to send from here.')); return false; }
     const id = `term-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const chat = ctx.followed();
+    if (chat && chat.sample) { say(t('This is a sample chat. Start a chat with Claude Code to see yours.')); return false; }
     const f = path.join(ctx.bridge, 'request.json');
     fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30, ...body })); fs.renameSync(`${f}.tmp`, f);
     for (let i = 0; i < 530; i++) {

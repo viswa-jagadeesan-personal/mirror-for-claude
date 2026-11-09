@@ -1068,7 +1068,19 @@ window.addEventListener('pageshow', wake);
 setInterval(() => { frame++; if (S) drawBusy(); }, 120);
 
 // ------------------------------------------------ controls
-function setTheme() { if (prefs.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', prefs.theme); $('bGear').title = 'Sound and theme (now: ' + prefs.theme + ')'; }
+function setTheme() { if (prefs.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', prefs.theme); $('bGear').title = 'Sound and theme (now: ' + prefs.theme + ')'; appBars(); }
+// The phone app paints the phone's status and button bars in the page's colours
+// (light or dark, also when the phone itself switches; theme System follows it).
+function appBars() {
+  try {
+    const app = window.ClaudeRemoteApp; if (!app || !app.bars) return;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#252526';
+    const m = /^#?([0-9a-f]{6})$/i.exec(bg); const n = m ? parseInt(m[1], 16) : 0x252526;
+    const light = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140;
+    app.bars('#' + (m ? m[1] : '252526'), light);
+  } catch {}
+}
+try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', appBars); } catch {}
 // The page's fixed words (titles, placeholders, labels): translated once, from the English kept in data-en.
 function applyLanguage() {
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';

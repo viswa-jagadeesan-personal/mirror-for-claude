@@ -55,10 +55,24 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().setStatusBarColor(Color.rgb(0x25, 0x25, 0x26));
-        getWindow().setNavigationBarColor(Color.rgb(0x25, 0x25, 0x26));
+        // Light or dark like the phone until the page says its own colours (bars()).
+        paintBars(phoneIsLight() ? Color.rgb(0xF3, 0xF3, 0xF3) : Color.rgb(0x25, 0x25, 0x26), phoneIsLight());
         take(getIntent());
         start();
+    }
+
+    private boolean phoneIsLight() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void paintBars(int color, boolean light) {
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        android.view.View d = getWindow().getDecorView();
+        int f = d.getSystemUiVisibility();
+        int bits = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        d.setSystemUiVisibility(light ? (f | bits) : (f & ~bits));
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -126,7 +140,7 @@ public class MainActivity extends Activity {
     // only gave up after the network's own time-out (seen 2026-11-08).
     private void connectFirst() {
         open(null);   // the page's view only, nothing loaded; the check below decides what it shows
-        web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='background:#252526;color:#a6a6a6;font:15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Connecting to your computer…</body>", "text/html", "utf-8", null);
+        web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>body{background:#252526;color:#a6a6a6}@media(prefers-color-scheme:light){body{background:#F3F3F3;color:#616161}}</style><body style='font:15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Connecting to your computer…</body>", "text/html", "utf-8", null);
         new Thread(() -> {
             String ok = Store.firstWorking(this, 2500);
             runOnUiThread(() -> {
@@ -142,7 +156,7 @@ public class MainActivity extends Activity {
     private void open(String link) {
         if (web == null) {
             web = new WebView(this);
-            web.setBackgroundColor(Color.rgb(0x25, 0x25, 0x26));
+            web.setBackgroundColor(phoneIsLight() ? Color.rgb(0xF3, 0xF3, 0xF3) : Color.rgb(0x25, 0x25, 0x26));
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
@@ -223,7 +237,8 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<style>body{background:#252526;color:#ccc;font:15px/1.45 system-ui,sans-serif;margin:0;padding:28px 22px}h3{color:#e7e7e7;font-size:19px;margin:0 0 10px}"
             + ".dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d97757;margin-right:8px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}"
-            + "p{color:#a6a6a6}button{font:inherit;padding:11px 18px;border-radius:6px;border:1px solid #474747;background:#303031;color:#ccc;margin:6px 8px 0 0}button.main{background:#0e639c;border-color:#0e639c;color:#fff}</style>"
+            + "p{color:#a6a6a6}button{font:inherit;padding:11px 18px;border-radius:6px;border:1px solid #474747;background:#303031;color:#ccc;margin:6px 8px 0 0}button.main{background:#0e639c;border-color:#0e639c;color:#fff}"
+            + "@media(prefers-color-scheme:light){body{background:#F3F3F3;color:#333}h3{color:#1f1f1f}p{color:#616161}button{background:#fff;border-color:#d4d4d4;color:#333}}</style>"
             + "<body><h3><span class=dot></span>Waiting for your computer…</h3>"
             + "<p>The player opens here by itself as soon as your computer answers (" + (host == null ? "" : host.replace("<", "")) + ").</p>"
             + "<p>If it does not: wake the computer, check this phone is on the same Wi-Fi, and keep the player running there. Tip: in the player's phone window tick <b>Start when this computer starts</b>, then it is always ready.</p>"
@@ -271,6 +286,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
         @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
+        /** The page's background colour: the phone's status and button bars take it (light icons on dark, dark icons on light). */
+        @JavascriptInterface public void bars(String color, boolean light) {
+            final int c; try { c = Color.parseColor(color); } catch (Exception e) { return; }
+            runOnUiThread(() -> paintBars(c, light));
+        }
     }
 
     /** Log out: page and alerts stop; the computer's addresses stay for "Log in again". */

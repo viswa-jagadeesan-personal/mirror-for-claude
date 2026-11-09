@@ -2022,7 +2022,10 @@ try {
             $head = & $richLine 0
             $para = $head.Document.Blocks.FirstBlock
             $para.LineHeight = 19
-            $name = [System.Windows.Documents.Run]::new($item.name)
+            # Friendly words and an impact sign (plain.ps1), unless the expert view is on.
+            $plainL = $null; if ($plainLabel) { try { $plainL = & $plainLabel $item } catch { } }
+            if ($plainL -and $plainL.icon) { $sign = [System.Windows.Documents.Run]::new($plainL.icon + ' '); $sign.FontFamily = 'Segoe UI Emoji'; $sign.FontSize = 11; $sign.Foreground = $look.time; [void]$para.Inlines.Add($sign); $head.ToolTip = $plainL.tip }
+            $name = [System.Windows.Documents.Run]::new($(if ($plainL) { $plainL.text } else { $item.name }))
             $name.FontWeight = 'Bold'; $name.Foreground = $look.text
             [void]$para.Inlines.Add($name)
             $isFile = $item.name -in 'Read', 'Edit', 'Write'
@@ -2032,7 +2035,7 @@ try {
                 $path.Foreground = $look.link; $path.FontFamily = $codeFont; $path.FontSize = 12
                 [void]$para.Inlines.Add($path)
             }
-            elseif ($item.text) {
+            elseif ($item.text -and -not $plainL) {
                 $what = [System.Windows.Documents.Run]::new('  ' + $item.text)
                 $what.Foreground = $look.time
                 [void]$para.Inlines.Add($what)
@@ -5134,6 +5137,9 @@ namespace MiniPlayerLive {
     if (Test-Path $featFile) { try { . $featFile } catch { "$(Get-Date -Format s)  features.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     # Welcome tour and sample chat (welcome.ps1).
     $welcomeFileP = Join-Path $dir 'welcome.ps1'
+    # Plain words: status line, friendly steps, finished bar, money (plain.ps1).
+    $plainFileP = Join-Path $dir 'plain.ps1'
+    if (Test-Path $plainFileP) { try { . $plainFileP } catch { "$(Get-Date -Format s)  plain.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     if (Test-Path $welcomeFileP) { try { . $welcomeFileP } catch { "$(Get-Date -Format s)  welcome.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     & $startMark 'extras'
     # ContentRendered = the window's first picture is on the screen.

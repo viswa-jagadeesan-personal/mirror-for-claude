@@ -53,7 +53,7 @@ const titles = [...out.matchAll(/^[ \u203A] \S (.+?)  /gm)].map((m) => m[1]);
 r = run('--keys', 'jj\\r');
 check('mirror: Down + Enter follows that chat', /\(followed\)/.test(r.stdout) && r.stdout.includes(`${titles[2]}  [`), `${titles.join(' | ')} :: ${r.stdout.split('\n').slice(13, 15).join(' / ')}`);
 check('mirror: the followed chat shows your message', /Fix the login bug/.test(r.stdout), r.stdout);
-check('mirror: and its steps (Read, Edit)', /Read login\.ts/.test(r.stdout) && /Edit login\.ts/.test(r.stdout), r.stdout);
+check('mirror: and its steps in plain words (Reading, Changing)', /Reading login\.ts/.test(r.stdout) && /Changing login\.ts/.test(r.stdout), r.stdout);
 check('mirror: and Claude\'s reply', /Fixed the \*\*login\*\* bug\./.test(r.stdout), r.stdout);
 
 // 4. Colours: Claude's orange star and the panel's text grey, in true colour.

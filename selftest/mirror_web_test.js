@@ -294,7 +294,7 @@ async function pageTest(url) {
   if (!/class="chat mine"/.test(dom)) { const f = path.join(require('os').tmpdir(), 'mirror_web_test_dom.html'); fs.writeFileSync(f, dom); console.log(`      page as drawn kept in ${f}`); }
   check('page: the chat is in the list', /class="chat mine"/.test(dom) && /class="s">site /.test(dom), dom.slice(0, 300));
   check('page: your message is shown', /Build the page/.test(dom));
-  check('page: steps with their names', /<span class="n">Bash<\/span> <span class="d">Build the site<\/span>/.test(dom));
+  check('page: steps in plain words (tool name kept in the tooltip)', /<span class="n" title="Bash Build the site">Running: Build the site<\/span>/.test(dom));
   check('page: finished and failed dots', /class="dot ok"/.test(dom) && /class="dot bad"/.test(dom));
   check('page: Markdown bold and a code block with a copy button', /<b>build<\/b>/.test(dom) && /<pre><button class="copy"/.test(dom));
   check('page: text from a chat never becomes HTML (no injected img)', !/<img src="x"/i.test(dom) && /&lt;img src=x/.test(dom), (dom.match(/<img[^>]*>/gi) || []).join(' '));

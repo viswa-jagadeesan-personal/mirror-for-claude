@@ -54,7 +54,7 @@ check('tour: W shows it again', /Welcome to Mirror for Claude/.test(out), out);
 // ---- sample chat
 out = draw('');
 check('sample: labelled, with the explanation', /Sample chat/.test(out) && /This is how Claude's work shows here/.test(out), out);
-check('sample: the made-up chat is drawn (user line, steps, reply)', /Fix the login bug/.test(out) && /Read app\.js/.test(out) && /Bash Run the tests/.test(out) && /All 12 tests pass/.test(out), out);
+check('sample: the made-up chat is drawn (user line, steps, reply)', /Fix the login bug/.test(out) && /Reading app\.js/.test(out) && /Running: Run the tests/.test(out) && /All 12 tests pass/.test(out), out);
 check('sample: no markdown stars in the terminal', !/\*\*/.test(out), out);
 for (const w of [40, 60, 120]) {
   const pic = draw('', { w });

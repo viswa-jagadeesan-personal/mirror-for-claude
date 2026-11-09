@@ -3,6 +3,7 @@
 // Claude's replies, steps (tools) with their done / failed state, thinking.
 // Plain Node, used by mirror.js (terminal) and mirror_web.js (window, any system).
 const fs = require('fs');
+let plain = null; try { plain = require('./plain.js'); } catch {}
 
 const leaf = (p) => String(p || '').split(/[\\/]/).pop();
 
@@ -75,6 +76,8 @@ function recent(file, max, detail) {
           const inp = b.input || {};
           const about = inp.description || (inp.file_path ? leaf(inp.file_path) : '') || inp.pattern || inp.query || inp.url || '';
           const t = { kind: 'tool', name: String(b.name || '').replace(/^mcp__(claude_ai_)?/, '').replace(/__/g, ' '), text: about, done: false };
+          // Plain words and what the step does to the computer (plain.js, the same in every player).
+          if (plain) { t.step = plain.stepWords(b.name, inp); t.impact = plain.impact(b.name, inp); }
           if (detail) t.input = String(inp.command || inp.file_path || inp.pattern || inp.url || inp.query || '').slice(0, 2000);
           tools.set(b.id, t); items.push(t);
         } else if (b.type === 'thinking') items.push({ kind: 'thought', text: 'Thinking' });

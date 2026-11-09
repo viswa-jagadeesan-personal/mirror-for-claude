@@ -395,7 +395,24 @@ function status(file) {
     estimate: estimateOf(task, tasks.slice(0, -1), now),
     alerts: alertsOf(task, cfg, now),
     cwd: (task && task.cwd) || '',
+    summary: task && task.done ? summaryOf(task) : null,
   };
+  // Plain words for the Windows window (plain.js; the browser's server makes the same):
+  // money in the chosen currency, the weekly forecast, the finished card.
+  try {
+    const plain = require('./plain.js');
+    let rr = null; try { rr = JSON.parse(fs.readFileSync(path.join(bridgeDir(), 'rates.json'), 'utf8')).rates; } catch {}
+    const cur = cfg.currency && cfg.currency !== 'auto' ? cfg.currency : plain.currencyFor();
+    let lim = null; try { lim = require('./limits.js').read(bridgeDir()); } catch {}
+    out.plain = {
+      money: { currency: rr && rr[cur] ? cur : 'USD', rate: (rr && rr[cur]) || 1 },
+      forecast: lim && lim.seven_day ? plain.limitForecast(lim.seven_day, now) : null,
+      finished: plain.finishedCard(out.summary),
+      expert: !!cfg.expertView,
+    };
+    // Rates at most once a day, only when allowed (this short process waits for it once a day).
+    plain.rates(bridgeDir(), cfg.internetLookups !== false).catch(() => {});
+  } catch {}
   const warn = Number(cfg.contextWarn) || 0.8;
   if (ctx && ctx.share >= warn) out.alerts.push({ key: `context:${Math.floor(ctx.share * 10)}`, kind: 'context', text: `The chat's memory is ${Math.round(ctx.share * 100)}% full. Claude will soon compact it (summarise and forget details). A good moment to start a new chat with a hand-off note.` });
   try {

@@ -67,6 +67,11 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').rep
 
 // ---------------------------------------------------------------- the chosen chat's latest steps
 const { recent } = require('./record_view.js');
+// Plain words (plain.js, the same as the browser and the Windows window).
+const plain = require('./plain.js');
+const tv = (w) => (w ? t(w.key, Object.fromEntries(Object.entries(w.vars || {}).map(([k, v]) => [k, k === 'day' || k === 'part' ? t(String(v)) : String(v)]))) : '');
+let expert = false; const finCache = { key: '', card: null };
+const PLAIN_COLOUR = { working: '#CCCCCC', needs: '#F2C14E', failed: '#F48771', done: '#8FD9A8', waiting: '#9CC8F0' };
 // View (normal / chat only / compact) and screen-share mode, as in the window players.
 const savedSetting = (k, d) => { try { const v = JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^﻿/, ''))[k]; return v === undefined ? d : v; } catch { return d; } };
 let view = savedSetting('view', 'normal'); let share = !!savedSetting('shareMode', false);
@@ -91,6 +96,7 @@ function followed() {
   return chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0];
 }
 function refresh() {
+  expert = !!savedSetting('expertView', false);
   try { chats = scanner.scan(); } catch { chats = []; }
   if (selected >= chats.length) selected = Math.max(0, chats.length - 1);
   // Claude's bell when a chat finishes (Claude Code rings the terminal bell).
@@ -158,6 +164,8 @@ function picture() {
   const label = t('Weekly (7 day)') + ' ';
   const u = usageBar(W - cols(label) - 5);
   if (u) lines.push(fg(C.dim, label) + u.bar + ' ' + fg(C.text, u.pct.padStart(4)));
+  const lim = limits.read(bridge); const fc = lim && lim.seven_day ? plain.limitForecast(lim.seven_day) : null;
+  if (u && fc && fc.level !== 'ok') lines.push(fg(fc.level === 'soon' || fc.level === 'over' ? C.approval : C.dim, cut(tv(fc), W)));
   // No internet: Claude cannot work; the mini games (m, then Mini games) work offline.
   if (!netOk) {
     lines.push(fg(C.red, '▌ ') + bold(fg(C.text, t('No internet connection'))));
@@ -193,17 +201,29 @@ function picture() {
     const after = '  ' + tag(mine.state) + (pinned ? fg(C.dimmer, '  ' + t('(followed)')) : '');
     lines.push(bold(fg(C.text, cut(mine.title, Math.max(8, W - cols(after))))) + after);
     if (mine.sample) for (const l of wrap(t("This is how Claude's work shows here. Start a chat with Claude Code to see yours."), W - 2, 3)) lines.push(fg(C.orange, '▌') + ' ' + fg(C.dim, l));
-    const room2 = Math.max(4, height - lines.length - 6);
+    const steps = mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14);
+    const lastTool = [...steps].reverse().find((x) => x.kind === 'tool');
+    const st = mine.sample ? null : plain.statusLine({ state: perm || question ? 'approval' : mine.state, activity: lastTool && lastTool.step ? tv(lastTool.step) : mine.activity, error: mine.error });
+    if (st && st.kind !== 'idle') lines.push(fg(PLAIN_COLOUR[st.kind] || C.text, cut(st.icon + ' ' + tv(st), W)));
+    const room2 = Math.max(4, height - lines.length - 7);
     const rows = [];
-    for (const it of (mine.agent === 'codex' ? require('./agents_codex.js').recentCodex(mine.path, 14) : recent(mine.path, 14))) {
+    for (const it of steps) {
       if (it.kind === 'user') { rows.push(''); for (const l of wrap(it.text, W - 4, 2)) rows.push(fg(C.text, bg('#3C3C3C', ` ${pad(l, W - 4)} `))); }
       else if (it.kind === 'tool' && view === 'chat') continue;
+      else if (it.kind === 'tool' && !expert && it.step) { const words = tv(it.step); const sign = it.impact ? it.impact.icon + ' ' : ''; rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${fg(C.dim, sign)}${bold(fg(C.text, cut(words, W - 3 - cols(sign))))}`); }
       else if (it.kind === 'tool') rows.push(`${it.done ? fg(it.failed ? C.red : C.green, '●') : fg(C.dim, '○')} ${bold(fg(C.text, it.name))} ${fg(C.dim, cut(it.text, W - cols(it.name) - 5))}`);
       else if (it.kind === 'claude') { const w = wrap(it.text, W - 3, 4); w.forEach((l, j) => rows.push(`${j ? ' ' : fg(C.text, '●')} ${fg(C.text, l)}`)); }
       else if (it.kind === 'thought') rows.push(`${fg(C.dimmer, '●')} ${fg(C.dim, t('Thinking...'))}`);
       else rows.push(fg(C.dim, `  ${t(it.text)}`));
     }
     for (const r of rows.slice(-room2)) lines.push(mask(r));
+    // The finished line (smart.js' task summary, read again only when the record grows).
+    if (!mine.sample && mine.agent !== 'codex' && (mine.state === 'done' || mine.state === 'waiting')) {
+      let size = 0; try { size = fs.statSync(mine.path).size; } catch {}
+      const k = mine.path + ':' + size;
+      if (finCache.key !== k) { finCache.key = k; try { finCache.card = plain.finishedCard(require('./smart.js').summary(mine.path)); } catch { finCache.card = null; } }
+      if (finCache.card) lines.push(fg(C.done, cut('✅ ' + finCache.card.bits.map(tv).join(' · '), W - 12)) + fg(C.dimmer, '  ' + t('m: menu')));
+    }
     if (mine.state === 'working' || mine.state === 'compacting') lines.push(`${fg(C.spin, FRAMES[frame % FRAMES.length])} ${bold(fg('#BABABA', mine.state === 'compacting' ? t('Compacting conversation...') : `${cut(t(mine.activity || 'Working'), W - 10)}...`))}`);
   }
   // Claude asks for an OK or a choice: the box with its keys.

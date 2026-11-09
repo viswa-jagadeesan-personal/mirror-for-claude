@@ -37,13 +37,16 @@ const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 function charCols(cp) {
   if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || cp === 0x200b || cp === 0x200c || cp === 0x200e || cp === 0x200f) return 0;
   if (/\p{M}/u.test(String.fromCodePoint(cp))) return 0;
+  // Emoji shown as pictures (⏳ ❓ ✅ ...) take two columns in terminals.
+  if (/\p{Emoji_Presentation}/u.test(String.fromCodePoint(cp))) return 2;
   if ((cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0x303e) || (cp >= 0x3041 && cp <= 0x33ff) || (cp >= 0x3400 && cp <= 0x4dbf) ||
       (cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0xa000 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) ||
       (cp >= 0xfe30 && cp <= 0xfe4f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1f64f) ||
       (cp >= 0x1f900 && cp <= 0x1f9ff) || (cp >= 0x20000 && cp <= 0x3fffd)) return 2;
   return 1;
 }
-const cols = (s) => { let n = 0; for (const ch of String(s).replace(ANSI, '')) n += charCols(ch.codePointAt(0)); return n; };
+// A sign followed by U+FE0F (⚠️ ✏️ ▶️) is drawn as a two-column picture too.
+const cols = (s) => { let n = 0; let prev = 0; for (const ch of String(s).replace(ANSI, '')) { const cp = ch.codePointAt(0); if (cp === 0xfe0f && prev === 1) n += 1; prev = charCols(cp); n += prev; } return n; };
 // Cuts plain text (no colour codes) to n columns, with "..." when cut.
 function cutCols(s, n) {
   s = String(s || '').replace(/\s+/g, ' ').trim();

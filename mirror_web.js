@@ -124,6 +124,7 @@ function state() {
     // Model, cache clock and the smart line read Claude's records only.
     meta: mine && mine.agent !== 'codex' ? metaOf(mine.path) : null,
     smart: mine && mine.agent !== 'codex' ? smartOf(mine.path) : null,
+    plain: mine && mine.agent !== 'codex' ? plainOf(mine, items, smartCache.path === mine.path ? smartCache.value : null, limits.read(bridge)) : null,
   };
 }
 
@@ -171,11 +172,41 @@ function smartOf(file) {
       try {
         const s = JSON.parse(out);
         if (s.error) throw new Error(s.error);
-        smartCache.value = { working: s.working, estimate: s.estimate, task: s.task && { cost: s.task.cost, minutes: s.task.minutes, steps: s.task.steps }, chatCost: s.chatCost, context: s.context, block: s.block, alerts: s.alerts };
+        smartCache.value = { working: s.working, estimate: s.estimate, task: s.task && { cost: s.task.cost, minutes: s.task.minutes, steps: s.task.steps }, chatCost: s.chatCost, context: s.context, block: s.block, alerts: s.alerts, summary: s.summary && { done: s.summary.done, minutes: s.summary.minutes, changed: s.summary.changed.length, created: s.summary.created.length, tests: s.summary.tests, cost: s.summary.cost } };
       } catch (e) { note(`smart status failed: ${(err && err.message) || e.message}`); }
     });
   }
   return smartCache.value;
+}
+// Plain words for the page (plain.js, the same words as the other players):
+// status line, finished card, weekly forecast, money in the user's currency,
+// and the optional evening line. Rates and the day's total are looked up at
+// most once a day / every 5 minutes, in the background.
+const plain = require('./plain.js');
+const plainCache = { ratesAt: 0, rates: null, dayAt: 0, day: null };
+function plainOf(mine, items, sm, lim) {
+  const cfg = catalog.view();
+  if (Date.now() - plainCache.ratesAt > 3600000) {
+    plainCache.ratesAt = Date.now();
+    plain.rates(bridge, cfg.internetLookups !== false).then((r) => { plainCache.rates = r || null; }, () => {});
+  }
+  if (cfg.eveningLine && Date.now() - plainCache.dayAt > 300000) {
+    plainCache.dayAt = Date.now();
+    execFile(process.execPath, ['-e', "const u=require('./usage_scan.js'),s=require('./smart.js');const r=u.scan();let c=0;const by=(r.todayUsage&&r.todayUsage.byModel)||{};for(const m in by){const x=by[m];c+=s.costOf('claude-'+m,{input_tokens:x.input,output_tokens:x.output,cache_read_input_tokens:x.cacheRead,cache_creation_input_tokens:x.cacheWrite});}console.log(JSON.stringify({cost:c,chats:(r.sessions||[]).filter((x)=>String(x.last||'').startsWith(r.today)).length}))"], { cwd: __dirname, timeout: 60000, windowsHide: true }, (err, out) => { try { plainCache.day = JSON.parse(String(out).trim().split(String.fromCharCode(10)).pop()); } catch {} });
+  }
+  const cur = cfg.currency && cfg.currency !== 'auto' ? cfg.currency : plain.currencyFor();
+  const rate = cur === 'USD' ? 1 : plainCache.rates && plainCache.rates[cur];
+  const lastTool = [...(items || [])].reverse().find((i) => i.kind === 'tool');
+  const status = mine ? plain.statusLine({ state: mine.state, activity: (lastTool && lastTool.step && plain.say(lastTool.step)) || mine.activity, minutes: sm && sm.task ? sm.task.minutes : 0, error: mine.error }) : null;
+  if (status && mine.state === 'working' && lastTool && lastTool.step) status.step = lastTool.step;
+  return {
+    status,
+    finished: mine && mine.state !== 'working' && sm && sm.summary ? plain.finishedCard({ done: sm.summary.done, minutes: sm.summary.minutes, changed: Array(sm.summary.changed).fill(0), created: Array(sm.summary.created).fill(0), tests: sm.summary.tests }) : null,
+    forecast: lim && lim.seven_day ? plain.limitForecast(lim.seven_day) : null,
+    money: { currency: rate ? cur : 'USD', rate: rate || 1 },
+    evening: cfg.eveningLine && plainCache.day && new Date().getHours() >= 17 ? { chats: plainCache.day.chats, usd: plainCache.day.cost } : null,
+    expert: !!cfg.expertView,
+  };
 }
 // The smart menu: hand-off note, search, export, weekly report, undo.
 function openFile(f) {
@@ -467,6 +498,8 @@ async function main() {
     return JSON.stringify({ tour: !quiet, demo: !quiet });
   }).replace('{{welcomejs}}', () => {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_welcome.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
+  }).replace('{{plainjs}}', () => {
+    try { return fs.readFileSync(path.join(__dirname, 'mirror_web_plain.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   // games.html with the same words and logo as the page; built again only when it changes.
   // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made

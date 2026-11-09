@@ -444,7 +444,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 // The device's own clock style: "9:15 AM" in the US (as in the design),
 // "09:15" where the 24-hour clock is used.
 const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
-const money = (n) => '$' + Number(n || 0).toFixed(2);
+const money = (n) => (typeof plainMoney === 'function' ? plainMoney(n) : '$' + Number(n || 0).toFixed(2));
 
 function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
 async function post(path, body) {
@@ -535,7 +535,7 @@ function drawConv() {
   const mine = S.chats.find((c) => c.path === S.followed);
   const el = $('conv');
   const working = mine && (mine.state === 'working' || mine.state === 'compacting');
-  const k = JSON.stringify([S.followed, S.items, working]);
+  const k = JSON.stringify([S.followed, S.items, working, !!(S.plain && S.plain.expert), LANG]);
   if (k === convKey) return;
   convKey = k;
   if (!mine) { el.innerHTML = '<div class="empty">' + t('Nothing to show yet.') + '</div>'; return; }
@@ -551,7 +551,7 @@ function drawConv() {
     else if (it.kind === 'tool') {
       const dot = it.done ? (it.failed ? '<span class="dot bad"></span>' : img('ok', 'ok')) : img('run', 'run');
       const io = (it.input ? '<div class="in"><span>IN</span><pre>' + esc(it.input) + '</pre></div>' : '') + (it.output ? '<div class="out"><span>OUT</span><pre>' + esc(it.output) + '</pre></div>' : '');
-      tl += row(dot, '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>' + (io ? '<div class="io mono">' + io + '</div>' : ''));
+      tl += row(dot, (typeof stepHead === 'function' ? stepHead(it) : '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>') + (io ? '<div class="io mono">' + io + '</div>' : ''));
     } else tl += row('<span class="dot think"></span>', '<div class="note">' + esc(it.text) + '</div>');
   }
   if (working) tl += row(img('ring', 'ring'), '<div class="busyword" id="busyWord">' + (mine.state === 'compacting' ? t('Compacting conversation…') : busyWord()) + '</div>');
@@ -1267,5 +1267,6 @@ connect();
 </script>
 <script>{{more}}</script>
 <script>{{welcomejs}}</script>
+<script>{{plainjs}}</script>
 </body>
 </html>

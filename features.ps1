@@ -64,6 +64,8 @@ $featDefaults = [ordered]@{
     # Smart helpers (smart.ps1 / smart.js and the guard, snapshot and phone hooks).
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
+    # Hands-free talking, wake word and meetings (handsfree.ps1).
+    wakeWord = $false; speakAnswers = $false; meetingAnswers = $true
     prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
 }
 $script:featCfg = @{}
@@ -937,7 +939,7 @@ $featOpenSettings = {
 #   M show or hide the player   D dashboard   S snip a picture
 #   P type a message            Q quick prompts   V next view
 $script:featKeys = $null
-$featHotkeyMap = @{ 1 = 0x4D; 2 = 0x44; 3 = 0x53; 4 = 0x50; 5 = 0x51; 6 = 0x56 }
+$featHotkeyMap = @{ 1 = 0x4D; 2 = 0x44; 3 = 0x53; 4 = 0x50; 5 = 0x51; 6 = 0x56; 7 = 0x4C }
 $featHotkeysSetup = {
     try {
         if (-not $script:featKeys) { $script:featKeys = New-Object MiniPlayerFeat.HotKeys }
@@ -958,6 +960,7 @@ $featHotkeyHit = {
         4 { & $featShowPlayer; [void]$ui.MessageInput.Focus() }
         5 { & $featShowPlayer; & $featOpenPrompts $ui.MessageInput }
         6 { & $featShowPlayer; & $featNextView }
+        7 { if ($handsMeetingToggle) { & $handsMeetingToggle } }
     }
 }
 & $featHotkeysSetup
@@ -1021,6 +1024,9 @@ try { . (Join-Path $dir 'copy.ps1') } catch { & $featNote "copy.ps1 failed to lo
 # Smart helpers: info line, alerts, red risky box, undo, search, export, control room, preview, voice.
 $smartTick = $null
 try { . (Join-Path $dir 'smart.ps1') } catch { & $featNote "smart.ps1 failed to load: $_" }
+# Hands-free talking, "Hey Claude" wake word, meeting captions and answers (handsfree.ps1).
+$handsToggle = $null; $handsMeetingToggle = $null
+try { . (Join-Path $dir 'handsfree.ps1') } catch { & $featNote "handsfree.ps1 failed to load: $_" }
 # Weekly usage bar under the top bar (limits.js writes bridgelimits.json).
 $usageApply = $null
 try { . (Join-Path $dir 'usage.ps1') } catch { & $featNote "usage.ps1 failed to load: $_" }

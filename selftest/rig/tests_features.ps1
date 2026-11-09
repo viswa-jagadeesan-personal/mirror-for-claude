@@ -108,7 +108,7 @@ Check 'settings are written to settings.json' (@($saved.prompts).Count -eq 2 -an
 
 # Nothing went wrong on the way.
 Start-Sleep -Milliseconds 500
-$bad = if (Test-Path $featLog) { @(Get-Content $featLog | Where-Object { $_ -notmatch 'features loaded|plugin loaded|chats loaded|chat list: scanner started|tiny bar: on|chat list: brought forward|copy buttons loaded|sent to the window of|smart helpers loaded|task summary: |smart alert: |undo: \{' }) } else { @() }
+$bad = if (Test-Path $featLog) { @(Get-Content $featLog | Where-Object { $_ -notmatch 'features loaded|plugin loaded|chats loaded|chat list: scanner started|tiny bar: on|chat list: brought forward|copy buttons loaded|sent to the window of|smart helpers loaded|task summary: |smart alert: |undo: \{|hands-free loaded|hands: (send |meeting started|meeting ended|question heard|microphone (listening|off)|computer sound (listening|off))|voice: heard ' }) } else { @() }
 Check 'features.log has no problems' ($bad.Count -eq 0) ($bad -join ' / ')
 # The brand: logo in the top bar (16 px, drawn), as the window's icon, and on any window opened later (settings).
 $r = RigJson '$m = $window.FindName("LogoMark"); @{ src = [bool]$m.Source; w = $m.ActualWidth; h = $m.ActualHeight; pw = $(if ($m.Source) { $m.Source.PixelWidth } else { 0 }); icon = [bool]$window.Icon; title = $window.Title } | ConvertTo-Json -Compress'

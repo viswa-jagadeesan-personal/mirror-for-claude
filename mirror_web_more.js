@@ -378,6 +378,49 @@ function voiceDo(heard) {
   if (/hide$/i.test(heard) && !prefs.tiny) { toggle('tiny'); }
 }
 
+// ------------------------------------------------ hands-free talking and "Hey Claude" (handsfree.ps1 in the Windows player)
+// Hands-free: every sentence is sent after a 1.6 s pause. Wake word (this device's
+// own setting only, so the Windows player and this page never both send): only
+// "Hey Claude ..." acts. The computer's sound (meetings) only the Windows player hears.
+let handsRec = null, handsOn = false, handsBuf = '', handsTimer = 0, handsArmed = 0;
+const HANDS_WAKE = /^\W*(hey|hi|ok|okay)[\s,]+(claude|cloud|clyde|claud)\b[\s,.!?]*/i;
+const handsWanted = () => handsOn || store.get('set.wakeWord', false) === true;
+function handsSync() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (handsWanted() && !handsRec) {
+    if (!R) { handsOn = false; return toast(t('This browser cannot listen. Chrome and Edge can.')); }
+    const rec = new R(); rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US'; handsRec = rec;
+    rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) handsHeard(e.results[i][0].transcript.trim()); };
+    rec.onend = () => { if (handsRec !== rec) return; if (handsWanted()) { try { rec.start(); } catch { handsRec = null; } } else handsRec = null; };
+    rec.onerror = (e) => { if (e.error === 'not-allowed') { handsRec = null; handsOn = false; store.set('set.wakeWord', false); toast(t('The microphone is not allowed for this page.')); } };
+    try { rec.start(); } catch { handsRec = null; }
+  } else if (!handsWanted() && handsRec) { const r = handsRec; handsRec = null; try { r.stop(); } catch {} }
+}
+function handsHeard(text) {
+  if (!text) return;
+  const wake = HANDS_WAKE.test(text), rest = text.replace(HANDS_WAKE, '').trim();
+  if (handsOn) handsBuf = (handsBuf + ' ' + rest).trim();
+  else if (wake && rest) { handsBuf = rest; handsArmed = Date.now() + 8000; }
+  else if (wake) { handsArmed = Date.now() + 8000; return toast(t('Listening... say your message.')); }
+  else if (Date.now() < handsArmed) handsBuf = (handsBuf + ' ' + text).trim();
+  else return;
+  $('msg').value = handsBuf;
+  clearTimeout(handsTimer); handsTimer = setTimeout(handsFlush, 1600);
+}
+function handsFlush() {
+  const text = handsBuf.replace(/[.]$/, '').trim(); handsBuf = ''; handsArmed = 0;
+  if (!text) return;
+  $('msg').value = '';
+  if (/^((claude|cloud)\s+)?(stop|allow|deny|read the reply|open|hide)[.!]?$/i.test(text)) return voiceDo('Claude ' + text.replace(/^(claude|cloud)\s+/i, ''));
+  if (/^(cancel|never mind|nevermind|clear that|scratch that)[.!]?$/i.test(text)) return toast(t('Dropped.'));
+  sendText(text);
+}
+function handsToggle() {
+  handsOn = !handsOn; handsSync();
+  toast(handsOn ? t('Hands-free on: just talk. Your words are sent when you pause.') : t('Hands-free off.'));
+}
+setInterval(handsSync, 2000);
+
 // ------------------------------------------------ Tools (the terminal-only commands as buttons)
 function toolsSheet() {
   const list = CAT.actions.filter((a) => a.place === 'tools');
@@ -418,6 +461,8 @@ Object.assign(ACT, {
   undo: () => (local() ? openUndo() : toast(t('Undo works only on the computer itself.'))), changes: () => openChanges(), summary: () => showSummary(),
   handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), weekly: () => weekly(),
   room: () => roomSheet(), preview: () => previewSheet(), voice: () => voiceToggle(),
+  handsFree: () => handsToggle(),
+  meeting: () => toast(t('Meetings (hearing the computer\'s sound) run in the Windows player: Smart menu or Ctrl+Alt+L there.')),
   openVSCode: async () => { if (!local()) return onlyHere(); const r = await post('/jump', { path: S && S.followed || '' }); toast(r.ok ? t('Brought to the front') : r.error); },
   nextView: () => nextView(), shareMode: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); },
   push: () => pushSheet(), installApp: () => (appMode ? toast(t('This player is already installed as an app.')) : installApp()),
@@ -437,7 +482,7 @@ for (const a of ['openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer',
 smartMenu = function (anchor) {
   const items = CAT ? CAT.actions.filter((a) => a.place === 'smart').map((a) => {
     if (a.only === 'phoneApp' && !inApp) return { id: a.id, label: t(a.elsewhere), run: ACT[a.id] };
-    const on = (a.id === 'voice' && voiceRec) || (a.id === 'shareMode' && prefs.share);
+    const on = (a.id === 'voice' && voiceRec) || (a.id === 'shareMode' && prefs.share) || (a.id === 'handsFree' && handsOn);
     return { id: a.id, label: (on ? '✓ ' : '') + t(a.label), run: ACT[a.id] };
   }) : [];
   if (lastSummary) items.push('-', { info: 'Last task: ' + lastSummary.lines.join(' | ') });

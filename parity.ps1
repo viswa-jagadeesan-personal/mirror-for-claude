@@ -492,6 +492,8 @@ $catalogAct = [ordered]@{
     queueFinish = { & $smartQueue 'finish' }; queueTime = { & $smartQueue 'time' }; compact = { & $smartCompact }; undo = { & $smartOpenUndo }
     changes = { & $parOpenChanges }; summary = { & $parSummary }; handoff = { & $smartHandoff }; search = { & $smartOpenSearch }
     pdf = { & $smartExport 'pdf' }; md = { & $smartExport 'md' }; weekly = { & $smartWeekly }; room = { & $smartOpenRoom }; preview = { & $smartOpenPreview }; voice = { & $smartVoiceToggle }
+    handsFree = { if ($handsToggle) { & $handsToggle } else { & $say 'Hands-free talking could not load (see features.log).' } }
+    meeting = { if ($handsMeetingToggle) { & $handsMeetingToggle } else { & $say 'Meeting listening could not load (see features.log).' } }
     openVSCode = { & $openVsCode }; nextView = { & $featNextView }; shareMode = { & $accessToggleShare }
     push = { & $parOpenBrowserSheet 'push' }; installApp = { & $parOpenBrowserSheet 'installApp' }; logout = { & $parNewPhoneKey }; tools = { & $parOpenTools }
 }
@@ -505,9 +507,10 @@ $smartOpenMenu = {
     $smartMenu.Items.Clear()
     foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'smart' })) {
         $label = if ("$($a.only)" -eq 'phoneApp') { "$($a.elsewhere)" } else { "$($a.label)" }
-        $on = ("$($a.id)" -eq 'voice' -and [bool]$script:smartVoice) -or ("$($a.id)" -eq 'shareMode' -and [bool]$script:featCfg.shareMode)
+        $on = ("$($a.id)" -eq 'voice' -and [bool]$script:smartVoice) -or ("$($a.id)" -eq 'shareMode' -and [bool]$script:featCfg.shareMode) -or
+            ("$($a.id)" -eq 'handsFree' -and [bool]$script:handsFreeOn) -or ("$($a.id)" -eq 'meeting' -and [bool]$script:meet)
         $act = $catalogAct["$($a.id)"]
-        $i = & $smartItem $label $act -Check:($a.id -in 'voice', 'shareMode') $on
+        $i = & $smartItem $label $act -Check:($a.id -in 'voice', 'shareMode', 'handsFree', 'meeting') $on
         $i.Name = "Smart_$($a.id)"
         [void]$smartMenu.Items.Add($i)
     }

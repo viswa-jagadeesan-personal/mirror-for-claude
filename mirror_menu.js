@@ -15,7 +15,7 @@ const catalog = require('./catalog.js');
 
 const PLACES = [['top', 'Bar'], ['message', 'Message box'], ['step', 'Steps'], ['smart', 'Smart menu'], ['tools', 'Tools']];
 // Done by the browser player (opened at that sheet), because a terminal cannot.
-const IN_BROWSER = { snip: 'snip', mic: 'mic', voice: 'voice', push: 'push', installApp: 'installApp', attachCopied: 'attachCopied', preview: 'preview', phone: 'phone', room: 'room' };
+const IN_BROWSER = { snip: 'snip', mic: 'mic', voice: 'voice', handsFree: 'handsFree', meeting: 'meeting', push: 'push', installApp: 'installApp', attachCopied: 'attachCopied', preview: 'preview', phone: 'phone', room: 'room' };
 
 function create(ctx) {
   // ctx: { bridge, t, followed(), say(text), chats(), view, setView(v), toggleShare(), toggleChats(), toggleTiny(), quit(), recent(file, n) }

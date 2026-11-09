@@ -280,6 +280,7 @@ const REACH = String(async function reach(cat, view) {
       if (prefs.tiny) toggle('tiny'); if (!prefs.list) toggle('list'); if (prefs.share) toggle('share'); store.set('set.view', 'normal'); applyView(); $('msg').value = ''; attached.length = 0; browseWeb = false; drawAttached();
       if (voiceRec) voiceToggle();
     }
+      if (handsOn) handsToggle();
     closeMenus(); closeSheet(); post = realPost;
     return out;
   })()`);

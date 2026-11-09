@@ -27,3 +27,4 @@ tools/
 # Android signing keys (build_apk.js keeps them in ~/.mirror-for-claude, never here)
 *.jks
 *.keystore
+meetings/

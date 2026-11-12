@@ -39,7 +39,10 @@ while ((Test-Path "$out.ready") -and $wait.Elapsed.TotalSeconds -lt 60) { Start-
 $seen = if (Test-Path $out) { @(Get-Content $out) } else { @('the watcher wrote nothing') }
 # Only windows of console hosts and of the programs the hooks start count
 # (a taskbar tooltip of Explorer at the same moment is not ours).
-$ours = @($seen | Where-Object { $_ -match 'WindowsTerminal|conhost|OpenConsole|ConsoleWindowClass|CASCADIA|powershell|node|git|cmd' })
+# A flash is a CONSOLE window (console host, Windows Terminal, a console class); a normal
+# window of another program that happens to run in PowerShell (2026-11-12: the user's own
+# "Battery Alarm" app, class WindowsForms10...) is not one.
+$ours = @($seen | Where-Object { $_ -match '^\S+\s+(WindowsTerminal|conhost|OpenConsole) ' -or $_ -match 'class=(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|PseudoConsoleWindow)' })
 Check ($seen.Count -gt 0) 'the window watcher ran'
 Check ($ours.Count -eq 0) "no console window flashed up ($($ours.Count) seen$(if ($ours.Count) { ': ' + ($ours | Select-Object -First 3) -join ' / ' }))"
 $snaps = @(& git -C $repo for-each-ref refs/mirror 2>$null).Count

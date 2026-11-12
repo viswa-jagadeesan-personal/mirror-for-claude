@@ -58,5 +58,51 @@
   window.mirrorChatLabel = labelSheet;
   const plainApply = apply;
   apply = function (next) { plainApply(next); try { decorate(); } catch {} };
-  window.mirrorChats = { decorate };
+
+  // ---- Past chats (2026-11-13): every chat on this computer, newest first; search; open
+  // any to read it; the same small delete. The computer keeps an index (past_chats.js).
+  const pastState = { q: '', items: [], found: 0, total: 0 };
+  const when = (iso) => { try { const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const busyState = (p) => { const c = S && (S.chats || []).find((x) => x.path === p); return !!(c && /^(working|approval|compacting)$/.test(c.state)); };
+  const pastRows = () => pastState.items.map((it) => '<div class="hit past" role="button" tabindex="0" data-past="' + esc(it.path) + '"><b>' + esc(it.title) + '</b><small>' + esc(it.project) + ' · ' + esc(when(it.changed)) + '</small>' +
+    (busyState(it.path) ? '' : '<button class="del" data-pastdel="' + esc(it.path) + '" title="' + esc(t('Delete this chat for good')) + '" aria-label="' + esc(t('Delete this chat for good')) + '"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 3.2h8M4.6 3.2V2h2.8v1.2M3.2 3.2l.6 7h4.4l.6-7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>') + '</div>').join('');
+  async function pastLoad(more) {
+    const off = more ? pastState.items.length : 0;
+    let r = null; try { r = await (await fetch('/past?t=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(pastState.q) + '&offset=' + off + '&limit=50')).json(); } catch {}
+    if (!r || !$('pcList')) return;
+    pastState.items = more ? pastState.items.concat(r.items) : r.items; pastState.found = r.found; pastState.total = r.total;
+    $('pcList').innerHTML = pastRows() || '<div class="desc">' + esc(t('No chat matches')) + '</div>';
+    $('pcInfo').textContent = t('{n} of {all} chats').replace('{n}', pastState.found).replace('{all}', pastState.total);
+    $('pcMore').hidden = pastState.items.length >= pastState.found;
+  }
+  ACT.pastChats = () => {
+    pastState.q = '';
+    sheet('<h3>' + esc(t('Past chats')) + '</h3><div class="srow"><input type="search" id="pcFind" autocomplete="off" placeholder="' + esc(t('Find a chat by its words or project')) + '" style="flex:1;min-width:0"></div><div class="desc" id="pcInfo" role="status"></div><div class="list" id="pcList"><div class="desc">…</div></div>' +
+      '<div class="row sticky"><button class="btn" id="pcMore" hidden>' + esc(t('More')) + '</button><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+    let timer = 0;
+    $('pcFind').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { pastState.q = $('pcFind').value.trim(); pastLoad(false); }, 120); });
+    $('pcMore').onclick = () => pastLoad(true);
+    pastLoad(false);
+  };
+  document.addEventListener('click', async (e) => {
+    const d = e.target.closest && e.target.closest('[data-pastdel]');
+    if (d) {
+      e.stopPropagation();
+      const it = pastState.items.find((x) => x.path === d.dataset.pastdel);
+      if (!confirm(t('Delete this chat for good?') + '\n\n"' + (it ? it.title : '') + '"\n\n' + t('Its whole conversation is removed from this computer. This cannot be undone.'))) return;
+      const r = await post('/deletechat', { path: d.dataset.pastdel });
+      toast(r.ok ? t('Chat deleted') : t(r.error || 'Could not do it'));
+      if (r.ok) pastLoad(false);
+      return;
+    }
+    const p = e.target.closest && e.target.closest('[data-past]');
+    if (p) {
+      const r = await post('/follow', { path: p.dataset.past });
+      if (r && r.ok === false) return toast(t(r.error || 'Could not do it'));
+      closeSheet(); follow = true; convKey = '';
+      const it = pastState.items.find((x) => x.path === p.dataset.past);
+      toast(t('Opened: {x}').replace('{x}', it ? it.title : ''));
+    }
+  });
+  window.mirrorChats = { decorate, pastLoad };
 })();

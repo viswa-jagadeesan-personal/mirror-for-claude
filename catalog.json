@@ -180,6 +180,7 @@
     { "id": "summary", "place": "smart", "label": "What did the last task change?" },
     { "id": "handoff", "place": "smart", "label": "Copy a hand-off note for a new chat" },
     { "id": "search", "place": "smart", "label": "Search all chats..." },
+    { "id": "pastChats", "place": "smart", "label": "Past chats: every older chat, find and open one..." },
     { "id": "pdf", "place": "smart", "label": "Save this chat as PDF (Downloads)" },
     { "id": "md", "place": "smart", "label": "Save this chat as Markdown (Downloads)" },
     { "id": "story", "place": "smart", "label": "Save the session story as PDF: what was asked, what changed, the result (Downloads)" },

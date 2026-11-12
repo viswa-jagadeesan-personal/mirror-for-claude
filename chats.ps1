@@ -766,6 +766,75 @@ $chatsDelete = {
     else { & $say $(if ($r) { "$($r.error)" } else { 'Could not do it' }) }
 }
 
+# ---------------------------------------------------------------- Past chats (2026-11-13)
+# Every chat on this computer (past_chats.js keeps an index, so a look takes milliseconds):
+# a search box, newest first; double-click or Enter opens it here; right-click deletes it.
+$chatsPastQuery = {
+    param($q)
+    if (-not $script:smartNode) { return $null }
+    $out = & $script:smartNode (Join-Path $dir 'past_chats.js') "$q" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --limit 200 2>$null
+    try { return ("$out" | ConvertFrom-Json) } catch { return $null }
+}
+$chatsPastOpen = {
+    if ($script:chatsPastWin -and $script:chatsPastWin.IsVisible) { $script:chatsPastWin.Activate(); return }
+    [xml]$px = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Past chats - Mirror for Claude" Width="460" Height="560" Background="#FF252526" WindowStartupLocation="CenterScreen" ShowInTaskbar="True">
+  <Grid Margin="12">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <TextBox x:Name="PastFind" Grid.Row="0" Height="28" Padding="6,4" FontSize="13" Background="#FF3C3C3C" Foreground="#FFCCCCCC" BorderBrush="#FF474747" CaretBrush="#FFCCCCCC"/>
+    <TextBlock x:Name="PastInfo" Grid.Row="1" Margin="2,6,0,6" FontSize="11" Foreground="#FF9A9A9A"/>
+    <ListBox x:Name="PastList" Grid.Row="2" Background="#FF252526" BorderThickness="0" Foreground="#FFCCCCCC" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+  </Grid>
+</Window>
+'@
+    $w = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $px))
+    $script:chatsPastWin = $w
+    $find = $w.FindName('PastFind'); $info = $w.FindName('PastInfo'); $list = $w.FindName('PastList')
+    $fill = {
+        param($q)
+        $t0 = Get-Date
+        $r = & $chatsPastQuery $q
+        # Looked up from the window each time: handlers run later in another scope (2026-11-13: the
+        # window's own $list / $info did not exist there, so search and Enter failed).
+        $pw = $script:chatsPastWin; if (-not $pw) { return }
+        $list = $pw.FindName('PastList'); $info = $pw.FindName('PastInfo')
+        $list.Items.Clear()
+        if (-not $r) { $info.Text = Tr 'Could not do it'; return }
+        foreach ($it in @($r.items)) {
+            $row = New-Object System.Windows.Controls.ListBoxItem
+            $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '2,3,2,3'
+            $tt = New-Object System.Windows.Controls.TextBlock; $tt.Text = "$($it.title)"; $tt.FontSize = 13; $tt.Foreground = & $featBrush '#FFCCCCCC'; $tt.TextTrimming = 'CharacterEllipsis'; $tt.Name = 'LangSkip'
+            $when = ''; try { $when = ([datetime]$it.changed).ToLocalTime().ToString('d MMM yyyy HH:mm') } catch { }
+            $st = New-Object System.Windows.Controls.TextBlock; $st.Text = "$($it.project)  -  $when"; $st.FontSize = 11; $st.Foreground = & $featBrush '#FF8A8A8A'; $st.Name = 'LangSkip'
+            [void]$sp.Children.Add($tt); [void]$sp.Children.Add($st)
+            $row.Content = $sp; $row.Tag = $it; $row.ToolTip = "$($it.first)"
+            $menu = New-Object System.Windows.Controls.ContextMenu
+            $mi = New-Object System.Windows.Controls.MenuItem; $mi.Header = Tr 'Delete this chat for good'; $mi.Tag = $it
+            $mi.Add_Click({ param($s, $e) $c = $s.Tag; & $chatsDelete ([pscustomobject]@{ path = "$($c.path)"; title = "$($c.title)"; state = 'idle' }); & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text })
+            [void]$menu.Items.Add($mi); $row.ContextMenu = $menu
+            [void]$list.Items.Add($row)
+        }
+        $info.Text = ((Tr '{n} of {all} chats') -replace '\{n\}', "$($r.found)" -replace '\{all\}', "$($r.total)") + "   ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"
+    }
+    $script:chatsPastFill = $fill
+    $script:chatsPastOpenSel = {   # what Enter and a double-click do (tests call it too)
+        $pw = $script:chatsPastWin; if (-not $pw) { return }
+        $sel = $pw.FindName('PastList').SelectedItem
+        if ($sel -and $sel.Tag) { & $chatsFollow "$($sel.Tag.path)"; $pw.Close() }
+    }
+    $list.Add_MouseDoubleClick({ & $script:chatsPastOpenSel })
+    $list.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return') { & $script:chatsPastOpenSel; $e.Handled = $true } })
+    $find.Add_KeyDown({ param($s, $e) $l = $script:chatsPastWin.FindName('PastList'); if ($e.Key -eq 'Down' -and $l.Items.Count) { $l.SelectedIndex = 0; [void]$l.Focus(); $e.Handled = $true } elseif ($e.Key -eq 'Return' -and $l.Items.Count) { $l.SelectedIndex = 0; & $script:chatsPastOpenSel; $e.Handled = $true } })
+    $script:chatsPastTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:chatsPastTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+    $script:chatsPastTimer.Add_Tick({ $script:chatsPastTimer.Stop(); & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text })
+    $find.Add_TextChanged({ $script:chatsPastTimer.Stop(); $script:chatsPastTimer.Start() })
+    $w.Add_Closed({ $script:chatsPastWin = $null })
+    & $fill ''
+    $w.Show(); [void]$find.Focus()
+}
+
 # ---------------------------------------------------------------- + New chat (2026-11-13)
 # A fresh Claude chat in a new tab of the followed chat's project window: the add-on runs
 # Claude's own "Open in New Tab" there (only that window, by the chat's folder). The answer

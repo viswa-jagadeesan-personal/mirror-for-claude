@@ -281,6 +281,13 @@ Check 'delete: No keeps the chat' ($r.kept) "$r"
 Check 'delete: Yes deletes it and says so' ($r.gone -and $r.said -match 'deleted') "$r"
 Check "delete: done in $($r.ms) ms (one Node start included; under 1500)" ($r.ms -lt 1500) "$r"
 
+# Past chats (2026-11-13): every chat on the computer; search; Enter opens it here.
+$r = RigJson '$d = Join-Path $projectsRoot "C--rig-past"; [void][IO.Directory]::CreateDirectory($d); foreach ($i in 1..30) { $f = Join-Path $d ("old{0:00}.jsonl" -f $i); [IO.File]::WriteAllText($f, ("{""type"":""user"",""timestamp"":""2025-01-01T00:00:00Z"",""cwd"":""C:\\rig\\past"",""message"":{""role"":""user"",""content"":""Old rig task $i""}}" + "`n")); (Get-Item $f).LastWriteTime = (Get-Date).AddDays(-30 - $i) }; $t0 = Get-Date; & $chatsPastOpen; $w = $script:chatsPastWin; $ms = [int]((Get-Date) - $t0).TotalMilliseconds; $list = $w.FindName("PastList"); $n = $list.Items.Count; & $script:chatsPastFill "rig task 17"; $one = $list.Items.Count; $title = "$($list.Items[0].Content.Children[0].Text)"; $list.SelectedIndex = 0; $path = "$($list.Items[0].Tag.path)"; & $script:chatsPastOpenSel; $pinned = "$($live.pinned)"; $closed = -not $w.IsVisible; $live.pinned = ""; Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue; @{ n = $n; one = $one; title = $title; path = $path; pinned = $pinned; closed = $closed; ms = $ms } | ConvertTo-Json -Compress'
+Check 'past chats: the window lists the old chats (30 made-up ones at least)' ($r.n -ge 30) "$r"
+Check 'past chats: search finds exactly the one asked for' ($r.one -eq 1 -and $r.title -eq 'Old rig task 17') "$r"
+Check 'past chats: Enter opens it here (followed) and closes the window' ($r.pinned -eq $r.path -and $r.closed) "$r"
+Check "past chats: the window opens with its list in $($r.ms) ms (one Node start; under 1500)" ($r.ms -lt 1500) "$r"
+
 # Names under the message box's buttons (off by default, as in VS Code).
 $r = (Rig '"$($featLabels.Visibility)"').Trim()
 Check 'labels: button names are hidden by default' ($r -eq 'Collapsed') $r

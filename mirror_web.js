@@ -76,6 +76,7 @@ function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { 
 // ---------------------------------------------------------------- the picture sent to the window
 let pinned = '';
 let chats = []; let lastScan = 0;
+let pastOpen = null;   // a past chat being read (Past chats), see openPast()
 const viewCache = { path: '', size: -1, mtime: 0, items: [] };
 function addonAlive() {
   try {
@@ -88,6 +89,8 @@ function addonAlive() {
 }
 function state() {
   if (Date.now() - lastScan > 400) { try { chats = scanner.scan(); } catch { chats = []; } lastScan = Date.now(); }
+  // A past chat opened from Past chats (older than the live list): kept beside it while followed.
+  if (pastOpen && pinned === pastOpen.path && !chats.some((c) => c.path === pastOpen.path)) chats = [...chats, pastOpen];
   let mine = pinned ? chats.find((c) => c.path === pinned) : null;
   if (pinned && !mine) pinned = '';
   if (!mine) mine = chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0] || null;
@@ -108,7 +111,7 @@ function state() {
   return {
     chats: chats.map((c) => {
       const now = asking(c) && c.state !== 'approval';
-      return { path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [] };
+      return { past: !!c.past, path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [] };
     }),
     followed: mine ? mine.path : '', pinned, items,
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
@@ -340,6 +343,20 @@ async function send(text) {
 
 // "+ New chat" (top bar of every player): a fresh Claude chat in a new tab of the followed
 // chat's project window (Claude's own "Open in New Tab"); the open chat is not touched.
+// A past chat (Past chats): a record directly in a project folder of Claude's projects
+// folder (real paths), shown as an idle chat while it is followed.
+function openPast(file) {
+  try {
+    const real = (p) => { let x = path.resolve(p); try { x = fs.realpathSync.native(x); } catch {} return process.platform === 'linux' ? x : x.toLowerCase(); };
+    const full = path.resolve(file); const st = fs.statSync(full);
+    if (!st.isFile() || !/\.jsonl$/i.test(full) || real(path.dirname(real(path.dirname(full)))) !== real(projects) || real(path.dirname(path.dirname(full))) !== real(projects)) return null;
+    const r = require('./past_chats.js').look(full, st.size);
+    const project = r.cwd ? r.cwd.split(/[\\/]/).filter(Boolean).pop() : path.basename(path.dirname(full));
+    pastOpen = { id: path.basename(full, '.jsonl'), path: full, title: r.customTitle || r.aiTitle || r.first || project, project, cwd: r.cwd || '', state: 'idle', tag: 'Past', activity: 'A past chat', changed: new Date(st.mtimeMs).toISOString(), rank: 9, past: true };
+    return pastOpen;
+  } catch { return null; }
+}
+
 async function newChat() {
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
   const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
@@ -969,7 +986,11 @@ async function main() {
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
       // The welcome tour was seen (any player writes bridge/welcome.json): new users only.
       if (u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; if (data.seen) { w.web = true; writeJson(file('welcome.json'), w); } return sendJson(200, { ok: true }); }
-      if (u.pathname === '/follow') { pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
+      if (u.pathname === '/follow' && data.path && !chats.some((c) => c.path === String(data.path))) {
+        const p = openPast(String(data.path)); if (!p) return sendJson(200, { ok: false, error: 'That chat is not on this computer any more.' });
+        pinned = p.path; lastScan = 0; note(`reading a past chat: ${path.basename(p.path)}`); return sendJson(200, { ok: true, past: true });
+      }
+      if (u.pathname === '/follow') { pastOpen = null; pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
@@ -980,10 +1001,11 @@ async function main() {
       // Irreversible, so not from the internet (computer and home Wi-Fi only); the page asks first.
       if (u.pathname === '/deletechat') {
         if (via === 'remote') return sendJson(200, { ok: false, error: REMOTE_ONLY_HERE });
+        // A chat of the live list (its state counts) or a past one (older than a day: idle);
+        // chat_delete.js itself allows only a record directly in Claude's projects folder.
         const want = String(data.path || ''); const c = chats.find((x) => x.path === want);
-        if (!c) return sendJson(200, { ok: false, error: 'That chat is not in the list any more.' });
-        const r = require('./chat_delete.js').remove({ projects, bridge, path: want, state: c.state });
-        if (r.ok) { if (pinned === want) pinned = ''; lastScan = 0; note(`deleted a chat for good: ${r.deleted} (${via})`); }
+        const r = require('./chat_delete.js').remove({ projects, bridge, path: want, state: c ? c.state : 'idle' });
+        if (r.ok) { if (pinned === want) pinned = ''; if (pastOpen && pastOpen.path === want) pastOpen = null; lastScan = 0; note(`deleted a chat for good: ${r.deleted} (${via})`); }
         return sendJson(200, r);
       }
       // The shared settings (catalog.json): a phone may not change computer-only ones.
@@ -1108,6 +1130,7 @@ async function main() {
       return res.end(qrPng(scanLink(link), Number(u.searchParams.get('scale')) || 6));
     }
     // Every address of this computer that a phone may use (the app keeps them all).
+    if (req.method === 'GET' && u.pathname === '/past') return sendJson(200, require('./past_chats.js').list({ projects, bridge, q: u.searchParams.get('q') || '', offset: Number(u.searchParams.get('offset')) || 0, limit: Number(u.searchParams.get('limit')) || 50 }));
     if (req.method === 'GET' && u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; return sendJson(200, { seen: !!(w.web || w.windows || w.terminal) }); }
     if (req.method === 'GET' && u.pathname === '/links') return sendJson(200, { links: phoneLinks() });
     sendJson(404, { error: 'not found' });
@@ -1138,6 +1161,9 @@ async function main() {
   const url = `http://127.0.0.1:${port}/?t=${token}`;
   writeJson(instanceFile, { pid: process.pid, url, token, started: new Date().toISOString() });
   note(`started on port ${port}`);
+  // Past chats: the index is built (or brought up to date) in a separate process at start, so the
+  // first look at Past chats takes milliseconds, not the ~1.6 s of reading every record once.
+  try { const w = spawn(process.execPath, [path.join(__dirname, 'past_chats.js'), '--projects', projects, '--bridge', bridge, '--limit', '1'], { stdio: 'ignore', windowsHide: true }); w.on('error', () => {}); w.unref(); } catch {}
   console.log(`MIRROR_WEB_URL ${gamesWanted ? gamesAddress(url) : url}`);
 
   setInterval(() => { for (const c of clients) push(c); }, 250);

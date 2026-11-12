@@ -89,6 +89,7 @@ let view = savedSetting('view', 'normal'); let share = !!savedSetting('shareMode
 const mask = (s) => (share ? String(s).replace(/[A-Za-z]:\\[^\s"']+|\/(?:Users|home)\/[^\s"']+/g, '…').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '…@…').replace(/\b(sk|ghp|gho|xox[bp])[-_][A-Za-z0-9_-]{8,}/g, '…') : String(s));
 
 // ---------------------------------------------------------------- state
+let pastOpen = null;   // a past chat opened from Past chats, kept beside the live list while followed
 let chats = []; let selected = 0; let pinned = ''; let sound = true; let folded = false;
 const lastState = new Map();
 let message = ''; let messageUntil = 0;
@@ -100,6 +101,8 @@ const menu = require('./mirror_menu.js').create({
   view: () => view, setView: (v) => { view = v; try { require('./catalog.js').save({ view: v }); } catch {} },
   toggleShare: () => { share = !share; try { require('./catalog.js').save({ shareMode: share }); } catch {} say(t(share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off')); },
   follow: (p) => { const c = chats.find((x) => x.path === p); if (!c) return; pinned = p; say(t('Following: {x}', { x: cut(c.title, 50) })); },
+  openPast: (it) => { pastOpen = { id: require('path').basename(it.path, '.jsonl'), path: it.path, title: it.title, project: it.project, cwd: it.cwd || '', state: 'idle', tag: 'Past', activity: 'A past chat', changed: it.changed, rank: 9, past: true }; if (!chats.some((c) => c.path === it.path)) chats.push(pastOpen); pinned = it.path; selected = Math.max(0, chats.findIndex((c) => c.path === it.path)); say(t('Opened: {x}').replace('{x}', cut(it.title, 50))); },
+  pastList: (q) => require('./past_chats.js').list({ projects, bridge, q, limit: 200 }),
   toggleChats: () => { folded = !folded; }, toggleTiny: () => { tiny = !tiny; }, quit: () => { try { leave(); } catch { process.exit(0); } },
   setLanguage: (v) => { LANG = lang.choose({ setting: v }); t = translator(LANG); },
   lang: () => LANG,
@@ -112,6 +115,7 @@ function followed() {
 function refresh() {
   expert = !!savedSetting('expertView', false);
   try { chats = scanner.scan(); } catch { chats = []; }
+  if (pastOpen && pinned === pastOpen.path && !chats.some((c) => c.path === pastOpen.path)) chats.push(pastOpen);
   // Grouped by project (setting chatGroups, as in the other players): pinned first, each project together.
   try { if (require('./catalog.js').view().chatGroups) chats = require('./chat_names.js').group(chats); } catch {}
   if (selected >= chats.length) selected = Math.max(0, chats.length - 1);

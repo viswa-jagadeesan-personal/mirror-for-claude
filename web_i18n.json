@@ -1263,7 +1263,17 @@
   "That is not a chat record.": "Eso no es un registro de chat.",
   "That chat is not on this computer any more.": "Ese chat ya no está en este equipo.",
   "Only Claude's own chat records can be deleted here.": "Aquí solo se pueden borrar los registros de chat de Claude.",
-  "That chat is not in the list any more.": "Ese chat ya no está en la lista."
+  "That chat is not in the list any more.": "Ese chat ya no está en la lista.",
+  "Past chats: every older chat, find and open one...": "Chats anteriores: todos los chats antiguos, busca y abre uno...",
+  "Past chats": "Chats anteriores",
+  "Find a chat by its words or project": "Busca un chat por sus palabras o proyecto",
+  "No chat matches": "Ningún chat coincide",
+  "{n} of {all} chats": "{n} de {all} chats",
+  "More": "Más",
+  "Opened: {x}": "Abierto: {x}",
+  "/: find   Enter opens   Esc closes": "/: buscar   Enter abre   Esc cierra",
+  "A past chat": "Un chat anterior",
+  "Past": "Anterior"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2529,7 +2539,17 @@
   "That is not a chat record.": "Isso não é um registro de chat.",
   "That chat is not on this computer any more.": "Esse chat não está mais neste computador.",
   "Only Claude's own chat records can be deleted here.": "Aqui só podem ser excluídos os registros de chat do próprio Claude.",
-  "That chat is not in the list any more.": "Esse chat não está mais na lista."
+  "That chat is not in the list any more.": "Esse chat não está mais na lista.",
+  "Past chats: every older chat, find and open one...": "Chats anteriores: todos os chats antigos, encontre e abra um...",
+  "Past chats": "Chats anteriores",
+  "Find a chat by its words or project": "Encontre um chat pelas palavras ou pelo projeto",
+  "No chat matches": "Nenhum chat corresponde",
+  "{n} of {all} chats": "{n} de {all} chats",
+  "More": "Mais",
+  "Opened: {x}": "Aberto: {x}",
+  "/: find   Enter opens   Esc closes": "/: buscar   Enter abre   Esc fecha",
+  "A past chat": "Um chat anterior",
+  "Past": "Anterior"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3795,7 +3815,17 @@
   "That is not a chat record.": "Ce n’est pas un enregistrement de discussion.",
   "That chat is not on this computer any more.": "Cette discussion n’est plus sur cet ordinateur.",
   "Only Claude's own chat records can be deleted here.": "Seuls les enregistrements de discussion de Claude peuvent être supprimés ici.",
-  "That chat is not in the list any more.": "Cette discussion n’est plus dans la liste."
+  "That chat is not in the list any more.": "Cette discussion n’est plus dans la liste.",
+  "Past chats: every older chat, find and open one...": "Discussions passées : toutes les anciennes, trouvez et ouvrez-en une...",
+  "Past chats": "Discussions passées",
+  "Find a chat by its words or project": "Trouver une discussion par ses mots ou son projet",
+  "No chat matches": "Aucune discussion ne correspond",
+  "{n} of {all} chats": "{n} sur {all} discussions",
+  "More": "Plus",
+  "Opened: {x}": "Ouverte : {x}",
+  "/: find   Enter opens   Esc closes": "/ : chercher   Entrée ouvre   Échap ferme",
+  "A past chat": "Une discussion passée",
+  "Past": "Passée"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5061,7 +5091,17 @@
   "That is not a chat record.": "Das ist kein Chat-Protokoll.",
   "That chat is not on this computer any more.": "Dieser Chat ist nicht mehr auf diesem Computer.",
   "Only Claude's own chat records can be deleted here.": "Hier lassen sich nur Claudes eigene Chat-Protokolle löschen.",
-  "That chat is not in the list any more.": "Dieser Chat ist nicht mehr in der Liste."
+  "That chat is not in the list any more.": "Dieser Chat ist nicht mehr in der Liste.",
+  "Past chats: every older chat, find and open one...": "Frühere Chats: alle älteren Chats, einen finden und öffnen...",
+  "Past chats": "Frühere Chats",
+  "Find a chat by its words or project": "Einen Chat über Wörter oder Projekt finden",
+  "No chat matches": "Kein Chat passt",
+  "{n} of {all} chats": "{n} von {all} Chats",
+  "More": "Mehr",
+  "Opened: {x}": "Geöffnet: {x}",
+  "/: find   Enter opens   Esc closes": "/: suchen   Enter öffnet   Esc schließt",
+  "A past chat": "Ein früherer Chat",
+  "Past": "Früher"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6327,7 +6367,17 @@
   "That is not a chat record.": "それはチャットの記録ではありません。",
   "That chat is not on this computer any more.": "そのチャットはもうこのコンピューターにありません。",
   "Only Claude's own chat records can be deleted here.": "ここで削除できるのは Claude 自身のチャット記録だけです。",
-  "That chat is not in the list any more.": "そのチャットはもう一覧にありません。"
+  "That chat is not in the list any more.": "そのチャットはもう一覧にありません。",
+  "Past chats: every older chat, find and open one...": "過去のチャット: 古いチャットすべて、探して開く...",
+  "Past chats": "過去のチャット",
+  "Find a chat by its words or project": "言葉かプロジェクトでチャットを探す",
+  "No chat matches": "一致するチャットはありません",
+  "{n} of {all} chats": "{all} 件中 {n} 件のチャット",
+  "More": "もっと見る",
+  "Opened: {x}": "開きました: {x}",
+  "/: find   Enter opens   Esc closes": "/: 検索   Enter で開く   Esc で閉じる",
+  "A past chat": "過去のチャット",
+  "Past": "過去"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7593,7 +7643,17 @@
   "That is not a chat record.": "那不是聊天记录。",
   "That chat is not on this computer any more.": "这台电脑上已没有那个聊天。",
   "Only Claude's own chat records can be deleted here.": "这里只能删除 Claude 自己的聊天记录。",
-  "That chat is not in the list any more.": "列表中已没有那个聊天。"
+  "That chat is not in the list any more.": "列表中已没有那个聊天。",
+  "Past chats: every older chat, find and open one...": "过去的聊天：所有较早的聊天，查找并打开...",
+  "Past chats": "过去的聊天",
+  "Find a chat by its words or project": "按内容或项目查找聊天",
+  "No chat matches": "没有匹配的聊天",
+  "{n} of {all} chats": "{all} 个聊天中的 {n} 个",
+  "More": "更多",
+  "Opened: {x}": "已打开：{x}",
+  "/: find   Enter opens   Esc closes": "/：查找   Enter 打开   Esc 关闭",
+  "A past chat": "一个过去的聊天",
+  "Past": "过去"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8859,7 +8919,17 @@
   "That is not a chat record.": "यह चैट रिकॉर्ड नहीं है।",
   "That chat is not on this computer any more.": "वह चैट अब इस कंप्यूटर पर नहीं है।",
   "Only Claude's own chat records can be deleted here.": "यहाँ केवल Claude के अपने चैट रिकॉर्ड हटाए जा सकते हैं।",
-  "That chat is not in the list any more.": "वह चैट अब सूची में नहीं है।"
+  "That chat is not in the list any more.": "वह चैट अब सूची में नहीं है।",
+  "Past chats: every older chat, find and open one...": "पिछली चैट: हर पुरानी चैट, खोजें और खोलें...",
+  "Past chats": "पिछली चैट",
+  "Find a chat by its words or project": "शब्दों या प्रोजेक्ट से चैट खोजें",
+  "No chat matches": "कोई चैट मेल नहीं खाती",
+  "{n} of {all} chats": "{all} में से {n} चैट",
+  "More": "और",
+  "Opened: {x}": "खोली गई: {x}",
+  "/: find   Enter opens   Esc closes": "/: खोजें   Enter खोलें   Esc बंद",
+  "A past chat": "एक पिछली चैट",
+  "Past": "पिछली"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10125,6 +10195,16 @@
   "That is not a chat record.": "هذا ليس سجل محادثة.",
   "That chat is not on this computer any more.": "لم تعد هذه المحادثة على هذا الكمبيوتر.",
   "Only Claude's own chat records can be deleted here.": "يمكن هنا حذف سجلات محادثات Claude نفسه فقط.",
-  "That chat is not in the list any more.": "لم تعد هذه المحادثة في القائمة."
+  "That chat is not in the list any more.": "لم تعد هذه المحادثة في القائمة.",
+  "Past chats: every older chat, find and open one...": "المحادثات السابقة: كل المحادثات الأقدم، ابحث وافتح واحدة...",
+  "Past chats": "المحادثات السابقة",
+  "Find a chat by its words or project": "ابحث عن محادثة بكلماتها أو مشروعها",
+  "No chat matches": "لا توجد محادثة مطابقة",
+  "{n} of {all} chats": "{n} من {all} محادثة",
+  "More": "المزيد",
+  "Opened: {x}": "تم الفتح: {x}",
+  "/: find   Enter opens   Esc closes": "/: بحث   Enter فتح   Esc إغلاق",
+  "A past chat": "محادثة سابقة",
+  "Past": "سابقة"
  }
 }

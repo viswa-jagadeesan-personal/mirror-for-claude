@@ -844,5 +844,15 @@
  "That is not a chat record.",
  "That chat is not on this computer any more.",
  "Only Claude's own chat records can be deleted here.",
- "That chat is not in the list any more."
+ "That chat is not in the list any more.",
+ "Past chats: every older chat, find and open one...",
+ "Past chats",
+ "Find a chat by its words or project",
+ "No chat matches",
+ "{n} of {all} chats",
+ "More",
+ "Opened: {x}",
+ "/: find   Enter opens   Esc closes",
+ "A past chat",
+ "Past"
 ]

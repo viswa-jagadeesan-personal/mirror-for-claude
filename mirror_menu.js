@@ -136,6 +136,7 @@ function create(ctx) {
     // Your own name, colour, note and pin for the followed chat (chat_names.js, Phase 9): name | colour | note | pin
     renameChat: () => { const c = ctx.followed(); if (!c || !c.path) return say(t('No chat to name yet.')); const cur = require('./chat_names.js').all(ctx.bridge)[require('./chat_names.js').key(c.path)] || {}; m.input = { label: t('Name | colour | note | pin (colours: red orange yellow green blue purple grey)'), text: [cur.name || '', cur.color || '', cur.note || '', cur.pinned ? 'pin' : ''].join(' | '), done: (v) => { const [name, color, note, pin] = String(v).split('|').map((x) => x.trim()); const r = require('./chat_names.js').set(ctx.bridge, c.path, { name, color: (color || '').toLowerCase(), note, pinned: /^(pin|yes|y|1)$/i.test(pin || '') }); say(r.ok ? t('Saved') : t(r.error)); } }; },
     // Prompt library (prompts_library.json): Enter puts it in the line; write over the ___.
+    pastChats: () => { m.pastQ = ''; m.past = (ctx.pastList ? ctx.pastList('') : { items: [] }).items; m.open = 'past'; m.pick = 0; },
     library: () => { let lib = []; try { lib = require('./prompts_library.json').prompts; } catch {} if (!lib.length) return say(t('The prompt library (prompts_library.json) is missing.')); m.lib = lib; m.open = 'lib'; m.pick = 0; },
     // Quick replies (setting quickReplies): Enter sends one.
     quickReplies: () => { const v = catalog.view().quickReplies; m.quick = (Array.isArray(v) ? v : []).filter((x) => String(x).trim()); if (!m.quick.length) return say(t('No quick replies set (Settings).')); m.open = 'quick'; m.pick = 0; },
@@ -255,7 +256,7 @@ function create(ctx) {
   function draw(W, H, fg, C, bold, cut) {
     const lines = [];
     if (m.undo) lines.push(fg(C.approval, cut(`${m.undo.text}  (${Math.max(1, Math.ceil((m.undo.until - Date.now()) / 1000))} s)   ${t('u: undo')}`, W)));
-    const title = { buttons: t('Buttons (Enter runs, Esc closes)'), settings: t('Settings (Enter changes, Esc closes)'), prompts: t('Quick prompts (Enter sends, Esc closes)'), later: t('Send later'), text: '', pickSnap: t('Undo a task (put files back)...'), lib: t('Prompt library'), quick: t('Quick replies (Enter sends)'), marks: t('Timeline (Enter at one of your messages: put the files back to then)'), changes: t('Changes of the last task'), multi: '' }[m.open];
+    const title = { past: `${t('Past chats')}${m.pastQ ? ': ' + m.pastQ : ''}  (${t('/: find   Enter opens   Esc closes')})`, buttons: t('Buttons (Enter runs, Esc closes)'), settings: t('Settings (Enter changes, Esc closes)'), prompts: t('Quick prompts (Enter sends, Esc closes)'), later: t('Send later'), text: '', pickSnap: t('Undo a task (put files back)...'), lib: t('Prompt library'), quick: t('Quick replies (Enter sends)'), marks: t('Timeline (Enter at one of your messages: put the files back to then)'), changes: t('Changes of the last task'), multi: '' }[m.open];
     if (m.input) {
       lines.push(fg(C.blue, '─'.repeat(W)));
       lines.push(bold(fg(C.text, cut(m.input.label, W))));
@@ -287,6 +288,7 @@ function create(ctx) {
     else if (m.open === 'later') items = [{ text: t('Send when this chat finishes') }, { text: t('Send at a time...') }];
     else if (m.open === 'pickSnap') items = m.snaps.map((s) => ({ text: `${new Date(s.time).toLocaleString()}  ${s.label || ''}` }));
     else if (m.open === 'lib') items = m.lib.map((p) => ({ text: `${t(p.title)}:  ${p.text}` }));
+    else if (m.open === 'past') items = m.past.map((p) => ({ text: `${p.title}  ${fg(C.dimmer, `${p.project} · ${new Date(p.changed).toLocaleString()}`)}` }));
     else if (m.open === 'quick') items = m.quick.map((q) => ({ text: t(q) }));
     else if (m.open === 'marks') { const TL = require('./timeline.js'); items = m.marks.map((x) => ({ text: `${x.item.time ? new Date(x.item.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '  ' : ''}${t(TL.LABEL[x.kind])}${x.item.text ? ': ' + String(x.item.text).replace(/\s+/g, ' ').slice(0, 70) : ''}` })); }
     else if (m.open === 'changes') items = (m.changes.files || []).map((f) => ({ text: `${f.status === 'added' ? t('new') : f.status === 'deleted' ? t('deleted') : t('changed')}  ${f.file}  +${f.plus} -${f.minus}${f.kept ? '  (' + t('Kept') + ')' : ''}` }));
@@ -303,7 +305,7 @@ function create(ctx) {
     if (m.open === 'settings') lines.push(fg(C.dimmer, cut(t('/: find   r: default   R: all defaults   Esc closes'), W)));
     return lines;
   }
-  const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'marks' ? m.marks.length : m.open === 'lib' ? m.lib.length : m.open === 'quick' ? m.quick.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
+  const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'marks' ? m.marks.length : m.open === 'lib' ? m.lib.length : m.open === 'past' ? m.past.length : m.open === 'quick' ? m.quick.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
   const isHead = (i) => (m.open === 'buttons' || m.open === 'settings') && rows()[i] && rows()[i].head;
   function move(d) { const n = count(); if (!n) return; let i = m.pick; do { i = Math.max(0, Math.min(n - 1, i + d)); } while (isHead(i) && i > 0 && i < n - 1); if (!isHead(i)) m.pick = i; }
   // Returns true when the key was for a menu or the typing line.
@@ -340,6 +342,8 @@ function create(ctx) {
       if (k === 'r') { const r = rows()[m.pick]; if (r && r.s) resetOne(r.s); return true; }
       if (k === 'R') { m.confirm = { text: `${t('Reset to defaults')}? (${t('your own texts, such as topics and prompts, are kept')}) (y/n)`, yes: resetAll }; return true; }
     }
+    // Past chats: / finds (words or project), Enter opens.
+    if (m.open === 'past' && (k === '/' || k === 'f')) { m.input = { label: t('Find a chat by its words or project'), text: m.pastQ || '', done: (v) => { m.pastQ = v; m.past = ctx.pastList(v).items; m.open = 'past'; m.pick = 0; } }; return true; }
     if (k === '\x1b' || k === 'q') { m.open = ''; m.onEnter = null; m.sq = ''; return true; }
     if (k === '\x1b[A' || k === 'k' && m.open !== 'changes') { move(-1); return true; }
     if (k === '\x1b[B' || k === 'j') { move(1); return true; }
@@ -352,6 +356,7 @@ function create(ctx) {
     if (was === 'prompts') { const p = (catalog.view().prompts || []); m.open = ''; if (m.pick < p.length) sendText(p[m.pick]); else openSetting('prompts'); return true; }
     if (was === 'later') { m.open = ''; (m.pick ? run.queueTime : run.queueFinish)(); return true; }
     if (was === 'lib') { const p = m.lib[m.pick]; m.open = ''; if (p) run.send(p.text.replace('___', '')); return true; }
+    if (was === 'past') { const p = m.past[m.pick]; m.open = ''; if (p && ctx.openPast) ctx.openPast(p); return true; }
     if (was === 'quick') { const q = m.quick[m.pick]; m.open = ''; if (q) sendText(q); return true; }
     if (was === 'marks') {
       const x = m.marks[m.pick]; if (!x) return true;

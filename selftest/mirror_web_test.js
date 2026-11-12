@@ -211,13 +211,17 @@ async function main() {
   // A followed chat that is gone: refused, nothing handed to VS Code (2026-11-12: a request without
   // a folder could be typed into another project's chat by whichever window took it).
   try { fs.unlinkSync(path.join(bridge, 'request.json')); } catch {}
-  await post('/follow', { path: path.join(projects, 'gone', 'missing.jsonl') });
+  r = await post('/follow', { path: path.join(projects, 'gone', 'missing.jsonl') });
+  check('web: following a chat that does not exist is refused', r.json && r.json.ok === false, r.body);
+  // No chat known at all (its record gone): nothing may be handed to VS Code.
+  fs.renameSync(record, record + '.away'); await sleep(700);
   r = await post('/send', { text: 'must not go anywhere' });
   check('web: a followed chat that is not in the list is refused, nothing written for VS Code', r.json && !r.json.ok && /No chat to send to/.test(r.json.error) && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
   r = await post('/key', { key: 'escape' });
   check('web: Stop for a chat that is not in the list is refused too', r.json && !r.json.ok && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
   r = await post('/newchat', {});
   check('web: + New chat with no known project is refused, nothing written', r.json && !r.json.ok && /No project to open it in/.test(r.json.error) && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
+  fs.renameSync(record + '.away', record); await sleep(700);
   await post('/follow', { path: '' });
   clearInterval(beat); fs.unlinkSync(alive);
 

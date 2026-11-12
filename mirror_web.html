@@ -138,6 +138,8 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 
 /* conversation */
 #conv { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
+/* The Allow box / question gives way on a short screen (it scrolls inside) instead of pushing the message box below the bottom. */
+#boxes { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 #conv > .when { align-self: flex-end; color: var(--dimmer); font-size: 11px; }
 .user { background: var(--box); border-radius: 6px; padding: 6px 9px; white-space: pre-wrap; word-wrap: break-word; max-height: 9.5em; overflow: hidden; color: var(--text); font-size: 13px; flex: none; }
 :root[data-theme="light"] .user, :root[data-theme="contrast"] .user { border: 1px solid var(--edge); }

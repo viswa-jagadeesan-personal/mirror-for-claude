@@ -10,7 +10,7 @@
   const css = document.createElement('style');
   css.textContent = `
 #boxes .box.swiping { transition: none; } #boxes .box { transition: transform .2s; touch-action: pan-y; }
-#boxes .box .swipehint { font-size: 11px; color: var(--dim); margin-top: 4px; }
+#boxes .box .swipehint { font-size: 11px; color: var(--boxdim); margin-top: 4px; }
 body.lowdata #conv .out pre { display: none; } body.lowdata #conv .out.show pre { display: block; }
 body.lowdata #conv .out::after { content: attr(data-more); font-size: 11px; color: var(--link); cursor: pointer; } body.lowdata #conv .out.show::after { content: ''; }
 @media (min-width: 900px) {

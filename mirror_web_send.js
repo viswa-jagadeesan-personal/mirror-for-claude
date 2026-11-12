@@ -22,6 +22,11 @@
     const to = p ? t('Sending to: {x}').replace('{x}', p) : '';
     if (to !== shownTo) { shownTo = to; $('sendTo').textContent = to; }
     const list = (CAT && CAT.values && Array.isArray(CAT.values.quickReplies)) ? CAT.values.quickReplies : ['Yes, continue', 'Explain more', 'Stop and summarise', 'Run the tests'];
+    // While Claude waits on its Allow box or question, the answer goes there, not in a quick
+    // reply: the chips step aside so the message box stays on a small phone's screen (360 x 740:
+    // it was pushed 70 px below the bottom, Send and the mic out of reach).
+    const waiting = !!(S && (S.permission || S.question));
+    $('quick').style.display = waiting ? 'none' : '';
     const key = list.join('|') + LANG;
     if (key !== chipsKey) {
       chipsKey = key;

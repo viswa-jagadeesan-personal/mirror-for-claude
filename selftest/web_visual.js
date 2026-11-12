@@ -94,8 +94,11 @@ const AUDIT = String(function audit() {
   for (const b of document.querySelectorAll('button, [role=button]')) {
     if (!vis(b)) continue;
     const r = b.getBoundingClientRect();
+    // Reachable by scrolling: inside the known lists, or inside any box that really scrolls
+    // (overflow auto/scroll with more inside than shows) and is itself on screen (the Smart menu).
+    const scrollsHere = (() => { for (let p = b.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p); if (/(auto|scroll)/.test(o.overflowY) && p.scrollHeight > p.clientHeight + 1) { const q = p.getBoundingClientRect(); return q.top >= -0.5 && q.bottom <= H + 0.5; } } return false; })();
     const inScroller = b.closest('#conv, #chats, .list, .what, .tabs');
-    if (!inScroller && (r.bottom > H + 0.5 || r.top < -0.5)) bad('button off screen: ' + name(b));
+    if (!inScroller && !scrollsHere && (r.bottom > H + 0.5 || r.top < -0.5)) bad('button off screen: ' + name(b));
     if (r.width < 14 || r.height < 14) bad('button too small (' + Math.round(r.width) + 'x' + Math.round(r.height) + '): ' + name(b));
     const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
     // Covered: only judged where the button can be seen at all (not behind an
@@ -219,7 +222,9 @@ async function main() {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme.scheme }] });
     await send('Page.navigate', { url });
     await sleep(500);
-    await run(`localStorage.clear(); localStorage.setItem('mirror.theme', JSON.stringify(${JSON.stringify(theme.t)})); ${extra || ''} true`);
+    // The first-run welcome tour covers the page until it is closed: marked as seen here (it got
+    // its own check below); before, every button counted as "covered by #tour" (1,299 false problems).
+    await run(`localStorage.clear(); localStorage.setItem('mirror.welcomed', '1'); localStorage.setItem('mirror.theme', JSON.stringify(${JSON.stringify(theme.t)})); ${extra || ''} true`);
     await send('Page.reload', {});
     await sleep(1200);
     // Then until the page has its first data (a busy computer can take longer).
@@ -296,6 +301,21 @@ async function main() {
         await audit(`dark ${size.n} language ${lang}`);
         await shot(`lang_${lang}_${size.n}`);
       }
+    }
+    // The welcome tour itself, at every size (light and dark): it shows on a first visit, fits on
+    // screen with every button reachable, and Skip closes it for good.
+    for (const size of sizes) for (const theme of [themes[2], themes[3]]) {
+      await load(size, theme, "localStorage.removeItem('mirror.welcomed');");
+      await sleep(700);
+      const r = await run(`(() => { const t = document.getElementById('tour'); if (!t) return { none: true }; const vw = innerWidth, vh = innerHeight;
+        const shown = getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().height > 0;
+        const btns = [...t.querySelectorAll('button')].filter((b) => b.offsetParent);
+        const off = btns.filter((b) => { const q = b.getBoundingClientRect(); return q.left < -1 || q.top < -1 || q.right > vw + 1 || q.bottom > vh + 1 || q.width < 14 || q.height < 14; }).map((b) => b.textContent.trim().slice(0, 20));
+        return { shown, buttons: btns.length, off, sideways: document.documentElement.scrollWidth > vw + 1, words: t.textContent.replace(/\\s+/g, ' ').trim().slice(0, 40) }; })()`);
+      const tag = `${size.n} ${theme.n}`;
+      if (!r.shown || !r.buttons || r.off.length || r.sideways) { problems++; report.push(`FAIL  ${tag} welcome tour: ${JSON.stringify(r)}`); } else report.push(`ok    ${tag} welcome tour shows on a first visit, fits, ${r.buttons} buttons on screen`);
+      const closed = await run(`(() => { const b = [...document.querySelectorAll('#tour button')].find((x) => /skip/i.test(x.textContent)); if (b) b.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return new Promise((res) => setTimeout(() => { const t = document.getElementById('tour'); res({ gone: !t || getComputedStyle(t).display === 'none', seen: localStorage.getItem('mirror.welcomed') }); }, 400)); })()`);
+      if (!closed.gone || closed.seen !== '1') { problems++; report.push(`FAIL  ${tag} welcome tour does not close for good: ${JSON.stringify(closed)}`); } else report.push(`ok    ${tag} Skip closes the tour and it is remembered`);
     }
     await load(sizes[3], themes[2], "localStorage.setItem('mirror.lang', JSON.stringify('en'));");
     // Screen-share mode: paths, e-mails and keys masked; off again = real text.

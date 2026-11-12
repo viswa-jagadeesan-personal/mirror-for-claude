@@ -188,7 +188,7 @@ Add-Type -Namespace RigPress -Name Win -MemberDefinition '[DllImport("user32.dll
 $me = [uint32]$PID
 $visible = { $n = 0; [void][RigPress.Win]::EnumWindows({ param($h, $l) $p = [uint32]0; [void][RigPress.Win]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq $me -and [RigPress.Win]::IsWindowVisible($h)) { $script:rigVisN++ }; $true }, [IntPtr]::Zero); $script:rigVisN }
 $said = New-Object System.Collections.ArrayList
-$realSay = $say; $realConfirm = $smartConfirm; $realInfo = $smartConfirmInfo; $realSnip = $featSnip; $realExport = $smartExport; $realWeekly = $smartWeekly; $realVs = $openVsCode; $realTool = $parRunTool
+$realSay = $say; $realConfirm = $smartConfirm; $realInfo = $smartConfirmInfo; $realSnip = $featSnip; $realExport = $smartExport; $realWeekly = $smartWeekly; $realVs = $openVsCode; $realTool = $parRunTool; $realGames = $gamesOpen
 $say = { param($t) [void]$said.Add("$t"); & $realSay $t }
 $smartConfirm = { param($t, $h) [void]$said.Add("asked: $t"); $false }
 $smartConfirmInfo = { param($t) [void]$said.Add("shown: $t") }
@@ -197,6 +197,8 @@ $smartExport = { param($f) [void]$said.Add("export $f (recorded)") }
 $smartWeekly = { [void]$said.Add('weekly report (recorded)') }
 $openVsCode = { [void]$said.Add('VS Code brought forward (recorded)') }
 $heavy = 'installRepair', 'installUninstall', 'buildApk', 'runTests', 'openBrowserPlayer', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installReport', 'shot', 'scanNow', 'installCheck', 'smartStatus', 'snapshots', 'dangerCheck'
+# The games button starts a real window (its own program): recorded here; tests_games.ps1 opens it for real.
+$gamesOpen = { [void]$said.Add('games window (recorded)') }
 $parRunTool = { param($id) [void]$said.Add("tool $id (recorded)"); if ($script:parToolsOut) { $script:parToolsOut.Text = "recorded $id" } }
 $result = [ordered]@{}
 foreach ($a in @($script:parCatalog.actions)) {
@@ -239,7 +241,7 @@ foreach ($a in @($script:parCatalog.actions)) {
     if ($script:chatsOpen -ne $chatsWas) { $script:chatsOpen = $chatsWas; try { & $chatsRender } catch { } }
     if (-not $window.IsVisible) { & $featShowPlayer }
 }
-$say = $realSay; $smartConfirm = $realConfirm; $smartConfirmInfo = $realInfo; $featSnip = $realSnip; $smartExport = $realExport; $smartWeekly = $realWeekly; $openVsCode = $realVs; $parRunTool = $realTool
+$say = $realSay; $smartConfirm = $realConfirm; $smartConfirmInfo = $realInfo; $featSnip = $realSnip; $smartExport = $realExport; $smartWeekly = $realWeekly; $openVsCode = $realVs; $parRunTool = $realTool; $gamesOpen = $realGames
 ($result.Keys | ForEach-Object { "$_=$($result[$_])" }) -join "`n"
 '@
 $phoneBefore = Test-Path (Join-Path $script:rigHome 'bridge\mirror_web.json')

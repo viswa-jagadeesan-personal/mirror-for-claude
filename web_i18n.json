@@ -1232,7 +1232,11 @@
   "Open": "Abrir",
   "Forget": "Olvidar",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "Modo de pocos datos: las salidas largas quedan plegadas hasta tocarlas (redes móviles lentas)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "Abre este reproductor en tu teléfono: escanea el código de la ventana Teléfono."
+  "Open this player on your phone: scan the code shown in the Phone window.": "Abre este reproductor en tu teléfono: escanea el código de la ventana Teléfono.",
+  "Add": "Añadir",
+  "Add a computer: paste the link from its phone window.": "Añadir un equipo: pega el enlace de su ventana del teléfono.",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Ese no es un enlace de Mirror for Claude. Cópialo de la ventana del teléfono en ese equipo.",
+  "That is this computer.": "Ese es este equipo."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2467,7 +2471,11 @@
   "Open": "Abrir",
   "Forget": "Esquecer",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "Modo de poucos dados: saídas longas ficam recolhidas até tocar (redes móveis lentas)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "Abra este player no celular: leia o código mostrado na janela Celular."
+  "Open this player on your phone: scan the code shown in the Phone window.": "Abra este player no celular: leia o código mostrado na janela Celular.",
+  "Add": "Adicionar",
+  "Add a computer: paste the link from its phone window.": "Adicionar um computador: cole o link da janela do celular dele.",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Esse não é um link do Mirror for Claude. Copie-o da janela do celular naquele computador.",
+  "That is this computer.": "Esse é este computador."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3702,7 +3710,11 @@
   "Open": "Ouvrir",
   "Forget": "Oublier",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "Mode données réduites : les longues sorties restent repliées jusqu'à un appui (réseaux mobiles lents)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "Ouvrez ce lecteur sur votre téléphone : scannez le code affiché dans la fenêtre Téléphone."
+  "Open this player on your phone: scan the code shown in the Phone window.": "Ouvrez ce lecteur sur votre téléphone : scannez le code affiché dans la fenêtre Téléphone.",
+  "Add": "Ajouter",
+  "Add a computer: paste the link from its phone window.": "Ajouter un ordinateur : collez le lien de sa fenêtre téléphone.",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Ce n’est pas un lien Mirror for Claude. Copiez-le depuis la fenêtre téléphone de cet ordinateur.",
+  "That is this computer.": "C’est cet ordinateur."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4937,7 +4949,11 @@
   "Open": "Öffnen",
   "Forget": "Vergessen",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "Datensparmodus: lange Ausgaben bleiben zugeklappt, bis man tippt (langsames Mobilnetz)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "Öffne diesen Player auf dem Handy: scanne den Code im Fenster Handy."
+  "Open this player on your phone: scan the code shown in the Phone window.": "Öffne diesen Player auf dem Handy: scanne den Code im Fenster Handy.",
+  "Add": "Hinzufügen",
+  "Add a computer: paste the link from its phone window.": "Computer hinzufügen: füge den Link aus seinem Handy-Fenster ein.",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Das ist kein Mirror for Claude-Link. Kopiere ihn aus dem Handy-Fenster auf diesem Computer.",
+  "That is this computer.": "Das ist dieser Computer."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6172,7 +6188,11 @@
   "Open": "開く",
   "Forget": "忘れる",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "データ節約モード: 長い出力はタップするまで折りたたむ (遅いモバイル回線向け)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "スマホでこのプレーヤーを開くには、スマホのウィンドウのコードを読み取ってください。"
+  "Open this player on your phone: scan the code shown in the Phone window.": "スマホでこのプレーヤーを開くには、スマホのウィンドウのコードを読み取ってください。",
+  "Add": "追加",
+  "Add a computer: paste the link from its phone window.": "コンピューターを追加: そのスマホ用ウィンドウのリンクを貼り付けます。",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "これは Mirror for Claude のリンクではありません。そのコンピューターのスマホ用ウィンドウからコピーしてください。",
+  "That is this computer.": "それはこのコンピューターです。"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7407,7 +7427,11 @@
   "Open": "打开",
   "Forget": "忘记",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "省流量模式: 长输出先折叠,点一下才展开 (适合慢速移动网络)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "在手机上打开本播放器: 扫描“手机”窗口里的二维码。"
+  "Open this player on your phone: scan the code shown in the Phone window.": "在手机上打开本播放器: 扫描“手机”窗口里的二维码。",
+  "Add": "添加",
+  "Add a computer: paste the link from its phone window.": "添加电脑：粘贴它的手机窗口中的链接。",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "这不是 Mirror for Claude 链接。请从那台电脑的手机窗口复制。",
+  "That is this computer.": "那就是这台电脑。"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8642,7 +8666,11 @@
   "Open": "खोलें",
   "Forget": "भूलें",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "कम-डेटा मोड: लंबे आउटपुट टैप करने तक बंद रहते हैं (धीमे मोबाइल नेटवर्क)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "यह प्लेयर फ़ोन पर खोलें: फ़ोन विंडो में दिखाया कोड स्कैन करें।"
+  "Open this player on your phone: scan the code shown in the Phone window.": "यह प्लेयर फ़ोन पर खोलें: फ़ोन विंडो में दिखाया कोड स्कैन करें।",
+  "Add": "जोड़ें",
+  "Add a computer: paste the link from its phone window.": "कंप्यूटर जोड़ें: उसकी फ़ोन विंडो का लिंक चिपकाएँ।",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "यह Mirror for Claude का लिंक नहीं है। उसे उस कंप्यूटर की फ़ोन विंडो से कॉपी करें।",
+  "That is this computer.": "यह यही कंप्यूटर है।"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -9877,6 +9905,10 @@
   "Open": "فتح",
   "Forget": "نسيان",
   "Low-data mode: long outputs stay folded until tapped (slow mobile networks)": "وضع البيانات القليلة: تبقى المخرجات الطويلة مطوية حتى تنقر (لشبكات الجوال البطيئة)",
-  "Open this player on your phone: scan the code shown in the Phone window.": "افتح هذا المشغل على هاتفك: امسح الرمز الظاهر في نافذة الهاتف."
+  "Open this player on your phone: scan the code shown in the Phone window.": "افتح هذا المشغل على هاتفك: امسح الرمز الظاهر في نافذة الهاتف.",
+  "Add": "إضافة",
+  "Add a computer: paste the link from its phone window.": "إضافة كمبيوتر: الصق الرابط من نافذة الهاتف الخاصة به.",
+  "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "هذا ليس رابط Mirror for Claude. انسخه من نافذة الهاتف على ذلك الكمبيوتر.",
+  "That is this computer.": "هذا هو هذا الكمبيوتر."
  }
 }

@@ -66,6 +66,25 @@ final class Store {
         prefs(c).edit().putString("links", new org.json.JSONArray().put(link.trim()).toString()).putString("link", link.trim()).commit();
     }
 
+    // ------------------------------------------------------------ My computers (the page's list, app-wide)
+    // A page's own storage belongs to one computer's address; the app keeps the list
+    // for all of them. Only entries with a valid player link are kept (12 at most).
+    static String computers(Context c) { return prefs(c).getString("computers", "[]"); }
+
+    static void saveComputers(Context c, String json) {
+        org.json.JSONArray out = new org.json.JSONArray();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            for (int i = 0; i < a.length() && out.length() < 12; i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o == null || !valid(o.optString("url"))) continue;
+                out.put(new org.json.JSONObject().put("url", o.optString("url")).put("name", o.optString("name", "").substring(0, Math.min(80, o.optString("name", "").length())))
+                    .put("last", o.optLong("last", 0)));
+            }
+        } catch (Exception e) { return; }
+        prefs(c).edit().putString("computers", out.toString()).apply();
+    }
+
     // ------------------------------------------------------------ log out / log in again
     static boolean loggedOut(Context c) { return prefs(c).getBoolean("logged_out", false); }
 

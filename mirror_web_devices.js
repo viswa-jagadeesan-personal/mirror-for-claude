@@ -55,13 +55,24 @@ body.lowdata #conv .out::after { content: attr(data-more); font-size: 11px; colo
   document.addEventListener('click', (e) => { const o = e.target.closest && e.target.closest('body.lowdata #conv .out'); if (o) o.classList.toggle('show'); });
 
   // ---- one phone, many computers
+  // A page's storage belongs to its own address, so each computer's page would only
+  // know itself. The phone app keeps one list for all of them (ClaudeRemoteApp
+  // .computers); a browser carries the list to the next computer in the link's
+  // #mc= part (never sent to a server) and takes pasted links ("Add a computer").
   const KEY = 'mirror.computers';
-  const list = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
-  const save = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l.slice(0, 12))); } catch {} };
+  const app = window.ClaudeRemoteApp && window.ClaudeRemoteApp.computers ? window.ClaudeRemoteApp : null;
+  const okUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && /^[0-9a-fA-F]{32,128}$/.test(x.searchParams.get('t') || ''); } catch { return false; } };
+  const clean = (l) => (Array.isArray(l) ? l : []).filter((c) => c && okUrl(c.url)).map((c) => ({ url: c.url, origin: new URL(c.url).origin, name: String(c.name || new URL(c.url).host).slice(0, 80), last: Number(c.last) || 0 }));
+  const list = () => { try { return clean(JSON.parse(app ? app.computers() : localStorage.getItem(KEY))); } catch { return []; } };
+  const save = (l) => { const s = JSON.stringify(clean(l).slice(0, 12)); try { if (app) app.saveComputers(s); else localStorage.setItem(KEY, s); } catch {} };
+  const merge = (more) => { const l = list(); for (const c of clean(more)) { const i = l.findIndex((x) => x.origin === c.origin); if (i < 0) l.push(c); else if (c.last > l[i].last) l[i] = c; } save(l); };
+  try { const m = /[#&]mc=([^&]*)/.exec(location.hash); if (m) { merge(JSON.parse(decodeURIComponent(m[1]))); history.replaceState(null, '', location.pathname + location.search); } } catch {}
   const here = location.origin + location.pathname + '?t=' + encodeURIComponent(key);
   function remember(name) {
-    const l = list().filter((c) => c.url !== here && c.origin !== location.origin);
-    l.unshift({ url: here, origin: location.origin, name: name || location.host, last: Date.now() }); save(l);
+    const l = list();
+    const old = l.find((c) => c.origin === location.origin);
+    const rest = l.filter((c) => c.origin !== location.origin);
+    rest.unshift({ url: here, origin: location.origin, name: name || (old && old.name !== location.host ? old.name : location.host), last: Date.now() }); save(rest);
   }
   remember();
   // The computer's own name, when the page learns it.
@@ -70,9 +81,27 @@ body.lowdata #conv .out::after { content: attr(data-more); font-size: 11px; colo
   ACT.computers = () => {
     const l = list();
     sheet('<h3>' + esc(t('My computers')) + '</h3><div class="desc">' + esc(t('Every computer this phone opened Mirror for Claude from. Open one to switch to it.')) + '</div><div class="list">' +
-      l.map((c, i) => '<div class="hit"><b>' + esc(c.name) + '</b>' + (c.origin === location.origin ? ' <small>(' + esc(t('this one')) + ')</small>' : '') + '<small>' + esc(new Date(c.last).toLocaleString()) + '</small><div class="row">' + (c.origin === location.origin ? '' : '<a class="btn main" href="' + esc(c.url) + '">' + esc(t('Open')) + '</a>') + '<button class="btn" data-forget="' + i + '">' + esc(t('Forget')) + '</button></div></div>').join('') +
-      '</div><div class="row sticky"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+      l.map((c, i) => '<div class="hit"><b>' + esc(c.name) + '</b>' + (c.origin === location.origin ? ' <small>(' + esc(t('this one')) + ')</small>' : '') + '<small>' + esc(new Date(c.last).toLocaleString()) + '</small><div class="row">' + (c.origin === location.origin ? '' : '<a class="btn main" data-computer="' + i + '" href="' + esc(c.url) + '">' + esc(t('Open')) + '</a>') + (c.origin === location.origin ? '' : '<button class="btn" data-forget="' + i + '">' + esc(t('Forget')) + '</button>') + '</div></div>').join('') +
+      '</div><div class="desc">' + esc(t('Add a computer: paste the link from its phone window.')) + '</div><div class="row"><input id="mcAdd" type="url" autocomplete="off" placeholder="http://…/?t=…" style="flex:1;min-width:0"><button class="btn" id="mcAddGo">' + esc(t('Add')) + '</button></div><div class="desc" id="mcSay" role="status"></div>' +
+      '<div class="row sticky"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
   };
-  document.addEventListener('click', (e) => { const f = e.target.closest && e.target.closest('[data-forget]'); if (!f) return; const l = list(); l.splice(Number(f.dataset.forget), 1); save(l); ACT.computers(); });
+  document.addEventListener('click', (e) => {
+    const f = e.target.closest && e.target.closest('[data-forget]');
+    if (f) { const l = list(); l.splice(Number(f.dataset.forget), 1); save(l); ACT.computers(); return; }
+    const o = e.target.closest && e.target.closest('[data-computer]');
+    if (o) {   // the app switches itself (its alerts follow); a browser takes the list along
+      const c = list()[Number(o.dataset.computer)]; if (!c) return;
+      e.preventDefault();
+      if (app && app.openComputer) app.openComputer(c.url); else location.href = c.url + '#mc=' + encodeURIComponent(JSON.stringify(list()));
+      return;
+    }
+    if (e.target.id === 'mcAddGo') {
+      const box = document.getElementById('mcAdd'); const say = document.getElementById('mcSay'); const v = (box.value || '').trim();
+      if (!okUrl(v)) { say.textContent = t('That is not a Mirror for Claude link. Copy it from the phone window on that computer.'); return; }
+      const u = new URL(v);
+      if (u.origin === location.origin) { say.textContent = t('That is this computer.'); return; }
+      merge([{ url: u.origin + u.pathname + '?t=' + u.searchParams.get('t'), name: u.host, last: Date.now() }]); ACT.computers();
+    }
+  });
   window.mirrorDevices = { list, remember, wide };
 })();

@@ -313,10 +313,23 @@ public class MainActivity extends Activity {
     /** What the page may ask the app (window.ClaudeRemoteApp). */
     final class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
-        @JavascriptInterface public String version() { return "1.2"; }
+        @JavascriptInterface public String version() { return "1.4"; }
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
         @JavascriptInterface public void addWidget() { runOnUiThread(MainActivity.this::addWidget); }
+        /** My computers: one list for every computer the app opened (the page's own storage is per computer). */
+        @JavascriptInterface public String computers() { return Store.computers(MainActivity.this); }
+        @JavascriptInterface public void saveComputers(String json) { Store.saveComputers(MainActivity.this, json); }
+        /** Switch to another computer as its QR code would: its link, its alerts. */
+        @JavascriptInterface public void openComputer(String link) {
+            if (!Store.valid(link)) return;
+            runOnUiThread(() -> {
+                boolean changed = !link.trim().equals(Store.link(MainActivity.this));
+                keep(link);
+                if (changed && AlertService.running) AlertService.restart(MainActivity.this);
+                start();
+            });
+        }
         @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
         /** The player page hands over its copy of the mini games (for the waiting screen). */
         @JavascriptInterface public void keepGames(String html) {

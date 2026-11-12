@@ -24,6 +24,7 @@ const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -212,7 +213,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`);
     await stopServer();
     // No leftovers: the app is connected to the REAL player again (as before the test).
-    try { const back = await require('./phone_restore.js').restore(adb); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
+    try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
     setTimeout(() => { try { fs.rmSync(work, { recursive: true, force: true }); } catch {} }, 500);
     console.log(`remember: ${checks} checks, ${fails} failed`);
     process.exitCode = fails ? 1 : 0;

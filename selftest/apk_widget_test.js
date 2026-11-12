@@ -21,6 +21,7 @@ const PKG = 'com.mirrorforclaude.remote';
 const TILE = `${PKG}/.StatusTile`;
 const apk = path.resolve(process.argv[2] || path.join(root, 'dist', fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()));
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -102,7 +103,6 @@ function relay(target) {
   if (!awake) { console.log('SKIP  the phone is asleep or locked; unlock it and run again (the test never unlocks it)'); return; }
   const xiaomi = /xiaomi|redmi|poco/i.test(sh('getprop ro.product.manufacturer') + sh('getprop ro.product.brand'));
   note(`phone: Android ${sh('getprop ro.build.version.release').trim()}, ${sh('getprop ro.product.model').trim()}${xiaomi ? ' (MIUI)' : ''}`);
-  const opBefore = xiaomi ? (/MIUIOP\(10017\): (\w+)/.exec(sh(`appops get ${PKG} 10017`)) || [])[1] || '' : '';
   const tileBefore = sh('settings get secure sysui_qs_tiles').trim();
   const widgetsBefore = widgetCount();
   let placedWidget = false;
@@ -239,13 +239,12 @@ function relay(target) {
     sh('cmd statusbar collapse');
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`);
     sh(`dumpsys deviceidle whitelist -${PKG}`);
-    if (xiaomi && opBefore) sh(`appops set ${PKG} 10017 ${opBefore === 'allow' ? 'allow' : opBefore}`);
     if (!/StatusTile/.test(tileBefore)) sh(`cmd statusbar remove-tile ${TILE}`);
     if (placedWidget) note('the widget the test placed stays on the home screen (long-press it and tap Remove to take it off)');
     if (rl) { rl.cut(); run(['reverse', '--remove', `tcp:${rl.port}`]); }
     server.kill();
     sh('input keyevent KEYCODE_HOME');
-    try { const back = await require('./phone_restore.js').restore(adb); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
+    try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
     console.log(`\n${checks - fails}/${checks} passed${fails ? `, ${fails} FAILED` : ''}`);
     process.exitCode = fails ? 1 : 0;
     setTimeout(() => process.exit(), 500);

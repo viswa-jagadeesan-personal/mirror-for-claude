@@ -23,6 +23,7 @@ const { connect } = require('./web_visual.js');
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'app-games-'));
 require('./cleanup.js')(work);
 const outDir = path.resolve(process.argv[2] || path.join(work, 'shots'));
@@ -219,7 +220,7 @@ async function main() {
     run(['forward', '--remove', `tcp:${devPort}`]);
     endServer(); await netDown();
     // Back on the person's real player, as before the test.
-    try { const r = await require('./phone_restore.js').restore(adb); console.log(`${r.ok ? 'ok  ' : 'NOTE'}  afterwards: ${r.how}`); if (!r.ok) fails++; } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); fails++; }
+    try { const r = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${r.ok ? 'ok  ' : 'NOTE'}  afterwards: ${r.how}`); if (!r.ok) fails++; } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); fails++; }
   }
 }
 

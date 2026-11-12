@@ -55,7 +55,25 @@ async function restore(adb) {
   return { ok: false, how: 'the app did not show the player (is the phone on the same Wi-Fi as this computer?)' };
 }
 
-module.exports = { restore, realLink };
+// The app's MIUI switches as the user left them (10017 Home screen shortcuts, needed to add
+// the widget; 10008 Autostart). Wiping the app (pm clear) resets them to "ask", so every app
+// test takes this snapshot first and restore() puts them back (2026-11-12: a test run left
+// Home screen shortcuts reset after the user had it allowed).
+const MIUI_OPS = [10017, 10008];
+function snapshot(adb) {
+  const out = {};
+  for (const op of MIUI_OPS) {
+    const r = spawnSync(adb, ['shell', `appops get ${PKG} ${op}`], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    const m = new RegExp(`MIUIOP\\(${op}\\): (\\w+)`).exec(r.stdout || '');
+    if (m) out[op] = m[1];
+  }
+  return out;
+}
+function putBack(adb, before) {
+  for (const [op, mode] of Object.entries(before || {})) spawnSync(adb, ['shell', `appops set ${PKG} ${op} ${mode}`], { timeout: 15000, windowsHide: true });
+}
+
+module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); return r; }, realLink, snapshot, putBack };
 if (require.main === module) {
   const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
   restore(adb).then((r) => { console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });

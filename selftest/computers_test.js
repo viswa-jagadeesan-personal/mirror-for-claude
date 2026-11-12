@@ -113,6 +113,7 @@ async function browserPart() {
 // ---------------------------------------------------------------- the phone app
 const PKG = 'com.mirrorforclaude.remote';
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const arun = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (arun(['shell', cmd]).stdout || '');
 const notes = () => { const out = sh('dumpsys notification --noredact'); return out.split(/\n\s*NotificationRecord\(/).slice(1).filter((b) => b.includes(`pkg=${PKG}`)).map((b) => ((/android\.title=(?:String|SpannableString) \(([^\n]*)\)/.exec(b) || [])[1] || '') + ' | ' + ((/android\.text=(?:String|SpannableString) \(([^\n]*)\)/.exec(b) || [])[1] || '')); };
@@ -179,7 +180,7 @@ async function phonePart() {
     for (const c of [A, B]) if (c.port) arun(['reverse', '--remove', `tcp:${c.port}`]);
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`); sh(`dumpsys deviceidle whitelist -${PKG}`);
     sh('input keyevent KEYCODE_HOME');
-    try { const back = await require('./phone_restore.js').restore(adb); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
+    try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }
   }
 }
 

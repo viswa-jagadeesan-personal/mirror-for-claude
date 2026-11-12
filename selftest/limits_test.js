@@ -86,6 +86,24 @@ const server = http.createServer((req, res) => {
   fs.writeFileSync(path.join(bridge, 'limits_try.txt'), `${new Date(Date.now() - 6 * 60000).toISOString()} fail HTTP 401`);
   ok = await limits.tick(bridge);
   check('after a failure: waits 15 minutes, not 5', ok === false && calls.length === 0);
+  // No internet (2026-11-13): the request never reached the server, so again after a minute.
+  {
+    const keepUrl = process.env.MINI_PLAYER_LIMITS_URL;
+    const net = require('net'); const closed = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+    delete require.cache[require.resolve('../limits.js')];
+    process.env.MINI_PLAYER_LIMITS_URL = `http://127.0.0.1:${closed}/api/oauth/usage`;
+    const off = require('../limits.js');
+    reset(); login();
+    ok = await off.tick(bridge);
+    const tryTxt = fs.readFileSync(path.join(bridge, 'limits_try.txt'), 'utf8');
+    check('no internet: the failure is marked "offline"', ok === false && /fail offline/.test(tryTxt), tryTxt);
+    fs.writeFileSync(path.join(bridge, 'limits_try.txt'), `${new Date(Date.now() - 70000).toISOString()} fail offline connect ECONNREFUSED`);
+    check('no internet: asked again after a minute (not 15)', require('../limits.js') === off && (await (async () => { process.env.MINI_PLAYER_LIMITS_URL = keepUrl; delete require.cache[require.resolve('../limits.js')]; const back = require('../limits.js'); calls = []; await back.tick(bridge); return calls.length === 1; })()), fs.readFileSync(path.join(bridge, 'limits_try.txt'), 'utf8'));
+    fs.writeFileSync(path.join(bridge, 'limits_try.txt'), `${new Date(Date.now() - 70000).toISOString()} fail HTTP 429`);
+    calls = []; ok = await require('../limits.js').tick(bridge);
+    check('the server said no: still waits 15 minutes', ok === false && calls.length === 0);
+    if (keepUrl === undefined) delete process.env.MINI_PLAYER_LIMITS_URL; else process.env.MINI_PLAYER_LIMITS_URL = keepUrl;
+  }
   answer = { status: 200, body: 'not json' };
   fs.writeFileSync(path.join(bridge, 'limits_try.txt'), `${new Date(Date.now() - 16 * 60000).toISOString()} fail x`);
   ok = await limits.tick(bridge);

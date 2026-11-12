@@ -49,7 +49,8 @@ function notes() {
   return list;
 }
 const noteWith = (re) => notes().find((n) => re.test(n.title + ' | ' + n.text));
-const screen = () => (run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || '').replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+// MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
+const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';
 const resumed = () => front() === PKG;
 const serviceUp = () => /isForeground=true/.test(sh(`dumpsys activity services ${PKG}/.AlertService`));
@@ -171,15 +172,19 @@ function relay(target) {
     await sleep(1500);
     let xml = screen();
     check('first run: the app opens in front', resumed(), front());
-    check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Mirror for Claude"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect"/), xml.slice(0, 400));
+    check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Mirror for Claude"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect( with the copied link)?"/), xml.slice(0, 400));
 
     const typeAndConnect = async (link) => {
-      xml = screen();
+      // A player link on the phone's clipboard adds a box at the top, which pushes the link
+      // box and Connect below the visible part: scrolled into view first (2026-11-13).
+      // Swipes inside the screen as it is now (the phone may be upright or sideways).
+      const seen = async (re) => { let x = screen(); for (let i = 0; i < 4 && !find(x, re); i++) { let w = 0, h = 0; for (const b of x.matchAll(/bounds="\[\d+,\d+\]\[(\d+),(\d+)\]"/g)) { w = Math.max(w, +b[1]); h = Math.max(h, +b[2]); } if (!w || !h) { w = 1080; h = 2340; } sh(`input swipe ${w >> 1} ${Math.round(h * 0.8)} ${w >> 1} ${Math.round(h * 0.3)} 300`); await sleep(500); x = screen(); } return x; };
+      xml = await seen(/class="android\.widget\.EditText"/);
       const box = find(xml, /class="android\.widget\.EditText"/);
       tap(box); await sleep(300);
       sh('input keyevent KEYCODE_MOVE_END'); sh(`input keyevent ${Array(90).fill('KEYCODE_DEL').join(' ')}`);
       sh(`input text '${link}'`); sh('input keyevent KEYCODE_BACK'); await sleep(400);
-      tap(find(screen(), /text="Connect"/));
+      tap(find(await seen(/text="Connect"/), /text="Connect"/));   // the button for the typed link, not the copied one
     };
     await typeAndConnect('http://example.com/nokey'); await sleep(800);
     xml = screen();

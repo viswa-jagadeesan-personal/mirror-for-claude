@@ -24,6 +24,7 @@ const { execFileSync } = require('child_process');
 
 const EVERY_MS = 5 * 60 * 1000;
 const AFTER_FAIL_MS = 15 * 60 * 1000;
+const AFTER_OFFLINE_MS = Number(process.env.MIRROR_LIMITS_OFFLINE_MS || 60 * 1000);   // no internet: again after a minute
 const STALE_MS = 6 * 3600 * 1000;    // older than this = not shown
 const URL_ = process.env.MINI_PLAYER_LIMITS_URL || 'https://api.anthropic.com/api/oauth/usage';
 
@@ -98,7 +99,10 @@ function due(bridge) {
   try { const t = fs.readFileSync(path.join(bridge, 'limits_try.txt'), 'utf8'); last = Date.parse(t.slice(0, 24)) || 0; failed = t.includes('fail'); } catch {}
   const age = Date.now() - last;
   if (age < 20000) return false;                       // another player asked just now
-  if (age >= (failed ? AFTER_FAIL_MS : EVERY_MS)) return true;
+  // No internet (the request never reached the server): again after a minute, so the bar is right
+  // soon after the internet is back (2026-11-13: it waited 15 min). The server said no: 15 min.
+  let offline = false; try { offline = fs.readFileSync(path.join(bridge, 'limits_try.txt'), 'utf8').includes('fail offline'); } catch {}
+  if (age >= (failed ? (offline ? AFTER_OFFLINE_MS : AFTER_FAIL_MS) : EVERY_MS)) return true;
   const d = readJson(path.join(bridge, 'limits.json'));  // a limit reset since: ask again
   const passed = (w) => w && w.resets_at && Date.parse(w.resets_at) < Date.now();
   return !!(d && (passed(d.seven_day) || passed(d.five_hour)));
@@ -113,7 +117,7 @@ function tick(bridge) {
   busy = true; mark('asking');
   return fetchLimits(tok)
     .then((d) => { write(bridge, d); mark('ok'); return true; })
-    .catch((e) => { mark(`fail ${String(e && e.message).slice(0, 60)}`); return false; })
+    .catch((e) => { const net = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ENETDOWN|socket hang up|timed? ?out/i.test(`${e && e.code} ${e && e.message}`); mark(`fail ${net ? 'offline ' : ''}${String(e && e.message).slice(0, 60)}`); return false; })
     .finally(() => { busy = false; });
 }
 

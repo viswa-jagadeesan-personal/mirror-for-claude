@@ -655,7 +655,8 @@ public class MainActivity extends Activity {
         }
         // Xiaomi / Redmi / POCO: MIUI's own "Autostart" switch is off for new apps and
         // blocks starting again after a phone restart or an update (seen on a Redmi 9 Power).
-        // MIUI also turns it OFF again at every app update (2026-11-12, measured), so the real
+        // It can be off again later (a phone reset, MIUI cleaning; an update resets only Home screen
+        // shortcuts, measured 2026-11-13), so the real
         // switch is read: asked again once per app version while it is off. Unreadable: asked once.
         Integer auto = isXiaomi() ? miuiOp(10008) : null;
         String askKey = auto == null ? "autostart" : "autostart_" + appVersion();

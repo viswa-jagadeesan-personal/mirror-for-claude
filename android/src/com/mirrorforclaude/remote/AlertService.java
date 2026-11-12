@@ -84,12 +84,24 @@ public class AlertService extends Service {
         running = true;
         worker = new Thread(this::loop, "claude-remote-alerts");
         worker.start();
+        // Back the moment a network is: Android says so, the wait between tries is cut short
+        // (2026-11-13: after 20 s without Wi-Fi it took 22 s to come back; the tries were 20 s apart).
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            netCb = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) { netBack = true; Thread w = worker; if (w != null && conn == null) w.interrupt(); }
+            };
+            if (cm != null && Build.VERSION.SDK_INT >= 24) cm.registerDefaultNetworkCallback(netCb);
+        } catch (Exception ignored) {}
     }
+    private android.net.ConnectivityManager.NetworkCallback netCb;
+    private volatile boolean netBack = false;
 
     @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
 
     @Override public void onDestroy() {
         stop = true; running = false;
+        try { android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class); if (cm != null && netCb != null) cm.unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
         HttpURLConnection c = conn; if (c != null) c.disconnect();
         if (worker != null) worker.interrupt();
         super.onDestroy();
@@ -134,6 +146,7 @@ public class AlertService extends Service {
                 HttpURLConnection c = conn; if (c != null) c.disconnect(); conn = null;
             }
             sleep(WAITS[Math.min(Math.max(fails - 1, 0), WAITS.length - 1)]);
+            if (netBack) { netBack = false; fails = 0; }   // a network came back: start again quickly
         }
     }
 
@@ -189,7 +202,9 @@ public class AlertService extends Service {
                 String id = c.optString("id"), st = c.optString("state"), was = before.get(id);
                 if (!first && was != null && !was.equals(st)) {
                     if ("failed".equals(st)) ring("Claude stopped", c.optString("title") + ": " + c.optString("activity", "an error"), id.hashCode() + 1000, quietNow, false);
-                    else if (("working".equals(was) || "compacting".equals(was)) && ("done".equals(st) || "waiting".equals(st))) ring("Claude finished", c.optString("title"), id.hashCode() + 2000, quietNow, false);
+                    // From any active state: also right after you answered its question or Allow box
+                    // (it was "approval" then, and finishing straight away did not ring; test found it).
+                    else if (("working".equals(was) || "compacting".equals(was) || "approval".equals(was)) && ("done".equals(st) || "waiting".equals(st))) ring("Claude finished", c.optString("title"), id.hashCode() + 2000, quietNow, false);
                 }
                 before.put(id, st);
             }

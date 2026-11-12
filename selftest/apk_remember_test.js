@@ -44,7 +44,8 @@ function notes() {
   return list;
 }
 const noteWith = (re) => notes().find((n) => re.test(n.title + ' | ' + n.text));
-const screen = () => (run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || '').replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+// MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
+const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 // The words on screen, for failure notes (MIUI prints a Java warning before the XML).
 const words = (xml) => [...new Set([...String(xml).matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]))].join(' | ');
 const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';

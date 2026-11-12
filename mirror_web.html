@@ -125,6 +125,8 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 .chat .grow { flex: 1 1 0; min-width: 0; }
 .chat .jump { font: 12px "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; color: var(--text); background: none; border: 0; border-radius: 3px; padding: 1px 3px; min-height: 18px; cursor: pointer; flex: none; }
 @media (hover: hover) { .chat .jump:hover { background: var(--pick); color: var(--link); } }
+.chat .del { color: var(--dim); background: none; border: 0; border-radius: 3px; padding: 1px 3px; min-height: 18px; cursor: pointer; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+@media (hover: hover) { .chat .del:hover { background: var(--pick); color: var(--red); } }
 .sig { text-align: center; width: 14px; font-size: 14px; flex: none; }
 .pill { font-size: 11px; padding: 2px 7px; border-radius: 3px; white-space: nowrap; flex: none; line-height: normal; }
 .st-approval { color: var(--approval); } .st-working { color: var(--working); } .st-compacting { color: var(--compacting); }
@@ -334,7 +336,7 @@ body.nudge { animation: nudge .45s; }
 .mbox.ready .go { background: var(--orange); }
 /* Phones and touch screens: buttons big enough for a finger (28 px). */
 @media (pointer: coarse) {
-  .icon, .listbar .fold, .chat .jump, .mbox .plus, button.tool-ico, .mbox .go { min-width: 28px; min-height: 28px; }
+  .icon, .listbar .fold, .chat .jump, .chat .del, .mbox .plus, button.tool-ico, .mbox .go { min-width: 28px; min-height: 28px; }
   header { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
   .mbox .bottom { gap: 6px; }
   .listbar button { min-height: 24px; }
@@ -526,7 +528,7 @@ function drawChats() {
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
       '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(tAct(c.activity)) : '') + '</span></span><span class="grow"></span>' +
-      pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="Bring this chat&#39;s window to the front" aria-label="Bring this chat&#39;s window to the front">&gt;_</button>' : '') + '</div>' +
+      pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="Bring this chat&#39;s window to the front" aria-label="Bring this chat&#39;s window to the front">&gt;_</button>' : '') + (/^(working|approval|compacting)$/.test(c.state) || c.sample ? '' : '<button class="del" data-del="' + esc(c.path) + '" title="' + esc(t('Delete this chat for good')) + '" aria-label="' + esc(t('Delete this chat for good')) + '"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 3.2h8M4.6 3.2V2h2.8v1.2M3.2 3.2l.6 7h4.4l.6-7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>') + '</div>' +
       // Helper agents and background commands still running, as a small tree.
       (c.helpers || []).map((x) => '<div class="helper" title="' + (x.kind === 'agent' ? 'Helper agent' : 'Command running in the background') + '">↳ <span class="k">' + (x.kind === 'agent' ? 'Agent' : 'Background') + '</span> ' + esc(x.text) + '</div>').join('');
   }
@@ -1150,6 +1152,16 @@ document.addEventListener('click', async (e) => {
   if (lg) { store.set('lang', lg.dataset.lang); LANG = pickLang(lg.dataset.lang); applyLanguage(); closeSheet(); setPrefs(); toast(LANGS[LANG]); return; }
   const unq = e.target.closest('[data-unqueue]');
   if (unq) { const r = await post('/outbox', { cancel: unq.dataset.unqueue }); toast(r.ok ? t('It will not be sent') : r.error); return; }
+  // Delete a chat for good (asked first; cannot be undone).
+  const dl = e.target.closest('[data-del]');
+  if (dl) {
+    e.stopPropagation();
+    const c = (S && S.chats || []).find((x) => x.path === dl.dataset.del);
+    if (!confirm(t('Delete this chat for good?') + '\n\n"' + (c ? c.title : '') + '"\n\n' + t('Its whole conversation is removed from this computer. This cannot be undone.'))) return;
+    const r = await post('/deletechat', { path: dl.dataset.del });
+    toast(r.ok ? t('Chat deleted') : t(r.error || 'Could not do it'));
+    return;
+  }
   const j = e.target.closest('[data-jump]');
   if (j) { e.stopPropagation(); const r = await post('/jump', { path: j.dataset.jump }); toast(r.ok ? 'Brought to the front (' + r.how + ')' : r.error); return; }
   const f =e.target.closest('[data-follow]');

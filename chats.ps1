@@ -348,7 +348,7 @@ $chatsRow = {
     $g = New-Object System.Windows.Controls.Grid
     $g.Margin = '0,1,0,1'; $g.Background = & $featBrush $(if ($mine) { '#FF37373D' } else { '#00000000' })
     $g.Cursor = 'Hand'; $g.Tag = "$($chat.path)"
-    foreach ($w in @('18', '*', 'Auto', 'Auto')) { $c = New-Object System.Windows.Controls.ColumnDefinition; $c.Width = $w; [void]$g.ColumnDefinitions.Add($c) }
+    foreach ($w in @('18', '*', 'Auto', 'Auto', 'Auto')) { $c = New-Object System.Windows.Controls.ColumnDefinition; $c.Width = $w; [void]$g.ColumnDefinitions.Add($c) }
     $sig = & $chatsSignal "$($chat.state)"
     $sig.HorizontalAlignment = 'Center'; $sig.VerticalAlignment = 'Center'
     [System.Windows.Controls.Grid]::SetColumn($sig, 0); [void]$g.Children.Add($sig)
@@ -374,6 +374,16 @@ $chatsRow = {
     $jump.ToolTip = Tr "Bring this chat's window to the front ($($chat.project))"
     $jump.Add_Click({ param($s, $e) $e.Handled = $true; try { & $chatsJump $s.Tag } catch { & $featNote "jump: $_" } })
     [System.Windows.Controls.Grid]::SetColumn($jump, 3); [void]$g.Children.Add($jump)
+    # Delete this chat for good (2026-11-13): asked first; not while Claude works in it.
+    if ("$($chat.state)" -notmatch '^(working|approval|compacting)$' -and -not $chat.sample) {
+        $del = New-Object System.Windows.Controls.Button
+        try { $del.Style = $window.FindResource('IconButton') } catch { }
+        $del.Content = [string][char]0xE74D; $del.FontFamily = 'Segoe MDL2 Assets'; $del.FontSize = 10; $del.Foreground = & $featBrush '#FF9A9A9A'
+        $del.Margin = '2,0,0,0'; $del.Padding = '3,0,3,0'; $del.Tag = $chat; $del.Name = 'ChatDelete'
+        $del.ToolTip = Tr 'Delete this chat for good'
+        $del.Add_Click({ param($s, $e) $e.Handled = $true; try { & $chatsDelete $s.Tag } catch { & $featNote "delete: $_" } })
+        [System.Windows.Controls.Grid]::SetColumn($del, 4); [void]$g.Children.Add($del)
+    }
     $g.ToolTip = "$($chat.title)`n$($chat.cwd)`n$(Tr "$($chat.tag)"): $(Tr "$($chat.activity)")"
     # Helper agents and background commands still running: counted on the
     # line, named in the tooltip.
@@ -735,6 +745,25 @@ $tinyTick = {
     if (-not $tinyWin.IsVisible) { $script:tinyKey = ''; & $tinyRender; $tinyWin.Show(); & $tinyPlace }
     & $tinyRender
     if ($script:tinyHoverAt -and ((Get-Date) - $script:tinyHoverAt).TotalMilliseconds -gt 350) { $script:tinyHoverAt = $null; & $tinyOpen $true }
+}
+
+# ---------------------------------------------------------------- delete a chat for good (2026-11-13)
+# Through chat_delete.js (shared with the browser and the terminal): only a record in
+# Claude's projects folder, never while Claude works in it; asked first.
+$chatsDelete = {
+    param($chat)
+    if (-not $chat) { return }
+    $text = "$(Tr 'Delete this chat for good?')`n`n""$($chat.title)""`n`n$(Tr 'Its whole conversation is removed from this computer. This cannot be undone.')"
+    if (-not (& $smartConfirm $text 'Delete chat')) { return }
+    if (-not $script:smartNode) { & $say 'Node.js was not found.'; return }
+    $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state "$($chat.state)" 2>$null
+    $r = $null; try { $r = "$out" | ConvertFrom-Json } catch { }
+    if ($r -and $r.ok) {
+        & $say 'Chat deleted'
+        if ("$($live.pinned)" -eq "$($chat.path)") { $live.pinned = $null }
+        $script:chatsList = @($script:chatsList | Where-Object { "$($_.path)" -ne "$($chat.path)" }); & $chatsRender
+    }
+    else { & $say $(if ($r) { "$($r.error)" } else { 'Could not do it' }) }
 }
 
 # ---------------------------------------------------------------- + New chat (2026-11-13)

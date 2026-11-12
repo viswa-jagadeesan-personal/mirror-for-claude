@@ -833,5 +833,16 @@
  "No chat to send to: pick one in the chat list.",
  "No chat to send the key to: pick one in the chat list.",
  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.",
- "Opening a new chat in VS Code..."
+ "Opening a new chat in VS Code...",
+ "Delete this chat for good",
+ "Delete this chat for good?",
+ "Its whole conversation is removed from this computer. This cannot be undone.",
+ "This cannot be undone.",
+ "Chat deleted",
+ "Delete chat",
+ "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.",
+ "That is not a chat record.",
+ "That chat is not on this computer any more.",
+ "Only Claude's own chat records can be deleted here.",
+ "That chat is not in the list any more."
 ]

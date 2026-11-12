@@ -273,6 +273,14 @@ $r = RigJson '$keep = $script:chatsList; $keepOpen = $script:chatsOpen; $keepG =
 Check 'groups: pinned first, then each project once with all its chats (shop, shop, blog)' ($r.seq -eq 'head:PINNED row:p1 head:SHOP row:s1 row:s2 head:BLOG row:b1') "$r"
 Check 'groups: no project headings when the setting is off' ($r.flat -eq 0) "$r"
 
+# Delete a chat for good (2026-11-13): a small button on idle rows only; asked first; No keeps it, Yes deletes it.
+$r = RigJson '$keep = $script:chatsList; $keepOpen = $script:chatsOpen; $mk = { param($n, $st) [pscustomobject]@{ path = "C:\rig-del\$n.jsonl"; id = $n; title = "Chat $n"; project = "p"; state = $st; rank = 3; cwd = "C:\p"; entrypoint = "claude-vscode"; changed = (Get-Date).ToString("o"); activity = "" } }; $script:chatsList = @((& $mk "idle" "done"), (& $mk "busy" "working"), (& $mk "ask" "approval")); $script:chatsOpen = $true; & $chatsRender; $has = @{}; foreach ($g in @($chatsStack.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] -and "$($_.Tag)" -like "*rig-del*" })) { $has[[IO.Path]::GetFileNameWithoutExtension("$($g.Tag)")] = [bool](@($g.Children | Where-Object { $_.Name -eq "ChatDelete" }).Count) }; $script:chatsList = $keep; $script:chatsOpen = $keepOpen; & $chatsRender; $has | ConvertTo-Json -Compress'
+Check 'delete: a small delete button on an idle chat only (not while working or asking)' ($r.idle -and -not $r.busy -and -not $r.ask) "$r"
+$r = RigJson '$d = Join-Path $projectsRoot "C--rig-delete"; [void][IO.Directory]::CreateDirectory($d); $f = Join-Path $d "victim.jsonl"; [IO.File]::WriteAllText($f, "{}"); $c = [pscustomobject]@{ path = $f; title = "Victim"; state = "done" }; $realConfirm = $smartConfirm; $smartConfirm = { param($t, $h) $false }; & $chatsDelete $c; $kept = Test-Path $f; $smartConfirm = { param($t, $h) $true }; $t0 = Get-Date; & $chatsDelete $c; $ms = [int]((Get-Date) - $t0).TotalMilliseconds; $gone = -not (Test-Path $f); $smartConfirm = $realConfirm; Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue; @{ kept = $kept; gone = $gone; ms = $ms; said = "$($ui.MessageStatus.Text)" } | ConvertTo-Json -Compress'
+Check 'delete: No keeps the chat' ($r.kept) "$r"
+Check 'delete: Yes deletes it and says so' ($r.gone -and $r.said -match 'deleted') "$r"
+Check "delete: done in $($r.ms) ms (one Node start included; under 1500)" ($r.ms -lt 1500) "$r"
+
 # Names under the message box's buttons (off by default, as in VS Code).
 $r = (Rig '"$($featLabels.Visibility)"').Trim()
 Check 'labels: button names are hidden by default' ($r -eq 'Collapsed') $r

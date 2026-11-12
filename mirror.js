@@ -304,6 +304,15 @@ function key(k) {
   else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(t('Following: {x}', { x: cut(chats[selected].title, 50) })); } }
   else if (k === 'n') { pinned = ''; say(t('Following the newest chat')); }
   else if (k === '+') { menu.run.newChat(); }   // + New chat (top bar of every player)
+  else if (k === 'X') {   // Delete the selected chat for good (asked first; cannot be undone)
+    const c = chats[selected];
+    if (!c || c.sample) say(t('No chat to send to: pick one in the chat list.'));
+    else menu.state.confirm = { text: `${t('Delete this chat for good?')} "${cut(c.title, 28)}" (y/n)  ${t('This cannot be undone.')}`, yes: () => {
+      const r = require('./chat_delete.js').remove({ projects, bridge, path: c.path, state: c.state });
+      say(r.ok ? t('Chat deleted') : t(r.error));
+      if (r.ok) { if (pinned === c.path) pinned = ''; try { chats = scanner.scan(); } catch {} if (selected >= chats.length) selected = Math.max(0, chats.length - 1); }
+    } };
+  }
   else if (k === 't') tiny = !tiny;
   else if (k === 'c') { folded = !folded; say(t(folded ? 'Chats minimized (c shows them)' : 'Chats shown')); }
   else if (k === 'L') { const all = Object.keys(lang.LANGS).filter((x) => x === 'en' || lang.words()[x]); LANG = all[(all.indexOf(LANG) + 1) % all.length]; t = translator(LANG); say(lang.LANGS[LANG]); }

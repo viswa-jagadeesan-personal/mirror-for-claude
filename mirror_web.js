@@ -976,6 +976,16 @@ async function main() {
       // Stop (Escape) or the next mode (Shift+Tab) in Claude's box, through the add-on.
       if (u.pathname === '/key') return sendJson(200, await sendKey(String(data.key || '')));
       if (u.pathname === '/newchat') return sendJson(200, await newChat());
+      // Delete a chat for good (2026-11-13): its record and side folder; never while Claude works in it.
+      // Irreversible, so not from the internet (computer and home Wi-Fi only); the page asks first.
+      if (u.pathname === '/deletechat') {
+        if (via === 'remote') return sendJson(200, { ok: false, error: REMOTE_ONLY_HERE });
+        const want = String(data.path || ''); const c = chats.find((x) => x.path === want);
+        if (!c) return sendJson(200, { ok: false, error: 'That chat is not in the list any more.' });
+        const r = require('./chat_delete.js').remove({ projects, bridge, path: want, state: c.state });
+        if (r.ok) { if (pinned === want) pinned = ''; lastScan = 0; note(`deleted a chat for good: ${r.deleted} (${via})`); }
+        return sendJson(200, r);
+      }
       // The shared settings (catalog.json): a phone may not change computer-only ones.
       if (u.pathname === '/settings' && data.test === 'ntfy') {
         if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself' });

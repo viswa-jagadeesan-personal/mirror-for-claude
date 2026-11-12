@@ -1252,7 +1252,18 @@
   "No chat to send to: pick one in the chat list.": "No hay chat al que enviar: elige uno en la lista.",
   "No chat to send the key to: pick one in the chat list.": "No hay chat al que enviar la tecla: elige uno en la lista.",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "No se conoce la carpeta de este chat, así que no se puede enviar con seguridad. Escríbelo en el propio chat.",
-  "Opening a new chat in VS Code...": "Abriendo un chat nuevo en VS Code..."
+  "Opening a new chat in VS Code...": "Abriendo un chat nuevo en VS Code...",
+  "Delete this chat for good": "Borrar este chat para siempre",
+  "Delete this chat for good?": "¿Borrar este chat para siempre?",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "Toda su conversación se elimina de este equipo. No se puede deshacer.",
+  "This cannot be undone.": "No se puede deshacer.",
+  "Chat deleted": "Chat borrado",
+  "Delete chat": "Borrar chat",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude está trabajando en este chat o espera tu respuesta. Detenlo primero y luego bórralo.",
+  "That is not a chat record.": "Eso no es un registro de chat.",
+  "That chat is not on this computer any more.": "Ese chat ya no está en este equipo.",
+  "Only Claude's own chat records can be deleted here.": "Aquí solo se pueden borrar los registros de chat de Claude.",
+  "That chat is not in the list any more.": "Ese chat ya no está en la lista."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2507,7 +2518,18 @@
   "No chat to send to: pick one in the chat list.": "Nenhum chat para enviar: escolha um na lista.",
   "No chat to send the key to: pick one in the chat list.": "Nenhum chat para enviar a tecla: escolha um na lista.",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "A pasta deste chat não é conhecida, então não dá para enviar com segurança. Digite no próprio chat.",
-  "Opening a new chat in VS Code...": "Abrindo um novo chat no VS Code..."
+  "Opening a new chat in VS Code...": "Abrindo um novo chat no VS Code...",
+  "Delete this chat for good": "Excluir este chat para sempre",
+  "Delete this chat for good?": "Excluir este chat para sempre?",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "Toda a conversa é removida deste computador. Não dá para desfazer.",
+  "This cannot be undone.": "Não dá para desfazer.",
+  "Chat deleted": "Chat excluído",
+  "Delete chat": "Excluir chat",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "O Claude está trabalhando neste chat ou esperando sua resposta. Pare primeiro e depois exclua.",
+  "That is not a chat record.": "Isso não é um registro de chat.",
+  "That chat is not on this computer any more.": "Esse chat não está mais neste computador.",
+  "Only Claude's own chat records can be deleted here.": "Aqui só podem ser excluídos os registros de chat do próprio Claude.",
+  "That chat is not in the list any more.": "Esse chat não está mais na lista."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3762,7 +3784,18 @@
   "No chat to send to: pick one in the chat list.": "Aucune discussion où envoyer : choisissez-en une dans la liste.",
   "No chat to send the key to: pick one in the chat list.": "Aucune discussion où envoyer la touche : choisissez-en une dans la liste.",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "Le dossier de cette discussion est inconnu : envoi impossible en toute sécurité. Tapez-le dans la discussion elle-même.",
-  "Opening a new chat in VS Code...": "Ouverture d’une nouvelle discussion dans VS Code..."
+  "Opening a new chat in VS Code...": "Ouverture d’une nouvelle discussion dans VS Code...",
+  "Delete this chat for good": "Supprimer définitivement cette discussion",
+  "Delete this chat for good?": "Supprimer définitivement cette discussion ?",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "Toute la conversation est supprimée de cet ordinateur. Impossible d’annuler.",
+  "This cannot be undone.": "Impossible d’annuler.",
+  "Chat deleted": "Discussion supprimée",
+  "Delete chat": "Supprimer la discussion",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude travaille dans cette discussion ou attend votre réponse. Arrêtez-le d’abord, puis supprimez-la.",
+  "That is not a chat record.": "Ce n’est pas un enregistrement de discussion.",
+  "That chat is not on this computer any more.": "Cette discussion n’est plus sur cet ordinateur.",
+  "Only Claude's own chat records can be deleted here.": "Seuls les enregistrements de discussion de Claude peuvent être supprimés ici.",
+  "That chat is not in the list any more.": "Cette discussion n’est plus dans la liste."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5017,7 +5050,18 @@
   "No chat to send to: pick one in the chat list.": "Kein Chat zum Senden: wähle einen in der Liste.",
   "No chat to send the key to: pick one in the chat list.": "Kein Chat für die Taste: wähle einen in der Liste.",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "Der Ordner dieses Chats ist unbekannt, daher kann nicht sicher gesendet werden. Tippe es im Chat selbst.",
-  "Opening a new chat in VS Code...": "Neuer Chat wird in VS Code geöffnet..."
+  "Opening a new chat in VS Code...": "Neuer Chat wird in VS Code geöffnet...",
+  "Delete this chat for good": "Diesen Chat endgültig löschen",
+  "Delete this chat for good?": "Diesen Chat endgültig löschen?",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "Das ganze Gespräch wird von diesem Computer entfernt. Das lässt sich nicht rückgängig machen.",
+  "This cannot be undone.": "Das lässt sich nicht rückgängig machen.",
+  "Chat deleted": "Chat gelöscht",
+  "Delete chat": "Chat löschen",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude arbeitet in diesem Chat oder wartet auf deine Antwort. Erst stoppen, dann löschen.",
+  "That is not a chat record.": "Das ist kein Chat-Protokoll.",
+  "That chat is not on this computer any more.": "Dieser Chat ist nicht mehr auf diesem Computer.",
+  "Only Claude's own chat records can be deleted here.": "Hier lassen sich nur Claudes eigene Chat-Protokolle löschen.",
+  "That chat is not in the list any more.": "Dieser Chat ist nicht mehr in der Liste."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6272,7 +6316,18 @@
   "No chat to send to: pick one in the chat list.": "送信先のチャットがありません: 一覧から選んでください。",
   "No chat to send the key to: pick one in the chat list.": "キーを送るチャットがありません: 一覧から選んでください。",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "このチャットのフォルダーが不明なため、安全に送信できません。チャット自体で入力してください。",
-  "Opening a new chat in VS Code...": "VS Code で新しいチャットを開いています..."
+  "Opening a new chat in VS Code...": "VS Code で新しいチャットを開いています...",
+  "Delete this chat for good": "このチャットを完全に削除",
+  "Delete this chat for good?": "このチャットを完全に削除しますか？",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "会話全体がこのコンピューターから削除されます。元に戻せません。",
+  "This cannot be undone.": "元に戻せません。",
+  "Chat deleted": "チャットを削除しました",
+  "Delete chat": "チャットを削除",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude がこのチャットで作業中か、あなたの回答を待っています。先に止めてから削除してください。",
+  "That is not a chat record.": "それはチャットの記録ではありません。",
+  "That chat is not on this computer any more.": "そのチャットはもうこのコンピューターにありません。",
+  "Only Claude's own chat records can be deleted here.": "ここで削除できるのは Claude 自身のチャット記録だけです。",
+  "That chat is not in the list any more.": "そのチャットはもう一覧にありません。"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7527,7 +7582,18 @@
   "No chat to send to: pick one in the chat list.": "没有可发送的聊天：请在列表中选择一个。",
   "No chat to send the key to: pick one in the chat list.": "没有可发送按键的聊天：请在列表中选择一个。",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "不知道此聊天的文件夹，无法安全发送。请在聊天本身中输入。",
-  "Opening a new chat in VS Code...": "正在 VS Code 中打开新聊天..."
+  "Opening a new chat in VS Code...": "正在 VS Code 中打开新聊天...",
+  "Delete this chat for good": "永久删除此聊天",
+  "Delete this chat for good?": "要永久删除此聊天吗？",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "整个对话将从这台电脑中删除。此操作无法撤销。",
+  "This cannot be undone.": "此操作无法撤销。",
+  "Chat deleted": "聊天已删除",
+  "Delete chat": "删除聊天",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude 正在此聊天中工作或在等你回答。请先停止，再删除。",
+  "That is not a chat record.": "那不是聊天记录。",
+  "That chat is not on this computer any more.": "这台电脑上已没有那个聊天。",
+  "Only Claude's own chat records can be deleted here.": "这里只能删除 Claude 自己的聊天记录。",
+  "That chat is not in the list any more.": "列表中已没有那个聊天。"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8782,7 +8848,18 @@
   "No chat to send to: pick one in the chat list.": "भेजने के लिए कोई चैट नहीं: सूची में से एक चुनें।",
   "No chat to send the key to: pick one in the chat list.": "कुंजी भेजने के लिए कोई चैट नहीं: सूची में से एक चुनें।",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "इस चैट का फ़ोल्डर पता नहीं है, इसलिए सुरक्षित रूप से नहीं भेजा जा सकता। चैट में ही लिखें।",
-  "Opening a new chat in VS Code...": "VS Code में नई चैट खुल रही है..."
+  "Opening a new chat in VS Code...": "VS Code में नई चैट खुल रही है...",
+  "Delete this chat for good": "यह चैट हमेशा के लिए हटाएँ",
+  "Delete this chat for good?": "क्या यह चैट हमेशा के लिए हटानी है?",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "इसकी पूरी बातचीत इस कंप्यूटर से हटा दी जाएगी। इसे वापस नहीं लाया जा सकता।",
+  "This cannot be undone.": "इसे वापस नहीं लाया जा सकता।",
+  "Chat deleted": "चैट हटाई गई",
+  "Delete chat": "चैट हटाएँ",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "Claude इस चैट में काम कर रहा है या आपके जवाब का इंतज़ार कर रहा है। पहले उसे रोकें, फिर हटाएँ।",
+  "That is not a chat record.": "यह चैट रिकॉर्ड नहीं है।",
+  "That chat is not on this computer any more.": "वह चैट अब इस कंप्यूटर पर नहीं है।",
+  "Only Claude's own chat records can be deleted here.": "यहाँ केवल Claude के अपने चैट रिकॉर्ड हटाए जा सकते हैं।",
+  "That chat is not in the list any more.": "वह चैट अब सूची में नहीं है।"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10037,6 +10114,17 @@
   "No chat to send to: pick one in the chat list.": "لا توجد محادثة للإرسال إليها: اختر واحدة من القائمة.",
   "No chat to send the key to: pick one in the chat list.": "لا توجد محادثة لإرسال المفتاح إليها: اختر واحدة من القائمة.",
   "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "مجلد هذه المحادثة غير معروف، لذا لا يمكن الإرسال بأمان. اكتبها في المحادثة نفسها.",
-  "Opening a new chat in VS Code...": "جارٍ فتح محادثة جديدة في VS Code..."
+  "Opening a new chat in VS Code...": "جارٍ فتح محادثة جديدة في VS Code...",
+  "Delete this chat for good": "حذف هذه المحادثة نهائيًا",
+  "Delete this chat for good?": "هل تريد حذف هذه المحادثة نهائيًا؟",
+  "Its whole conversation is removed from this computer. This cannot be undone.": "تُزال المحادثة كلها من هذا الكمبيوتر. لا يمكن التراجع عن ذلك.",
+  "This cannot be undone.": "لا يمكن التراجع عن ذلك.",
+  "Chat deleted": "تم حذف المحادثة",
+  "Delete chat": "حذف المحادثة",
+  "Claude is working in this chat or waiting for your answer. Stop it first, then delete it.": "يعمل Claude في هذه المحادثة أو ينتظر إجابتك. أوقفه أولًا ثم احذفها.",
+  "That is not a chat record.": "هذا ليس سجل محادثة.",
+  "That chat is not on this computer any more.": "لم تعد هذه المحادثة على هذا الكمبيوتر.",
+  "Only Claude's own chat records can be deleted here.": "يمكن هنا حذف سجلات محادثات Claude نفسه فقط.",
+  "That chat is not in the list any more.": "لم تعد هذه المحادثة في القائمة."
  }
 }

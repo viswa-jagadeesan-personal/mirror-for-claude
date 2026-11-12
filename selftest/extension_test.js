@@ -100,11 +100,35 @@ async function main() {
   await t.checkForRequest();
   const ack = JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8'));
   check('ext: this folder\'s request is taken (unfocused) and answered', !fs.existsSync(path.join(bridge, 'request.json')) && ack.id === 'r2' && ack.ok, JSON.stringify(ack));
-  fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'r3', text: '', cwd: path.join(work, 'elsewhere'), focusDelayMs: 5 }));
-  const old = new Date(Date.now() - 4000); fs.utimesSync(path.join(bridge, 'request.json'), old, old);
+  // Another project's request is never typed here (2026-11-12: a real one landed in another project's chat).
+  vscode.window.state.focused = true;
+  fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'r4', text: 'x', cwd: path.join(work, 'elsewhere'), submit: true, focusDelayMs: 5 }));
   await t.checkForRequest();
-  check('ext: an old request nobody took is taken by any window (never lost)', !fs.existsSync(path.join(bridge, 'request.json')) && JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8')).id === 'r3');
-  check('ext: the diary notes what happened', /request r2: done/.test(fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8')));
+  check('ext: a FOCUSED window leaves another folder\'s fresh request alone', fs.existsSync(path.join(bridge, 'request.json')));
+  vscode.window.state.focused = false;
+  fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'r3', text: 'x', cwd: path.join(work, 'elsewhere'), submit: true, focusDelayMs: 5 }));
+  const old = new Date(Date.now() - 4000); fs.utimesSync(path.join(bridge, 'request.json'), old, old);
+  order.length = 0;
+  await t.checkForRequest();
+  let a3 = JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8'));
+  check('ext: a folder no window has: answered with a plain error, nothing typed or pressed', !fs.existsSync(path.join(bridge, 'request.json')) && a3.id === 'r3' && !a3.ok && /No VS Code window has this chat's folder open/.test(a3.error) && !order.length, JSON.stringify(a3) + ' ' + order.join(' > '));
+  // A folder opened through a junction / link is the same folder (the Desktop's "Claude Mini Player").
+  const link = path.join(work, 'desk-link');
+  fs.mkdirSync(projectDir, { recursive: true });   // a real folder, as an open project is
+  let linked = false; try { fs.symlinkSync(projectDir, link, process.platform === 'win32' ? 'junction' : 'dir'); linked = true; } catch {}
+  if (linked) {
+    fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'r5', text: '', cwd: link, focusDelayMs: 5 }));
+    await t.checkForRequest();
+    a3 = JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8'));
+    check('ext: a chat folder reached through a junction is taken by the window with the real folder', !fs.existsSync(path.join(bridge, 'request.json')) && a3.id === 'r5' && a3.ok, JSON.stringify(a3));
+  }
+  // No folder named (the Windows player): an old request is still taken by any window, never lost.
+  fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'r6', text: '', focusDelayMs: 5 }));
+  fs.utimesSync(path.join(bridge, 'request.json'), old, old);
+  await t.checkForRequest();
+  a3 = JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8'));
+  check('ext: a request without a folder that nobody took is taken by any window (never lost)', !fs.existsSync(path.join(bridge, 'request.json')) && a3.id === 'r6' && a3.ok, JSON.stringify(a3));
+  check('ext: the diary notes what happened', /request r2: done/.test(fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8')) && /request r3: no VS Code window has/.test(fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8')));
 }
 
 main().catch((e) => { fails++; console.log(`FAIL  ext: crashed -> ${e.stack}`); }).finally(() => {

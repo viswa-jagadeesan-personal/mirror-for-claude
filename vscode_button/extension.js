@@ -204,7 +204,10 @@ async function deliver(request, tools) {
 // focused or not.
 function ownsFolder(cwd) {
   if (!cwd) return false;
-  const norm = (p) => { let s = path.resolve(String(p)).replace(/[\\/]+$/, ''); if (process.platform !== 'linux') s = s.toLowerCase(); return s; };
+  // Real paths: a folder opened through a junction or link (the Desktop's "Claude Mini Player")
+  // is the same folder as the chat's own (2026-11-12: compared as text they differed, and the
+  // message went to another project's window).
+  const norm = (p) => { let s = path.resolve(String(p)); try { s = fs.realpathSync.native(s); } catch {} s = s.replace(/[\\/]+$/, ''); if (process.platform !== 'linux') s = s.toLowerCase(); return s; };
   const want = norm(cwd);
   return (vscode.workspace.workspaceFolders || []).some((f) => {
     if (f.uri.scheme !== 'file') return false;
@@ -225,11 +228,15 @@ async function checkForRequest() {
     // half written: next round
     if (age < 1000) return;
   }
-  // The window with the chat's folder answers; else the focused window; if
-  // none of those takes it after a moment, any window may answer, so the
-  // message is not lost.
+  // A request naming the chat's folder goes ONLY to a window that has it open: typing it
+  // into another project's chat is worse than not sending (2026-11-12: a test message
+  // landed in another project's chat). If no window has it after a moment, one window
+  // answers with a plain error and types nothing. Without a folder (the Windows player):
+  // the focused window, else any window after a moment, so the message is not lost.
   const mine = ownsFolder(mirror.cwd);
-  if (!mine && !vscode.window.state.focused && age < 2500) return;
+  const wrongWindow = !!mirror.cwd && !mine;
+  if (wrongWindow && age < 2500) return;
+  if (!mirror.cwd && !vscode.window.state.focused && age < 2500) return;
 
   // Take the request by renaming it; only one window can win this.
   const taken = path.join(bridgeDir, `request.${process.pid}.taken`);
@@ -244,6 +251,11 @@ async function checkForRequest() {
   try {
     const request = JSON.parse(fs.readFileSync(taken, 'utf8').replace(/^﻿/, ''));
     id = request.id;
+    if (wrongWindow) {
+      log(`request ${id}: no VS Code window has ${request.cwd} open; nothing typed`);
+      fs.writeFileSync(ackFile(), JSON.stringify({ id, ok: false, error: `No VS Code window has this chat's folder open (${request.cwd}). Open that folder in VS Code and send again.` }));
+      return;
+    }
     await deliver(request);
     fs.writeFileSync(ackFile(), JSON.stringify({ id, ok: true }));
     log(`request ${id}: done`);

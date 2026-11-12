@@ -116,7 +116,7 @@ const busy = (id, title) => write(id, [U(title, 1), A(0.5, 'tool_use', [{ type: 
 busy('alpha', 'Make the phone app ring');
 busy('beta', 'Translate the settings page');
 
-const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MIRROR_DOWNLOADS: path.join(work, 'dl') };
+const env = { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MIRROR_DOWNLOADS: path.join(work, 'dl') };
 const hookEnv = { ...env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: '60000' };
 const runHook = (file, input) => new Promise((resolve) => { const h = spawn(process.execPath, [path.join(root, file)], { env: hookEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); let out = ''; h.stdout.on('data', (d) => { out += d; }); h.on('exit', () => resolve(out)); h.stdin.end(JSON.stringify(input)); });
 const request = (port, p, opts = {}) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port, path: p, method: opts.method || 'GET', headers: opts.headers || {} }, (res) => { const parts = []; res.on('data', (d) => parts.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) })); }); r.on('error', (e) => resolve({ status: 0, body: Buffer.from(String(e)) })); r.end(opts.body ? JSON.stringify(opts.body) : undefined); });
@@ -294,7 +294,7 @@ function relay(target) {
     await new Promise((res) => fake.listen(0, '127.0.0.1', res)); fakePort = fake.address().port;
     run(['reverse', `tcp:${fakePort}`, `tcp:${fakePort}`]);
     sh(`am start -W -a android.intent.action.VIEW -d 'clauderemote://open?u=${encodeURIComponent(`http://127.0.0.1:${fakePort}/?t=${fakeKey}`)}' ${PKG}`);
-    check('new address: an old link opened, the stream named the new one, the app moved to it', !!(await waitFor(() => /Make the phone app ring/.test(screen()), 20000, 500)));
+    check('new address: an old link opened, the stream named the new one, the app moved to it', !!(await waitFor(() => /Make the phone app ring|Translate the settings page/.test(screen()), 20000, 500)), JSON.stringify({ front: front(), words: [...screen().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).slice(0, 12), link: sh(`dumpsys activity services ${PKG}/.AlertService | grep -c isForeground=true`).trim() }));
     check('new address: ... and the service connected to the new one', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)));
     sh('input keyevent KEYCODE_HOME'); await sleep(800);
 
@@ -324,7 +324,7 @@ function relay(target) {
         if (!resumed()) return false;
         const x = screen();
         if (hasText(x, 'One more switch on this phone')) { tap(find(x, /text="(Later|LATER)"/)); return false; }   // a cleared app asks again
-        return /Make the phone app ring/.test(x);
+        return /Make the phone app ring|Translate the settings page/.test(x);   // whichever made-up chat is newest by then
       }, 20000, 400);
       check('Chrome: one tap on "Open app" -> the app opens straight on the player (no link typing)', !!moved, front());
       note(`tap -> player in the app ${Date.now() - t} ms`);
@@ -423,7 +423,7 @@ function relay(target) {
         if (!resumed()) return false;
         const x = screen();
         if (hasText(x, 'One more switch on this phone')) { tap(find(x, /text="(Later|LATER)"/)); return false; }
-        return /Make the phone app ring/.test(x);
+        return /Make the phone app ring|Translate the settings page/.test(x);
       }, 25000, 400);
       check('scan: the QR link opens the app already connected (no paste, no tap)', !!scanned, front());
       note(`QR link -> player in the app ${Date.now() - t} ms`);

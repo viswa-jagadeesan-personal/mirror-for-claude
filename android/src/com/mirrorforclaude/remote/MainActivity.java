@@ -540,7 +540,17 @@ public class MainActivity extends Activity {
             int[] at = new int[2];
             frame.getLocationOnScreen(at);
             int hidden = Math.max(0, at[1] + frame.getHeight() - seen.bottom);
-            if (frame.getPaddingBottom() != hidden) frame.setPadding(0, 0, 0, hidden);
+            // Sideways: the camera hole's strip and a side navigation bar too (2026-11-13: the page
+            // ran 78 px into the camera strip, Chrome kept clear of it).
+            int left = Math.max(0, seen.left - at[0]), right = Math.max(0, at[0] + frame.getWidth() - seen.right);
+            if (Build.VERSION.SDK_INT >= 28) {
+                try {
+                    android.view.WindowInsets wi = frame.getRootWindowInsets();
+                    android.view.DisplayCutout dc = wi == null ? null : wi.getDisplayCutout();
+                    if (dc != null) { left = Math.max(left, dc.getSafeInsetLeft()); right = Math.max(right, dc.getSafeInsetRight()); }
+                } catch (Exception ignored) {}
+            }
+            if (frame.getPaddingBottom() != hidden || frame.getPaddingLeft() != left || frame.getPaddingRight() != right) frame.setPadding(left, 0, right, hidden);
         });
         setContentView(frame);
     }

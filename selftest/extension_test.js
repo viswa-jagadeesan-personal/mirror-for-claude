@@ -60,6 +60,17 @@ async function main() {
   await t.deliver({ id: 'a', text: 'Run the tests', submit: true, focusDelayMs: 5, pasteDelayMs: 5 }, tools);
   check('ext: submit -> window raised, Claude focused, text pasted, then Enter', order.join(' > ') === 'raise > claude-vscode.focus > editor.action.selectAll > editor.action.clipboardPasteAction > enter', order.join(' > '));
   check('ext: the text went through the clipboard', calls.includes('clip:Run the tests'));
+  // "+ New chat" (2026-11-13): window raised, Claude's own "Open in New Tab", nothing pasted or pressed.
+  order.length = 0; calls.length = 0;
+  let tNew = Date.now();
+  await t.deliver({ id: 'n1', text: '', newChat: true, focusDelayMs: 5 }, tools);
+  tNew = Date.now() - tNew;
+  check('ext: new chat -> window raised, Claude\'s "Open in New Tab", nothing pasted, no Enter', order.join(' > ') === 'raise > claude-vscode.editor.open' && !calls.some((c) => /^clip:|Paste|selectAll/.test(c)), order.join(' > '));
+  check(`ext: new chat is handled at once (${tNew} ms, under 200)`, tNew < 200, tNew);
+  vscode.window.state.focused = true; order.length = 0;
+  await t.deliver({ id: 'n2', text: '', newChat: true }, tools);
+  check('ext: new chat in a window already in front: not raised again', order.join(' > ') === 'claude-vscode.editor.open', order.join(' > '));
+  vscode.window.state.focused = false;
   await sleep(350);
   check('ext: the user\'s clipboard is given back', clip === 'what the user had copied', clip);
 

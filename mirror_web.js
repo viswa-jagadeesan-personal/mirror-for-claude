@@ -338,6 +338,24 @@ async function send(text) {
   return { ok: false, error: 'VS Code did not answer in time.' };
 }
 
+// "+ New chat" (top bar of every player): a fresh Claude chat in a new tab of the followed
+// chat's project window (Claude's own "Open in New Tab"); the open chat is not touched.
+async function newChat() {
+  if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
+  const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
+  if (!chat || !chat.cwd) return { ok: false, error: 'No project to open it in: pick a chat in the chat list first.' };
+  const id = `web-new-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  writeJson(file('request.json'), { id, text: '', newChat: true, cwd: chat.cwd });
+  const started = Date.now();
+  while (Date.now() - started < 8000) {
+    await new Promise((r) => setTimeout(r, 15));
+    const ack = readJson(file('ack.json'));
+    if (ack && ack.id === id) return ack.ok ? { ok: true, project: chat.project || '', ms: Date.now() - started } : { ok: false, error: ack.error || 'VS Code could not open it.' };
+  }
+  try { fs.unlinkSync(file('request.json')); } catch {}
+  return { ok: false, error: 'VS Code did not answer in time.' };
+}
+
 // Stop Claude (Escape) or switch its mode (Shift+Tab): the add-on puts the
 // cursor in Claude's box of the followed chat's window and presses the key.
 async function sendKey(key) {
@@ -957,6 +975,7 @@ async function main() {
       if (u.pathname === '/send') return sendJson(200, await send(data.text));
       // Stop (Escape) or the next mode (Shift+Tab) in Claude's box, through the add-on.
       if (u.pathname === '/key') return sendJson(200, await sendKey(String(data.key || '')));
+      if (u.pathname === '/newchat') return sendJson(200, await newChat());
       // The shared settings (catalog.json): a phone may not change computer-only ones.
       if (u.pathname === '/settings' && data.test === 'ntfy') {
         if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself' });

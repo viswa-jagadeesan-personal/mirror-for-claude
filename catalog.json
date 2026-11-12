@@ -134,6 +134,7 @@
     { "keys": "Ctrl+Alt+L", "label": "Meeting: captions, answers, summary", "in": ["win"] }
   ],
   "actions": [
+    { "id": "newChat", "place": "top", "label": "New chat in this project" },
     { "id": "chats", "place": "top", "label": "All chats: what each Claude chat is doing" },
     { "id": "smart", "place": "top", "label": "Smart menu: undo, hand-off note, search, export, weekly report, control room, preview, voice" },
     { "id": "settings", "place": "top", "label": "Settings" },

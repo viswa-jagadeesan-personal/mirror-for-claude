@@ -303,6 +303,7 @@ function key(k) {
   else if (k === '\x1b[B' || k === 'j') selected = Math.min(chats.length - 1, selected + 1);
   else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(t('Following: {x}', { x: cut(chats[selected].title, 50) })); } }
   else if (k === 'n') { pinned = ''; say(t('Following the newest chat')); }
+  else if (k === '+') { menu.run.newChat(); }   // + New chat (top bar of every player)
   else if (k === 't') tiny = !tiny;
   else if (k === 'c') { folded = !folded; say(t(folded ? 'Chats minimized (c shows them)' : 'Chats shown')); }
   else if (k === 'L') { const all = Object.keys(lang.LANGS).filter((x) => x === 'en' || lang.words()[x]); LANG = all[(all.indexOf(LANG) + 1) % all.length]; t = translator(LANG); say(lang.LANGS[LANG]); }

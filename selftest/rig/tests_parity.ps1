@@ -171,7 +171,8 @@ Check 'parity: Show the whole step opens all 30 lines' ($whole -eq '30|True') $w
 
 # ---- 8) the bars exactly as the Figma design (section 5): top bar, message box
 $barNow = RigT '(@($ui.CloseButton.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.IsVisible } | ForEach-Object { "$($_.Content)" })) -join " "'
-Check 'parity: top bar is exactly the design (chat list, Smart menu, settings, tiny, close)' ($barNow -eq "$([char]0x25A4) $([char]0x2630) $([char]0x2699) $([char]0x2013) $([char]0x2715)") $barNow
+# + New chat first (asked by the user on 2026-11-13, on top of the design).
+Check 'parity: top bar is exactly the design (+ new chat, chat list, Smart menu, settings, tiny, close)' ($barNow -eq "+ $([char]0x25A4) $([char]0x2630) $([char]0x2699) $([char]0x2013) $([char]0x2715)") $barNow
 $rowNow = RigT '(@($ui.BottomRow.Children | Where-Object { $_.IsVisible } | ForEach-Object { if ($_.Name) { $_.Name } else { "$($_.ToolTip)" } })) -join ","'
 $extra = @($rowNow -split ',' | Where-Object { $_ -and $_ -notin 'SendButton', 'ModeRow', 'AttachButton', 'SlashButton', 'TimeBox', 'ModelChip', 'MemoryButton' })
 Check 'parity: message box has only the design''s buttons (+, /, minutes, model, mode, send)' ($extra.Count -eq 0) "extra: $($extra -join ', ')"

@@ -552,6 +552,13 @@ $phaseFit = {
         $script:phaseCompact = $compact
         $phaseHolder.Content = if ($compact) { $script:phaseDot } else { $script:phaseFull }
     }
+    # A very narrow window: the + (new chat) gives way too, so the heading keeps its 90 px.
+    if ($chatsNewBtn) {
+        $plusW = if ($chatsNewBtn.Visibility -eq 'Visible') { $chatsNewBtn.ActualWidth } else { 0 }
+        $hide = $compact -and (($title.ActualWidth + $plusW) -lt 120)
+        $want = if ($hide) { 'Collapsed' } else { 'Visible' }
+        if ("$($chatsNewBtn.Visibility)" -ne $want) { $chatsNewBtn.Visibility = $want }
+    }
 }
 $phaseRender = {
     $state = & $phaseNow
@@ -730,6 +737,39 @@ $tinyTick = {
     if ($script:tinyHoverAt -and ((Get-Date) - $script:tinyHoverAt).TotalMilliseconds -gt 350) { $script:tinyHoverAt = $null; & $tinyOpen $true }
 }
 
+# ---------------------------------------------------------------- + New chat (2026-11-13)
+# A fresh Claude chat in a new tab of the followed chat's project window: the add-on runs
+# Claude's own "Open in New Tab" there (only that window, by the chat's folder). The answer
+# is read by a timer, so the window never waits.
+$chatsNewChat = {
+    $c = @($script:chatsList) | Where-Object { "$($_.path)" -eq "$($live.path)" } | Select-Object -First 1
+    if (-not $c -or -not "$($c.cwd)") { & $say (Tr 'No project to open it in: pick a chat in the chat list first.'); return }
+    $id = "win-new-$([DateTime]::UtcNow.Ticks)"
+    $req = Join-Path $dir 'bridge\request.json'
+    try { [System.IO.File]::WriteAllText("$req.tmp", (@{ id = $id; text = ''; newChat = $true; cwd = "$($c.cwd)" } | ConvertTo-Json -Compress)); Move-Item "$req.tmp" $req -Force }
+    catch { & $say (Tr 'Could not do it'); return }
+    $script:chatsNewWait = @{ id = $id; at = Get-Date; project = "$($c.project)" }
+    & $say 'Opening a new chat in VS Code...'   # at once; VS Code's answer replaces it
+    if (-not $script:chatsNewTimer) {
+        $script:chatsNewTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:chatsNewTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+        $script:chatsNewTimer.Add_Tick({
+            $w = $script:chatsNewWait; if (-not $w) { $script:chatsNewTimer.Stop(); return }
+            $ack = $null; try { $ack = Get-Content (Join-Path $dir 'bridge\ack.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
+            if ($ack -and "$($ack.id)" -eq $w.id) {
+                $script:chatsNewWait = $null; $script:chatsNewTimer.Stop()
+                if ($ack.ok) { & $say ((Tr 'New chat opened in VS Code ({x})') -replace '\{x\}', $w.project) } else { & $say "$($ack.error)" }
+            }
+            elseif (((Get-Date) - $w.at).TotalSeconds -gt 8) {
+                $script:chatsNewWait = $null; $script:chatsNewTimer.Stop()
+                Remove-Item (Join-Path $dir 'bridge\request.json') -ErrorAction SilentlyContinue
+                & $say (Tr 'VS Code did not answer in time.')
+            }
+        })
+    }
+    $script:chatsNewTimer.Start()
+}
+
 # ---------------------------------------------------------------- top bar buttons
 try {
     $chatsBar = $ui.CloseButton.Parent
@@ -737,6 +777,8 @@ try {
     $chatsBar.Children.Insert($chatsAt, (& $featIconButton ([char]0x2013) 'Shrink to a small bar (hover it to glance, click it to open)' { & $tinyShrink }))
     $chatsListBtn = & $featIconButton ([char]0x25A4) 'All chats: what each Claude chat is doing' { $script:chatsOpen = -not $script:chatsOpen; & $chatsRender }
     $chatsBar.Children.Insert(0, $chatsListBtn)
+    $chatsNewBtn = & $featIconButton '+' 'New chat in this project' { & $chatsNewChat }
+    $chatsBar.Children.Insert(0, $chatsNewBtn)
     $chatsBar.Children.Insert(0, $phaseHolder)
 }
 catch { & $featNote "chat buttons: $_" }

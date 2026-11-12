@@ -305,6 +305,7 @@ async function main() {
     // The welcome tour itself, at every size (light and dark): it shows on a first visit, fits on
     // screen with every button reachable, and Skip closes it for good.
     for (const size of sizes) for (const theme of [themes[2], themes[3]]) {
+      try { fs.unlinkSync(path.join(bridge, 'welcome.json')); } catch {}   // a really new user: nothing seen on this computer either
       await load(size, theme, "localStorage.removeItem('mirror.welcomed');");
       await sleep(700);
       const r = await run(`(() => { const t = document.getElementById('tour'); if (!t) return { none: true }; const vw = innerWidth, vh = innerHeight;

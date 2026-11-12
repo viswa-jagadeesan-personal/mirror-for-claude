@@ -51,9 +51,10 @@ const REACH = String(async function reach(cat, view) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const menuHas = (id) => !!document.querySelector('.menu [data-menu="' + id + '"]');
   const out = {};
-  // The bars as in the design: top bar = chat list, Smart menu, settings, tiny, close; nothing extra.
+  // The bars as in the design: top bar = chat list, Smart menu, settings, tiny, close; nothing extra,
+  // plus the + New chat the user asked for on 2026-11-13 (first, before the chat list).
   const barNow = [...document.querySelectorAll('header button')].filter(vis).map((b) => b.dataset.act || b.id).join(' ');
-  out.__bar = view === 'tiny' || barNow === 'chats smart settings tiny close' ? 'ok' : '';
+  out.__bar = view === 'tiny' || barNow === 'newChat chats smart settings tiny close' ? 'ok' : '';
   out.__barIs = barNow;
   const boxNow = [...document.querySelectorAll('#send .bottom button, #send .bottom [role=button], #send .top button')].filter(vis).map((b) => b.dataset.act || b.id);
   out.__box = view === 'tiny' || boxNow.every((x) => ['attach', 'slash', 'model', 'mode', 'handsFree', 'meeting', 'mic', 'send', 'stop', 'bCtx'].includes(x)) ? 'ok' : '';

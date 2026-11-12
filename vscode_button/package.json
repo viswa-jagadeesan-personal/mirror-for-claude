@@ -2,7 +2,7 @@
   "name": "claude-mini-player",
   "displayName": "Mirror for Claude",
   "description": "Adds a Mirror button to the status bar that opens Mirror for Claude, and lets the player send messages to Claude in VS Code.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "local",
   "license": "UNLICENSED",
   "icon": "logo.png",

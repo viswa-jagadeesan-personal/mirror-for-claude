@@ -1245,7 +1245,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "En la app: menú Smart > Añadir el widget a la pantalla de inicio.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "O mantén pulsada la pantalla de inicio, toca Widgets y elige Mirror for Claude.",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Teléfonos Xiaomi: primero permite Accesos directos en la pantalla de inicio para la app (Info de la app > Otros permisos).",
-  "From the internet this can only be changed on the computer itself.": "Desde internet esto solo se puede cambiar en el propio equipo."
+  "From the internet this can only be changed on the computer itself.": "Desde internet esto solo se puede cambiar en el propio equipo.",
+  "New chat in this project": "Nuevo chat en este proyecto",
+  "New chat opened in VS Code ({x})": "Nuevo chat abierto en VS Code ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "No hay proyecto donde abrirlo: primero elige un chat en la lista.",
+  "No chat to send to: pick one in the chat list.": "No hay chat al que enviar: elige uno en la lista.",
+  "No chat to send the key to: pick one in the chat list.": "No hay chat al que enviar la tecla: elige uno en la lista.",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "No se conoce la carpeta de este chat, así que no se puede enviar con seguridad. Escríbelo en el propio chat.",
+  "Opening a new chat in VS Code...": "Abriendo un chat nuevo en VS Code..."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2493,7 +2500,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "No app: menu Smart > Adicionar o widget à tela inicial.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou toque e segure a tela inicial, toque em Widgets e escolha Mirror for Claude.",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Celulares Xiaomi: primeiro permita Atalhos da tela inicial para o app (Informações do app > Outras permissões).",
-  "From the internet this can only be changed on the computer itself.": "Pela internet, isto só pode ser alterado no próprio computador."
+  "From the internet this can only be changed on the computer itself.": "Pela internet, isto só pode ser alterado no próprio computador.",
+  "New chat in this project": "Novo chat neste projeto",
+  "New chat opened in VS Code ({x})": "Novo chat aberto no VS Code ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "Nenhum projeto para abrir: escolha primeiro um chat na lista.",
+  "No chat to send to: pick one in the chat list.": "Nenhum chat para enviar: escolha um na lista.",
+  "No chat to send the key to: pick one in the chat list.": "Nenhum chat para enviar a tecla: escolha um na lista.",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "A pasta deste chat não é conhecida, então não dá para enviar com segurança. Digite no próprio chat.",
+  "Opening a new chat in VS Code...": "Abrindo um novo chat no VS Code..."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3741,7 +3755,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "Dans l’app : menu Smart > Ajouter le widget à l’écran d’accueil.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou appuyez longuement sur l’écran d’accueil, touchez Widgets et choisissez Mirror for Claude.",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Téléphones Xiaomi : autorisez d’abord Raccourcis de l’écran d’accueil pour l’app (Infos sur l’app > Autres autorisations).",
-  "From the internet this can only be changed on the computer itself.": "Depuis Internet, cela ne peut être modifié que sur l’ordinateur lui-même."
+  "From the internet this can only be changed on the computer itself.": "Depuis Internet, cela ne peut être modifié que sur l’ordinateur lui-même.",
+  "New chat in this project": "Nouvelle discussion dans ce projet",
+  "New chat opened in VS Code ({x})": "Nouvelle discussion ouverte dans VS Code ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "Aucun projet où l’ouvrir : choisissez d’abord une discussion dans la liste.",
+  "No chat to send to: pick one in the chat list.": "Aucune discussion où envoyer : choisissez-en une dans la liste.",
+  "No chat to send the key to: pick one in the chat list.": "Aucune discussion où envoyer la touche : choisissez-en une dans la liste.",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "Le dossier de cette discussion est inconnu : envoi impossible en toute sécurité. Tapez-le dans la discussion elle-même.",
+  "Opening a new chat in VS Code...": "Ouverture d’une nouvelle discussion dans VS Code..."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4989,7 +5010,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "In der App: Smart-Menü > Widget zum Startbildschirm hinzufügen.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Oder lange auf den Startbildschirm drücken, Widgets antippen und Mirror for Claude wählen.",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi-Handys: zuerst Startbildschirm-Verknüpfungen für die App erlauben (App-Info > Andere Berechtigungen).",
-  "From the internet this can only be changed on the computer itself.": "Aus dem Internet lässt sich das nur am Computer selbst ändern."
+  "From the internet this can only be changed on the computer itself.": "Aus dem Internet lässt sich das nur am Computer selbst ändern.",
+  "New chat in this project": "Neuer Chat in diesem Projekt",
+  "New chat opened in VS Code ({x})": "Neuer Chat in VS Code geöffnet ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "Kein Projekt zum Öffnen: wähle zuerst einen Chat in der Liste.",
+  "No chat to send to: pick one in the chat list.": "Kein Chat zum Senden: wähle einen in der Liste.",
+  "No chat to send the key to: pick one in the chat list.": "Kein Chat für die Taste: wähle einen in der Liste.",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "Der Ordner dieses Chats ist unbekannt, daher kann nicht sicher gesendet werden. Tippe es im Chat selbst.",
+  "Opening a new chat in VS Code...": "Neuer Chat wird in VS Code geöffnet..."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6237,7 +6265,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "アプリで: Smart メニュー > ホーム画面にウィジェットを追加。",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "またはホーム画面を長押しし、ウィジェットをタップして Mirror for Claude を選びます。",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi のスマホ: まずアプリの「ホーム画面のショートカット」を許可します（アプリ情報 > その他の権限）。",
-  "From the internet this can only be changed on the computer itself.": "インターネット経由では、これはコンピューター本体でのみ変更できます。"
+  "From the internet this can only be changed on the computer itself.": "インターネット経由では、これはコンピューター本体でのみ変更できます。",
+  "New chat in this project": "このプロジェクトで新しいチャット",
+  "New chat opened in VS Code ({x})": "VS Code で新しいチャットを開きました ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "開くプロジェクトがありません: まずチャット一覧でチャットを選んでください。",
+  "No chat to send to: pick one in the chat list.": "送信先のチャットがありません: 一覧から選んでください。",
+  "No chat to send the key to: pick one in the chat list.": "キーを送るチャットがありません: 一覧から選んでください。",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "このチャットのフォルダーが不明なため、安全に送信できません。チャット自体で入力してください。",
+  "Opening a new chat in VS Code...": "VS Code で新しいチャットを開いています..."
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7485,7 +7520,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "在应用中：Smart 菜单 > 将小组件添加到主屏幕。",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "或者长按手机主屏幕，点按“小组件”，然后选择 Mirror for Claude。",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "小米手机：先为应用允许“桌面快捷方式”（应用信息 > 其他权限）。",
-  "From the internet this can only be changed on the computer itself.": "通过互联网时，此项只能在电脑本机上更改。"
+  "From the internet this can only be changed on the computer itself.": "通过互联网时，此项只能在电脑本机上更改。",
+  "New chat in this project": "在此项目中新建聊天",
+  "New chat opened in VS Code ({x})": "已在 VS Code 中打开新聊天 ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "没有可打开的项目：请先在聊天列表中选择一个聊天。",
+  "No chat to send to: pick one in the chat list.": "没有可发送的聊天：请在列表中选择一个。",
+  "No chat to send the key to: pick one in the chat list.": "没有可发送按键的聊天：请在列表中选择一个。",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "不知道此聊天的文件夹，无法安全发送。请在聊天本身中输入。",
+  "Opening a new chat in VS Code...": "正在 VS Code 中打开新聊天..."
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8733,7 +8775,14 @@
   "In the app: Smart menu > Add the widget to the home screen.": "ऐप में: Smart मेनू > होम स्क्रीन पर विजेट जोड़ें।",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "या फ़ोन की होम स्क्रीन को देर तक दबाएँ, Widgets पर टैप करें और Mirror for Claude चुनें।",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi फ़ोन: पहले ऐप के लिए Home screen shortcuts की अनुमति दें (ऐप जानकारी > अन्य अनुमतियाँ)।",
-  "From the internet this can only be changed on the computer itself.": "इंटरनेट से इसे केवल उसी कंप्यूटर पर बदला जा सकता है।"
+  "From the internet this can only be changed on the computer itself.": "इंटरनेट से इसे केवल उसी कंप्यूटर पर बदला जा सकता है।",
+  "New chat in this project": "इस प्रोजेक्ट में नई चैट",
+  "New chat opened in VS Code ({x})": "VS Code में नई चैट खोली गई ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "खोलने के लिए कोई प्रोजेक्ट नहीं: पहले चैट सूची में एक चैट चुनें।",
+  "No chat to send to: pick one in the chat list.": "भेजने के लिए कोई चैट नहीं: सूची में से एक चुनें।",
+  "No chat to send the key to: pick one in the chat list.": "कुंजी भेजने के लिए कोई चैट नहीं: सूची में से एक चुनें।",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "इस चैट का फ़ोल्डर पता नहीं है, इसलिए सुरक्षित रूप से नहीं भेजा जा सकता। चैट में ही लिखें।",
+  "Opening a new chat in VS Code...": "VS Code में नई चैट खुल रही है..."
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -9981,6 +10030,13 @@
   "In the app: Smart menu > Add the widget to the home screen.": "في التطبيق: قائمة Smart > إضافة الأداة إلى الشاشة الرئيسية.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "أو اضغط مطولًا على الشاشة الرئيسية، واضغط الأدوات واختر Mirror for Claude.",
   "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "هواتف Xiaomi: اسمح أولًا باختصارات الشاشة الرئيسية للتطبيق (معلومات التطبيق > أذونات أخرى).",
-  "From the internet this can only be changed on the computer itself.": "من الإنترنت لا يمكن تغيير هذا إلا على الكمبيوتر نفسه."
+  "From the internet this can only be changed on the computer itself.": "من الإنترنت لا يمكن تغيير هذا إلا على الكمبيوتر نفسه.",
+  "New chat in this project": "محادثة جديدة في هذا المشروع",
+  "New chat opened in VS Code ({x})": "تم فتح محادثة جديدة في VS Code ({x})",
+  "No project to open it in: pick a chat in the chat list first.": "لا يوجد مشروع لفتحها فيه: اختر محادثة من القائمة أولًا.",
+  "No chat to send to: pick one in the chat list.": "لا توجد محادثة للإرسال إليها: اختر واحدة من القائمة.",
+  "No chat to send the key to: pick one in the chat list.": "لا توجد محادثة لإرسال المفتاح إليها: اختر واحدة من القائمة.",
+  "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.": "مجلد هذه المحادثة غير معروف، لذا لا يمكن الإرسال بأمان. اكتبها في المحادثة نفسها.",
+  "Opening a new chat in VS Code...": "جارٍ فتح محادثة جديدة في VS Code..."
  }
 }

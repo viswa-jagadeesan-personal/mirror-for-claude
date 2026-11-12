@@ -142,10 +142,17 @@ async function deliver(request, tools) {
   const began = Date.now();
   // A message from a player in its own window: that window is in front, so
   // this VS Code window is brought forward first (paste needs the focus).
-  if ((request.submit || request.key) && !vscode.window.state.focused) {
+  if ((request.submit || request.key || request.newChat) && !vscode.window.state.focused) {
     const r = await t.raiseWindow();
     log(`request ${request.id}: window brought forward: ${r.ok ? r.out : `no (${r.err})`}`);
     await sleep(80);
+  }
+  // "+ New chat" (every player's top bar): Claude's own "Open in New Tab": a fresh chat in a new
+  // tab of this project's window; the chat already open (maybe still working) is not touched.
+  if (request.newChat) {
+    await vscode.commands.executeCommand('claude-vscode.editor.open');
+    log(`request ${request.id}: new chat opened in a new tab (${Date.now() - began} ms)`);
+    return;
   }
   // Put the cursor in Claude's message box (opens Claude if it is closed).
   log(`request ${request.id}: focusing Claude's box (window focused: ${vscode.window.state.focused})`);
@@ -204,7 +211,7 @@ async function deliver(request, tools) {
 // focused or not.
 function ownsFolder(cwd) {
   if (!cwd) return false;
-  // Real paths: a folder opened through a junction or link (the Desktop's "Claude Mini Player")
+  // Real paths: a folder opened through a junction or link (the Desktop shortcut folder)
   // is the same folder as the chat's own (2026-11-12: compared as text they differed, and the
   // message went to another project's window).
   const norm = (p) => { let s = path.resolve(String(p)); try { s = fs.realpathSync.native(s); } catch {} s = s.replace(/[\\/]+$/, ''); if (process.platform !== 'linux') s = s.toLowerCase(); return s; };

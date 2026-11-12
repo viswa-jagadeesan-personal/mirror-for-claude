@@ -216,7 +216,8 @@ function nextView() { const order = ['normal', 'chat', 'compact']; const v = ord
 // Smart menu, settings, tiny, close, in every player. Dashboard, quick prompts,
 // snip and phone are at the top of the Smart menu (catalog place "smart").
 function buildTop() {
-  for (const [id, el] of [['chats', 'bList'], ['smart', 'bMenu'], ['settings', 'bGear'], ['tiny', 'bTiny'], ['close', 'bClose']]) $(el).dataset.act = id;
+  $('bNew').onclick = () => ACT.newChat();
+  for (const [id, el] of [['newChat', 'bNew'], ['chats', 'bList'], ['smart', 'bMenu'], ['settings', 'bGear'], ['tiny', 'bTiny'], ['close', 'bClose']]) $(el).dataset.act = id;
 }
 function fitTop() {}
 
@@ -685,6 +686,8 @@ async function runTool(id) {
 
 // ------------------------------------------------ what each catalog button does
 Object.assign(ACT, {
+  // + New chat: Claude's own "Open in New Tab" in the followed chat's project window (the add-on).
+  newChat: async () => { const r = await post('/newchat', {}); toast(r && r.ok ? t('New chat opened in VS Code ({x})').replace('{x}', r.project || '') : t((r && r.error) || 'Could not do it')); },
   chats: () => toggle('list'), dashboard: () => dashSheet(), prompts: () => promptsMenu($('bMenu')), snip, smart: (b) => smartMenu(b || $('bMenu')),
   phone: () => openMenu($('bMenu'), [{ id: 'lan', label: t('   Phone over Wi-Fi (QR code)…').trim(), run: phoneSheet }, { id: 'rem', label: t('   Phone anywhere (mobile data)…').trim(), run: remoteSheet }]),
   settings: () => settingsSheet(), tiny: () => $('bTiny').click(), close: () => $('bClose').click(),

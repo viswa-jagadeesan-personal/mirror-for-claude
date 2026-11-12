@@ -69,8 +69,10 @@ function create(ctx) {
     const id = `term-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const chat = ctx.followed();
     if (chat && chat.sample) { say(t('This is a sample chat. Start a chat with Claude Code to see yours.')); return false; }
+    // Only to the followed chat's own window: without its folder any window could take it (2026-11-12).
+    if (!chat || !chat.cwd) { say(t('No chat to send to: pick one in the chat list.')); return false; }
     const f = path.join(ctx.bridge, 'request.json');
-    fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30, ...body })); fs.renameSync(`${f}.tmp`, f);
+    fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, cwd: chat.cwd, focusDelayMs: 30, pasteDelayMs: 30, ...body })); fs.renameSync(`${f}.tmp`, f);
     for (let i = 0; i < 530; i++) {
       await new Promise((r) => setTimeout(r, 15));
       const ack = readJson(path.join(ctx.bridge, 'ack.json'));
@@ -113,7 +115,7 @@ function create(ctx) {
 
   // ---------------------------------------------------------------- each catalog button in the terminal
   const run = {
-    chats: () => ctx.toggleChats(), settings: () => { m.open = 'settings'; m.sq = ''; m.pick = firstSetting(); }, tiny: () => ctx.toggleTiny(), close: () => ctx.quit(),
+    newChat: async () => { if (await request({ newChat: true })) say(t('New chat opened in VS Code')); }, chats: () => ctx.toggleChats(), settings: () => { m.open = 'settings'; m.sq = ''; m.pick = firstSetting(); }, tiny: () => ctx.toggleTiny(), close: () => ctx.quit(),
     smart: () => { m.open = 'buttons'; m.pick = list().findIndex((r) => r.a && r.a.place === 'smart'); },
     dashboard: () => {
       const d = require('./dashboard.js').of(chatFile()); const g = require('./dashboard.js').git(d.cwd);

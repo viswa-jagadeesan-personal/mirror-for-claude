@@ -826,5 +826,12 @@
  "Low-data mode: long outputs stay folded until tapped (slow mobile networks)",
  "Open this player on your phone: scan the code shown in the Phone window.",
  "Add the widget to the home screen...",
- "Phone widget: Claude's state on the home screen..."
+ "Phone widget: Claude's state on the home screen...",
+ "New chat in this project",
+ "New chat opened in VS Code ({x})",
+ "No project to open it in: pick a chat in the chat list first.",
+ "No chat to send to: pick one in the chat list.",
+ "No chat to send the key to: pick one in the chat list.",
+ "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself.",
+ "Opening a new chat in VS Code..."
 ]

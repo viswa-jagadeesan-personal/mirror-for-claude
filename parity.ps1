@@ -609,7 +609,7 @@ $parMemoryTick = {
 
 # ---------------------------------------------------------------- what each catalog button does
 $catalogAct = [ordered]@{
-    chats = { & $parClick $chatsListBtn }; dashboard = { & $featOpenDash }; prompts = { & $featOpenPrompts $script:smartMenuButton }; snip = { & $featSnip }
+    newChat = { & $chatsNewChat }; chats = { & $parClick $chatsListBtn }; dashboard = { & $featOpenDash }; prompts = { & $featOpenPrompts $script:smartMenuButton }; snip = { & $featSnip }
     smart = { & $smartOpenMenu $script:smartMenuButton }; phone = { & $phoneOpen }; settings = { & $featOpenSettings }; tiny = { & $tinyShrink }; close = { & $parClick $ui.CloseButton }
     attachFiles = { & $parClick $ui.MenuUpload }
     # Nothing copied: say so (as the browser player does), instead of doing nothing.

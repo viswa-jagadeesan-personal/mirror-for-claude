@@ -199,6 +199,12 @@ async function main() {
   r = await post('/send', { text: '  Run the tests please  ' });
   check('web: the message is sent', r.json && r.json.ok, r.body);
   check('web: the request asks the add-on to press Enter, for the chat\'s folder', taken && taken.text === 'Run the tests please' && taken.submit === true && taken.cwd === '/Users/anna/site', JSON.stringify(taken));
+  // + New chat (2026-11-13): a new-chat request for the followed chat's project, no text.
+  taken = null; let tn = Date.now();
+  r = await post('/newchat', {});
+  tn = Date.now() - tn;
+  check('web: + New chat asks the add-on for a new chat in the chat\'s project', r.json && r.json.ok && taken && taken.newChat === true && taken.cwd === '/Users/anna/site' && !taken.text && !taken.submit, r.body + ' ' + JSON.stringify(taken));
+  check(`web: + New chat answers in ${tn} ms (pretend add-on; under 300)`, tn < 300, tn);
   clearInterval(fake);
   r = await post('/send', { text: '' });
   check('web: an empty message is not sent', r.json && !r.json.ok);
@@ -210,6 +216,8 @@ async function main() {
   check('web: a followed chat that is not in the list is refused, nothing written for VS Code', r.json && !r.json.ok && /No chat to send to/.test(r.json.error) && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
   r = await post('/key', { key: 'escape' });
   check('web: Stop for a chat that is not in the list is refused too', r.json && !r.json.ok && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
+  r = await post('/newchat', {});
+  check('web: + New chat with no known project is refused, nothing written', r.json && !r.json.ok && /No project to open it in/.test(r.json.error) && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
   await post('/follow', { path: '' });
   clearInterval(beat); fs.unlinkSync(alive);
 

@@ -363,6 +363,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <span class="grow"></span>
   <span id="tinyline"></span>
   <span id="conn" title="Connected"></span>
+  <button class="icon" id="bNew" title="New chat in this project (+)" aria-label="New chat"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1.5V10.5M1.5 6H10.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
   <button class="icon" id="bList" title="Chat list (L)" aria-label="Chat list" aria-pressed="true">▤</button>
   <button class="icon" id="bMenu" title="Smart menu: hand-off note, search, export, weekly report, undo" aria-label="Smart menu">☰</button>
   <button class="icon gear" id="bGear" title="Sound and theme (S, T)" aria-label="Settings: sound, theme, text size"><img class="ring" src="{{asset:gear_ring.png}}" alt=""><img class="hole" src="{{asset:gear_hole.svg}}" alt=""></button>
@@ -1270,7 +1271,8 @@ document.addEventListener('keydown', async (e) => {
   }
   if (S && S.question && /^[1-9]$/.test(e.key)) { const q = S.question.questions[qTab]; const o = q.options && q.options[Number(e.key) - 1]; if (o) pickOption(o.label); return; }
   if (S && S.question && e.key === 'Enter' && !$('qSubmit').disabled) return submitQuestion();
-  if (e.key === 'l' || e.key === 'L') $('bList').click();
+  if (e.key === '+') $('bNew').click();
+  else if (e.key === 'l' || e.key === 'L') $('bList').click();
   else if (e.key === 's' || e.key === 'S') { toggle('sound'); toast(prefs.sound ? t('Sound on') : t('Sound off')); }
   else if (e.key === 't' || e.key === 'T') { const all = ['system', 'dark', 'light', 'contrast']; prefs.theme = all[(all.indexOf(prefs.theme) + 1) % 4]; store.set('theme', prefs.theme); setTheme(); toast('Theme: ' + prefs.theme); }
   else if (e.key === 'm' || e.key === 'M') $('bTiny').click();

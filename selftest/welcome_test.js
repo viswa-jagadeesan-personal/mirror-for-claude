@@ -101,6 +101,21 @@ async function startServer(quiet) {
   check('tour: Esc closes it', !(await tourOpen()));
   await go(srv.url);
   check('tour: not shown again after a reload', !(await tourOpen()));
+  // New users only (2026-11-13): the computer remembers it, so another address of the same computer
+  // (Wi-Fi link, anywhere link, a new port), another browser or the phone app does not show it again.
+  const wfile = path.join(bridge, 'welcome.json');
+  const wread = () => { try { return JSON.parse(fs.readFileSync(wfile, 'utf8')); } catch { return {}; } };
+  check('tour: closing it is remembered on the computer (welcome.json web)', wread().web === true, JSON.stringify(wread()));
+  const fresh = async () => { await run('localStorage.clear(); true'); await go(srv.url); await sleep(900); return tourOpen(); };
+  check('tour: a new address / device of a user who saw it: not shown', !(await fresh()));
+  fs.writeFileSync(wfile, JSON.stringify({ windows: true }));
+  check('tour: seen only in the Windows window: not shown in the browser either', !(await fresh()));
+  fs.writeFileSync(wfile, JSON.stringify({ terminal: true }));
+  check('tour: seen only in the terminal: not shown in the browser either', !(await fresh()));
+  fs.unlinkSync(wfile);
+  check('tour: a really new user (nothing seen anywhere): shown', await fresh());
+  await key('Escape', 'Escape', 27);
+  check('tour: and remembered for everyone again when closed', !(await tourOpen()) && wread().web === true, JSON.stringify(wread()));
   // replay from the gear menu
   await click('#bGear'); await sleep(200);
   check('gear menu: "Welcome tour" is there', await run(`!!document.querySelector('.menu [data-menu="tour"]')`));

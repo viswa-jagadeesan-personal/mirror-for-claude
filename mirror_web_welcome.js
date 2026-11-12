@@ -65,8 +65,11 @@
   window.mirrorSample = sample;   // tests
 
   // ------------------------------------------------ welcome tour
+  // New users only: this device's own note, or the computer's (bridge/welcome.json, any player:
+  // a new address of the same computer, Wi-Fi / anywhere / another port, used to show it again).
   const seen = () => { try { return localStorage.getItem('mirror.welcomed') === '1'; } catch { return false; } };
-  const remember = () => { try { localStorage.setItem('mirror.welcomed', '1'); } catch {} };
+  const remember = () => { try { localStorage.setItem('mirror.welcomed', '1'); } catch {} try { fetch('/welcome?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'X-Mirror-Key': key, 'Content-Type': 'application/json' }, body: '{"seen":true}' }).catch(() => {}); } catch {} };
+  const seenAnywhere = () => fetch('/welcome?t=' + encodeURIComponent(key)).then((r) => r.json()).then((j) => !!(j && j.seen)).catch(() => false);
   let step = 0;
   const cards = [
     () => '<div class="big"><img src="' + LOGO_PNG + '" alt="Mirror for Claude logo"></div><h3>' + t('Welcome to Mirror for Claude') + '</h3><p>' + t('See what Claude is doing in every chat, without switching windows.') + '</p>',
@@ -131,5 +134,8 @@
     m.appendChild(b);
     m.style.top = Math.max(6, Math.min(parseFloat(m.style.top), innerHeight - m.offsetHeight - 6)) + 'px';
   };
-  if (W.tour && !seen() && !prefs.tiny) setTimeout(() => { if (!seen() && host.style.display !== 'flex') open(0); }, 400);
+  if (W.tour && !seen() && !prefs.tiny) seenAnywhere().then((old) => {
+    if (old) { try { localStorage.setItem('mirror.welcomed', '1'); } catch {} return; }
+    setTimeout(() => { if (!seen() && host.style.display !== 'flex') open(0); }, 400);
+  });
 })();

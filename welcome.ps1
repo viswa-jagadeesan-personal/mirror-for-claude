@@ -39,7 +39,8 @@ $welcomeNote.Start()
 
 # ---------------------------------------------------------------- tour
 $welcomeFile = Join-Path $dir 'bridge\welcome.json'
-$welcomeSeen = { try { [bool]((Get-Content $welcomeFile -Raw -ErrorAction Stop | ConvertFrom-Json).windows) } catch { $false } }
+# Shown to new users only: seen in ANY player (terminal, this window, browser / phone) counts (2026-11-13).
+$welcomeSeen = { try { $o = Get-Content $welcomeFile -Raw -ErrorAction Stop | ConvertFrom-Json; [bool]($o.windows -or $o.terminal -or $o.web) } catch { $false } }
 $welcomeRemember = {
     try {
         $s = @{}; try { $o = Get-Content $welcomeFile -Raw -ErrorAction Stop | ConvertFrom-Json; foreach ($p in $o.PSObject.Properties) { $s[$p.Name] = $p.Value } } catch { }

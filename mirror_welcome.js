@@ -11,7 +11,9 @@ function create(ctx) {
   const file = path.join(ctx.bridge, 'welcome.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
   const remember = () => { try { const s = read(); s.terminal = true; fs.mkdirSync(ctx.bridge, { recursive: true }); fs.writeFileSync(file, JSON.stringify(s)); } catch {} };
-  let open = !ctx.quiet && !read().terminal;
+  // Shown to new users only: seen in ANY player (terminal, Windows window, browser / phone) counts (2026-11-13).
+  const anySeen = () => { const s = read(); return !!(s.terminal || s.windows || s.web); };
+  let open = !ctx.quiet && !anySeen();
   let step = 0; let tried = '';
   const t = (s, v) => ctx.t(s, v);
   const CARDS = 5;

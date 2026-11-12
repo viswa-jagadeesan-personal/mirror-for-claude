@@ -949,6 +949,8 @@ async function main() {
       const most = u.pathname === '/attach' ? 28e6 : 200000;
       for await (const chunk of req) { body += chunk; if (body.length > most) return sendJson(413, { error: u.pathname === '/attach' ? 'That file is too big (at most 20 MB).' : 'too big' }); }
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
+      // The welcome tour was seen (any player writes bridge/welcome.json): new users only.
+      if (u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; if (data.seen) { w.web = true; writeJson(file('welcome.json'), w); } return sendJson(200, { ok: true }); }
       if (u.pathname === '/follow') { pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
@@ -1077,6 +1079,7 @@ async function main() {
       return res.end(qrPng(scanLink(link), Number(u.searchParams.get('scale')) || 6));
     }
     // Every address of this computer that a phone may use (the app keeps them all).
+    if (req.method === 'GET' && u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; return sendJson(200, { seen: !!(w.web || w.windows || w.terminal) }); }
     if (req.method === 'GET' && u.pathname === '/links') return sendJson(200, { links: phoneLinks() });
     sendJson(404, { error: 'not found' });
   }

@@ -48,6 +48,12 @@ forget(); draw('\\e');
 check('tour: remembered once closed (welcome.json terminal=true)', JSON.parse(fs.readFileSync(path.join(bridge, 'welcome.json'), 'utf8')).terminal === true);
 out = draw('');
 check('tour: not shown again after that', !/Welcome to Mirror for Claude/.test(out), out);
+// New users only (2026-11-13): seen in another player counts too.
+for (const [who, note] of [['windows', 'the Windows window'], ['web', 'the browser / phone']]) {
+  fs.writeFileSync(path.join(bridge, 'welcome.json'), JSON.stringify({ [who]: true }));
+  out = draw('');
+  check(`tour: seen only in ${note}: not shown in the terminal`, !/Welcome to Mirror for Claude/.test(out), out.slice(0, 200));
+}
 out = draw('W');
 check('tour: W shows it again', /Welcome to Mirror for Claude/.test(out), out);
 

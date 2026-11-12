@@ -116,9 +116,11 @@ function chromeNotes() {
     // Old notifications of earlier runs closed, so only new ones count.
     await ev('navigator.serviceWorker.ready.then(r => r.getNotifications()).then(ns => { ns.forEach(n => n.close()); return ns.length; })').catch(() => 0);
     // The button's own code (also when permission was given before): signs the phone up.
-    await ev('pushTurnOn()').catch(() => null);
+    const turned = await ev('Promise.resolve(pushTurnOn()).then((r) => "ok " + JSON.stringify(r === undefined ? null : r), (e) => "error " + (e && e.message || e))').catch((e) => 'not run: ' + e.message);
     const on = await waitFor(async () => (await ev('fetch("/push?t=" + key).then(r => r.json()).then(j => j.count)')) > 0, 20000, 500);
-    check('phone: "Turn on" signed this phone up', !!on, logText().split('\n').filter((l) => /push/.test(l)).join(' | '));
+    // Why, when it did not: the page's own answer, its message line and Chrome's sign-up error.
+    const why = on ? '' : await ev('(async () => { let e = ""; try { const r = await navigator.serviceWorker.ready; await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: (await (await fetch("/push?t=" + key)).json()).key }); e = "subscribe worked now"; } catch (x) { e = x.name + ": " + x.message; } const m = document.querySelector("#sheet .msg, #pushMsg"); return e + " | page says: " + (m ? m.textContent : "") ; })()').catch((e) => e.message);
+    check('phone: "Turn on" signed this phone up', !!on, `pushTurnOn: ${turned} | ${why} | ` + logText().split('\n').filter((l) => /push/.test(l)).join(' | '));
     const endpoint = await ev('pushSub().then(s => s && s.endpoint)');
     check('phone: the phone\'s push address is Google\'s push service', /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[a-z0-9.-]*\.google(apis)?\.com)\//.test(endpoint || ''), endpoint);
     await (await new Promise((r) => r(ev('pushSheet().then(() => 1)'))));

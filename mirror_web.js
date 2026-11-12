@@ -550,7 +550,11 @@ async function main() {
   const same = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   // Real Wi-Fi / network cable first, virtual adapters (WSL, Hyper-V, Docker ...) left out (lan.js).
   // MIRROR_LAN_ADDRESSES (tests): pretend these are the home-network addresses.
-  const lanAddresses = () => process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : lanHelp.pickAddresses().map((a) => a.ip);
+  // MIRROR_LAN_ADDRESSES_FILE (tests): the same, read again each time, so a test can change them.
+  const lanAddresses = () => {
+    if (process.env.MIRROR_LAN_ADDRESSES_FILE) { try { return fs.readFileSync(process.env.MIRROR_LAN_ADDRESSES_FILE, 'utf8').trim().split(',').filter(Boolean); } catch { return []; } }
+    return process.env.MIRROR_LAN_ADDRESSES ? process.env.MIRROR_LAN_ADDRESSES.split(",") : lanHelp.pickAddresses().map((a) => a.ip);
+  };
   const lanFile = file('lan.json');
   const lanSaved = () => readJson(lanFile) || {};
   const lanSave = (patch) => { try { writeJson(lanFile, { ...lanSaved(), ...patch }); } catch (e) { note(`phone over Wi-Fi: could not save (${e.message})`); } };
@@ -579,6 +583,29 @@ async function main() {
     note(`phone over Wi-Fi on: ${opened.map((o) => o.ip).join(', ')} door ${p}`);
     return { ok: true };
   }
+  // The computer's Wi-Fi address can change (a new address from the router, 2026-11-12:
+  // .15 -> .8, and the phone's link went dead). Every 10 s: when the addresses differ from
+  // the open ones, the same door and key are opened on the new ones (the phone app then
+  // finds the computer again on its Wi-Fi, see android Store.findOnWifi).
+  let lanMoving = false;
+  async function lanFollow() {
+    if (!lan.on || lanMoving) return;
+    const now = [...new Set(lanAddresses())].sort().join(', ');
+    const had = [...lan.hosts].map((h) => h.replace(/:\d+$/, '')).sort().join(', ');
+    if (!now || now === had) return;
+    lanMoving = true;
+    try {
+      note(`phone over Wi-Fi: the address changed (${had || 'none'} -> ${now}); same door and key there`);
+      for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
+      const seen = lan.seen; const fw = lan.firewall;
+      lan.on = false; lan.servers = []; lan.hosts = new Set(); lan.urls = [];
+      const r = await lanOn();
+      lan.seen = seen; if (fw && fw.checked) lan.firewall = fw;
+      if (!r.ok) note(`phone over Wi-Fi: could not open on the new address (${r.error})`);
+    } finally { lanMoving = false; }
+  }
+  const lanFollowTimer = setInterval(() => { lanFollow().catch((e) => note(`phone over Wi-Fi: address check failed (${e.message})`)); }, Number(process.env.MIRROR_LAN_FOLLOW_MS || 10000));
+  if (lanFollowTimer.unref) lanFollowTimer.unref();
   function lanOff() {
     for (const srv of lan.servers) { try { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); } catch {} }
     for (const c of [...clients]) if (c.via === 'lan') { try { c.res.end(); } catch {} clients.delete(c); }

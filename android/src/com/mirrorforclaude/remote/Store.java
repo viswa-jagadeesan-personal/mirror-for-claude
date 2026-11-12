@@ -114,7 +114,60 @@ final class Store {
         if (valid(cur)) order.add(cur);
         for (String l : links(c)) if (!order.contains(l)) order.add(l);
         for (String l : order) if (ping(l, timeoutMs) == 200) return l;
+        // The computer's Wi-Fi address may have changed (the router gave it a new one): look for
+        // the same player (same door, same key) on this Wi-Fi. Kept, so no new QR scan is needed.
+        String found = findOnWifi(c, 700);
+        if (found != null) { setLink(c, found); return found; }
         return null;
+    }
+
+    private static final java.util.regex.Pattern PRIVATE = java.util.regex.Pattern.compile("^(10\\.\\d+|172\\.(1[6-9]|2\\d|3[01])|192\\.168)\\.\\d+\\.\\d+$");
+    private static volatile long lastWifiLook = 0;
+
+    /** The player on this Wi-Fi under a new address, or null. At most once a minute; a few seconds. */
+    static String findOnWifi(Context c, int perHostMs) {
+        if (System.currentTimeMillis() - lastWifiLook < 60000) return null;
+        lastWifiLook = System.currentTimeMillis();
+        // What to look for: a kept Wi-Fi link (private address): its door and key.
+        String old = null;
+        java.util.ArrayList<String> all = new java.util.ArrayList<>();
+        if (valid(link(c))) all.add(link(c));
+        for (String l : links(c)) all.add(l);
+        for (String l : all) { Uri u = Uri.parse(l); if ("http".equals(u.getScheme()) && u.getHost() != null && PRIVATE.matcher(u.getHost()).matches() && u.getPort() > 0) { old = l; break; } }
+        if (old == null) return null;
+        Uri ou = Uri.parse(old);
+        final int port = ou.getPort(); final String key = key(old); final String oldHost = ou.getHost();
+        // Where: this phone's own Wi-Fi network first, then the old address's network.
+        java.util.LinkedHashSet<String> nets = new java.util.LinkedHashSet<>();
+        try {
+            for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+                    String ip = a.getHostAddress();
+                    if (a instanceof java.net.Inet4Address && ip != null && PRIVATE.matcher(ip).matches()) nets.add(ip.substring(0, ip.lastIndexOf('.')));
+                }
+            }
+        } catch (Exception ignored) {}
+        nets.add(oldHost.substring(0, oldHost.lastIndexOf('.')));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+        final java.util.concurrent.atomic.AtomicReference<String> hit = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            for (String net : nets) {
+                java.util.ArrayList<java.util.concurrent.Future<?>> jobs = new java.util.ArrayList<>();
+                for (int i = 1; i < 255; i++) {
+                    final String host = net + "." + i;
+                    if (host.equals(oldHost)) continue;
+                    jobs.add(pool.submit(() -> {
+                        if (hit.get() != null) return;
+                        String l = "http://" + host + ":" + port + "/?t=" + key;
+                        if (ping(l, perHostMs) == 200) hit.compareAndSet(null, l);
+                    }));
+                }
+                for (java.util.concurrent.Future<?> f : jobs) { try { f.get(); } catch (Exception ignored) {} if (hit.get() != null) break; }
+                if (hit.get() != null) break;
+            }
+        } finally { pool.shutdownNow(); }
+        return hit.get();
     }
 
     /** A player link: http(s)://host[:port]/?t=<key>. Anything else is refused. */

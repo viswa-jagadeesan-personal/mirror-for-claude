@@ -369,14 +369,19 @@ public class MainActivity extends Activity {
         if (!ok) say("Long-press the home screen, tap Widgets and pick Mirror for Claude.");
     }
 
-    /** MIUI's op 10017 (Home screen shortcuts); true when it cannot be read (not MIUI-like). */
-    private boolean miuiShortcutsAllowed() {
+    /** A MIUI switch (op 10017 Home screen shortcuts, 10008 Autostart): its mode, or null when it cannot be read. */
+    private Integer miuiOp(int op) {
         try {
             android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
             java.lang.reflect.Method m = android.app.AppOpsManager.class.getMethod("checkOpNoThrow", int.class, int.class, String.class);
-            return (int) m.invoke(ops, 10017, android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
-        } catch (Exception e) { return true; }
+            return (Integer) m.invoke(ops, op, android.os.Process.myUid(), getPackageName());
+        } catch (Exception e) { return null; }
     }
+
+    /** True when allowed, or when it cannot be read (not MIUI-like). */
+    private boolean miuiShortcutsAllowed() { Integer v = miuiOp(10017); return v == null || v == android.app.AppOpsManager.MODE_ALLOWED; }
+
+    private String appVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
 
     private void openMiuiPermissions() {
         try {
@@ -650,8 +655,13 @@ public class MainActivity extends Activity {
         }
         // Xiaomi / Redmi / POCO: MIUI's own "Autostart" switch is off for new apps and
         // blocks starting again after a phone restart or an update (seen on a Redmi 9 Power).
-        if (isXiaomi() && !Store.asked(this, "autostart")) {
-            Store.setAsked(this, "autostart");
+        // MIUI also turns it OFF again at every app update (2026-11-12, measured), so the real
+        // switch is read: asked again once per app version while it is off. Unreadable: asked once.
+        Integer auto = isXiaomi() ? miuiOp(10008) : null;
+        String askKey = auto == null ? "autostart" : "autostart_" + appVersion();
+        boolean off = auto == null || auto != android.app.AppOpsManager.MODE_ALLOWED;
+        if (isXiaomi() && off && !Store.asked(this, askKey)) {
+            Store.setAsked(this, askKey);
             new android.app.AlertDialog.Builder(this)
                 .setTitle("One more switch on this phone")
                 .setMessage("Xiaomi phones stop apps from starting by themselves. Turn on Autostart for Mirror for Claude, so alerts keep coming after the phone restarts.")

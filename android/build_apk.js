@@ -17,7 +17,7 @@ const appIcon = require('../app_icon.js');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const here = __dirname; const root = path.join(here, '..');
-const version = opt('--version', '1.4.0');
+const version = opt('--version', '1.4.1');
 const code = version.split('.').reduce((a, v) => a * 100 + Number(v || 0), 0);
 const win = process.platform === 'win32';
 const say = (s) => console.log(s);

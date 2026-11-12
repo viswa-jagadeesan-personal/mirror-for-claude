@@ -623,7 +623,7 @@ $catalogAct = [ordered]@{
     handsFree = { if ($handsToggle) { & $handsToggle } else { & $say 'Hands-free talking could not load (see features.log).' } }
     meeting = { if ($handsMeetingToggle) { & $handsMeetingToggle } else { & $say 'Meeting listening could not load (see features.log).' } }
     openVSCode = { & $openVsCode }; nextView = { & $featNextView }; shareMode = { & $accessToggleShare }
-    push = { & $parOpenBrowserSheet 'push' }; installApp = { & $parOpenBrowserSheet 'installApp' }; logout = { & $parNewPhoneKey }; tools = { & $parOpenTools }
+    push = { & $parOpenBrowserSheet 'push' }; installApp = { & $parOpenBrowserSheet 'installApp' }; phoneWidget = { & $parOpenBrowserSheet 'phoneWidget' }; logout = { & $parNewPhoneKey }; tools = { & $parOpenTools }
 }
 foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) { $catalogAct["$($a.id)"] = [scriptblock]::Create("& `$parRunTool '$($a.id)'") }
 # A Smart menu button that runs a tool (catalog "tool", e.g. Open the browser player).

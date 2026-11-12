@@ -1236,7 +1236,15 @@
   "Add": "Añadir",
   "Add a computer: paste the link from its phone window.": "Añadir un equipo: pega el enlace de su ventana del teléfono.",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Ese no es un enlace de Mirror for Claude. Cópialo de la ventana del teléfono en ese equipo.",
-  "That is this computer.": "Ese es este equipo."
+  "That is this computer.": "Ese es este equipo.",
+  "Add the widget to the home screen...": "Añadir el widget a la pantalla de inicio...",
+  "Phone widget: Claude's state on the home screen...": "Widget del teléfono: el estado de Claude en la pantalla de inicio...",
+  "Phone widget": "Widget del teléfono",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "La app Mirror for Claude para Android muestra lo que hace Claude en la pantalla de inicio del teléfono (necesita tu OK, trabajando, terminado) y como un mosaico \"Claude\" en los ajustes rápidos.",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Consigue la app: menú Smart > Teléfono por Wi-Fi y escanea el código QR con el teléfono.",
+  "In the app: Smart menu > Add the widget to the home screen.": "En la app: menú Smart > Añadir el widget a la pantalla de inicio.",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "O mantén pulsada la pantalla de inicio, toca Widgets y elige Mirror for Claude.",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Teléfonos Xiaomi: primero permite Accesos directos en la pantalla de inicio para la app (Info de la app > Otros permisos)."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2475,7 +2483,15 @@
   "Add": "Adicionar",
   "Add a computer: paste the link from its phone window.": "Adicionar um computador: cole o link da janela do celular dele.",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Esse não é um link do Mirror for Claude. Copie-o da janela do celular naquele computador.",
-  "That is this computer.": "Esse é este computador."
+  "That is this computer.": "Esse é este computador.",
+  "Add the widget to the home screen...": "Adicionar o widget à tela inicial...",
+  "Phone widget: Claude's state on the home screen...": "Widget do celular: o estado do Claude na tela inicial...",
+  "Phone widget": "Widget do celular",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "O app Mirror for Claude para Android mostra o que o Claude está fazendo na tela inicial do celular (precisa do seu OK, trabalhando, concluído) e como um bloco \"Claude\" nas configurações rápidas.",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Obtenha o app: menu Smart > Celular por Wi-Fi e escaneie o código QR com o celular.",
+  "In the app: Smart menu > Add the widget to the home screen.": "No app: menu Smart > Adicionar o widget à tela inicial.",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou toque e segure a tela inicial, toque em Widgets e escolha Mirror for Claude.",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Celulares Xiaomi: primeiro permita Atalhos da tela inicial para o app (Informações do app > Outras permissões)."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3714,7 +3730,15 @@
   "Add": "Ajouter",
   "Add a computer: paste the link from its phone window.": "Ajouter un ordinateur : collez le lien de sa fenêtre téléphone.",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Ce n’est pas un lien Mirror for Claude. Copiez-le depuis la fenêtre téléphone de cet ordinateur.",
-  "That is this computer.": "C’est cet ordinateur."
+  "That is this computer.": "C’est cet ordinateur.",
+  "Add the widget to the home screen...": "Ajouter le widget à l’écran d’accueil...",
+  "Phone widget: Claude's state on the home screen...": "Widget du téléphone : l’état de Claude sur l’écran d’accueil...",
+  "Phone widget": "Widget du téléphone",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "L’app Mirror for Claude pour Android montre ce que fait Claude sur l’écran d’accueil du téléphone (attend votre OK, travaille, terminé) et comme une vignette « Claude » dans les réglages rapides.",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Obtenez l’app : menu Smart > Téléphone par Wi-Fi, puis scannez le code QR avec le téléphone.",
+  "In the app: Smart menu > Add the widget to the home screen.": "Dans l’app : menu Smart > Ajouter le widget à l’écran d’accueil.",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou appuyez longuement sur l’écran d’accueil, touchez Widgets et choisissez Mirror for Claude.",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Téléphones Xiaomi : autorisez d’abord Raccourcis de l’écran d’accueil pour l’app (Infos sur l’app > Autres autorisations)."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4953,7 +4977,15 @@
   "Add": "Hinzufügen",
   "Add a computer: paste the link from its phone window.": "Computer hinzufügen: füge den Link aus seinem Handy-Fenster ein.",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "Das ist kein Mirror for Claude-Link. Kopiere ihn aus dem Handy-Fenster auf diesem Computer.",
-  "That is this computer.": "Das ist dieser Computer."
+  "That is this computer.": "Das ist dieser Computer.",
+  "Add the widget to the home screen...": "Widget zum Startbildschirm hinzufügen...",
+  "Phone widget: Claude's state on the home screen...": "Handy-Widget: Claudes Status auf dem Startbildschirm...",
+  "Phone widget": "Handy-Widget",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "Die App Mirror for Claude für Android zeigt auf dem Startbildschirm, was Claude gerade tut (braucht dein OK, arbeitet, fertig), und als Kachel „Claude“ in den Schnelleinstellungen.",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "App holen: Smart-Menü > Handy über WLAN, dann den QR-Code mit dem Handy scannen.",
+  "In the app: Smart menu > Add the widget to the home screen.": "In der App: Smart-Menü > Widget zum Startbildschirm hinzufügen.",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Oder lange auf den Startbildschirm drücken, Widgets antippen und Mirror for Claude wählen.",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi-Handys: zuerst Startbildschirm-Verknüpfungen für die App erlauben (App-Info > Andere Berechtigungen)."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6192,7 +6224,15 @@
   "Add": "追加",
   "Add a computer: paste the link from its phone window.": "コンピューターを追加: そのスマホ用ウィンドウのリンクを貼り付けます。",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "これは Mirror for Claude のリンクではありません。そのコンピューターのスマホ用ウィンドウからコピーしてください。",
-  "That is this computer.": "それはこのコンピューターです。"
+  "That is this computer.": "それはこのコンピューターです。",
+  "Add the widget to the home screen...": "ホーム画面にウィジェットを追加...",
+  "Phone widget: Claude's state on the home screen...": "スマホのウィジェット: ホーム画面に Claude の状態...",
+  "Phone widget": "スマホのウィジェット",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "Android 用 Mirror for Claude アプリは、Claude の状態（許可が必要、作業中、完了）をスマホのホーム画面とクイック設定の「Claude」タイルに表示します。",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "アプリの入手: Smart メニュー > Wi-Fi でスマホ、スマホで QR コードを読み取ります。",
+  "In the app: Smart menu > Add the widget to the home screen.": "アプリで: Smart メニュー > ホーム画面にウィジェットを追加。",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "またはホーム画面を長押しし、ウィジェットをタップして Mirror for Claude を選びます。",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi のスマホ: まずアプリの「ホーム画面のショートカット」を許可します（アプリ情報 > その他の権限）。"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7431,7 +7471,15 @@
   "Add": "添加",
   "Add a computer: paste the link from its phone window.": "添加电脑：粘贴它的手机窗口中的链接。",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "这不是 Mirror for Claude 链接。请从那台电脑的手机窗口复制。",
-  "That is this computer.": "那就是这台电脑。"
+  "That is this computer.": "那就是这台电脑。",
+  "Add the widget to the home screen...": "将小组件添加到主屏幕...",
+  "Phone widget: Claude's state on the home screen...": "手机小组件：在主屏幕上显示 Claude 的状态...",
+  "Phone widget": "手机小组件",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "Android 版 Mirror for Claude 应用会在手机主屏幕上显示 Claude 正在做什么（需要你确认、工作中、已完成），并在快捷设置中显示“Claude”磁贴。",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "获取应用：Smart 菜单 > 通过 Wi-Fi 连接手机，然后用手机扫描二维码。",
+  "In the app: Smart menu > Add the widget to the home screen.": "在应用中：Smart 菜单 > 将小组件添加到主屏幕。",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "或者长按手机主屏幕，点按“小组件”，然后选择 Mirror for Claude。",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "小米手机：先为应用允许“桌面快捷方式”（应用信息 > 其他权限）。"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8670,7 +8718,15 @@
   "Add": "जोड़ें",
   "Add a computer: paste the link from its phone window.": "कंप्यूटर जोड़ें: उसकी फ़ोन विंडो का लिंक चिपकाएँ।",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "यह Mirror for Claude का लिंक नहीं है। उसे उस कंप्यूटर की फ़ोन विंडो से कॉपी करें।",
-  "That is this computer.": "यह यही कंप्यूटर है।"
+  "That is this computer.": "यह यही कंप्यूटर है।",
+  "Add the widget to the home screen...": "होम स्क्रीन पर विजेट जोड़ें...",
+  "Phone widget: Claude's state on the home screen...": "फ़ोन विजेट: होम स्क्रीन पर Claude की स्थिति...",
+  "Phone widget": "फ़ोन विजेट",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "Android के लिए Mirror for Claude ऐप फ़ोन की होम स्क्रीन पर दिखाता है कि Claude क्या कर रहा है (आपकी अनुमति चाहिए, काम कर रहा है, पूरा हुआ), और क्विक सेटिंग्स में \"Claude\" टाइल के रूप में।",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "ऐप पाएँ: Smart मेनू > Wi-Fi से फ़ोन, फिर फ़ोन से QR कोड स्कैन करें।",
+  "In the app: Smart menu > Add the widget to the home screen.": "ऐप में: Smart मेनू > होम स्क्रीन पर विजेट जोड़ें।",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "या फ़ोन की होम स्क्रीन को देर तक दबाएँ, Widgets पर टैप करें और Mirror for Claude चुनें।",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi फ़ोन: पहले ऐप के लिए Home screen shortcuts की अनुमति दें (ऐप जानकारी > अन्य अनुमतियाँ)।"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -9909,6 +9965,14 @@
   "Add": "إضافة",
   "Add a computer: paste the link from its phone window.": "إضافة كمبيوتر: الصق الرابط من نافذة الهاتف الخاصة به.",
   "That is not a Mirror for Claude link. Copy it from the phone window on that computer.": "هذا ليس رابط Mirror for Claude. انسخه من نافذة الهاتف على ذلك الكمبيوتر.",
-  "That is this computer.": "هذا هو هذا الكمبيوتر."
+  "That is this computer.": "هذا هو هذا الكمبيوتر.",
+  "Add the widget to the home screen...": "إضافة الأداة إلى الشاشة الرئيسية...",
+  "Phone widget: Claude's state on the home screen...": "أداة الهاتف: حالة Claude على الشاشة الرئيسية...",
+  "Phone widget": "أداة الهاتف",
+  "The Mirror for Claude app for Android shows what Claude is doing on the phone's home screen (needs your OK, working, finished) and as a \"Claude\" tile in quick settings.": "يعرض تطبيق Mirror for Claude لنظام Android ما يفعله Claude على الشاشة الرئيسية للهاتف (يحتاج موافقتك، يعمل، انتهى) وكمربع \"Claude\" في الإعدادات السريعة.",
+  "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "احصل على التطبيق: قائمة Smart > الهاتف عبر Wi-Fi، ثم امسح رمز QR بالهاتف.",
+  "In the app: Smart menu > Add the widget to the home screen.": "في التطبيق: قائمة Smart > إضافة الأداة إلى الشاشة الرئيسية.",
+  "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "أو اضغط مطولًا على الشاشة الرئيسية، واضغط الأدوات واختر Mirror for Claude.",
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "هواتف Xiaomi: اسمح أولًا باختصارات الشاشة الرئيسية للتطبيق (معلومات التطبيق > أذونات أخرى)."
  }
 }

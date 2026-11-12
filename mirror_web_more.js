@@ -709,6 +709,14 @@ Object.assign(ACT, {
   openVSCode: async () => { if (!local()) return onlyHere(); const r = await post('/jump', { path: S && S.followed || '' }); toast(r.ok ? t('Brought to the front') : r.error); },
   nextView: () => nextView(), shareMode: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); },
   push: () => pushSheet(), installApp: () => (appMode ? toast(t('This player is already installed as an app.')) : installApp()),
+  // The phone app's home-screen widget (and its quick-settings tile): the app places it;
+  // anywhere else, how to get it.
+  phoneWidget: () => {
+    if (inApp && window.ClaudeRemoteApp.addWidget) { window.ClaudeRemoteApp.addWidget(); return; }
+    sheet('<h3>' + esc(t('Phone widget')) + '</h3><div class="desc">' + esc(t('The Mirror for Claude app for Android shows what Claude is doing on the phone\'s home screen (needs your OK, working, finished) and as a "Claude" tile in quick settings.')) + '</div>'
+      + '<ol class="desc"><li>' + esc(t('Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.')) + '</li><li>' + esc(t('In the app: Smart menu > Add the widget to the home screen.')) + '</li><li>' + esc(t('Or long-press the phone\'s home screen, tap Widgets and pick Mirror for Claude.')) + '</li><li>' + esc(t('Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).')) + '</li></ol>'
+      + '<div class="row sticky"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+  },
   logout: async () => {
     if (inApp && window.ClaudeRemoteApp.logout) return logoutSheet();
     if (!confirm(t('Make a new key? Links and QR codes shown before stop working.'))) return;

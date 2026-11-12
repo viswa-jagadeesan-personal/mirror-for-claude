@@ -194,6 +194,7 @@
     { "id": "push", "place": "smart", "label": "Push notifications on this device..." },
     { "id": "installApp", "place": "smart", "label": "Install as an app..." },
     { "id": "logout", "place": "smart", "label": "Log out of this phone...", "only": "phoneApp", "elsewhere": "Phones: log them all out (New key)" },
+    { "id": "phoneWidget", "place": "smart", "label": "Add the widget to the home screen...", "only": "phoneApp", "elsewhere": "Phone widget: Claude's state on the home screen..." },
     { "id": "tools", "place": "smart", "label": "Tools..." },
 
     { "id": "openBrowserPlayer", "place": "tools", "label": "Open the browser player", "cmd": "node mirror_web.js" },

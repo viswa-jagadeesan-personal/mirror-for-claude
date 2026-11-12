@@ -197,6 +197,31 @@ function relay(target) {
     await request(port, `/question?t=${key}`, { method: 'POST', headers: { 'X-Mirror-Key': key }, body: { answers: { 'Which colour for the widget?': 'Orange' } } });
     await hook;
 
+    // ---- the Smart menu button inside the app (through the app's inspector: USB-cable player only)
+    try {
+      const pid = sh(`pidof ${PKG}`).trim(); const wvPort = 9800 + Math.floor(Math.random() * 150);
+      run(['forward', `tcp:${wvPort}`, `localabstract:webview_devtools_remote_${pid}`]);
+      const list = await new Promise((res, rej) => http.get(`http://127.0.0.1:${wvPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on('error', rej));
+      const pg = list.find((p) => p.url.startsWith(`http://127.0.0.1:${rl.port}`));
+      const ws = new WebSocket(pg.webSocketDebuggerUrl); let n = 0; const waitIds = new Map();
+      await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+      ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waitIds.has(m.id)) { waitIds.get(m.id)(m); waitIds.delete(m.id); } };
+      const ev = (expr) => new Promise((res) => { const i = ++n; waitIds.set(i, (m) => res(m.result && m.result.result ? m.result.result.value : undefined)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
+      const items = await ev('(smartMenu(document.querySelector("header [data-act=smart]")), [...document.querySelectorAll(".menu [data-menu]")].map((b) => b.textContent.trim()))');
+      check('app: the Smart menu has "Add the widget to the home screen..."', Array.isArray(items) && items.some((x) => /^Add the widget to the home screen/.test(x)), items);
+      await ev('document.querySelector(".menu") && document.querySelector(".menu").remove(), 1');
+      if (xiaomi) {
+        sh(`appops set ${PKG} 10017 ignore`);   // so the app answers with its own box instead of placing a second widget
+        sh(`am start -W -n ${PKG}/.MainActivity`); await sleep(1200);   // a person presses it with the app in front
+        await ev('(document.querySelector(".menu") && document.querySelector(".menu").remove(), ACT.phoneWidget(), 1)');
+        const box = await waitFor(() => /One switch first/.test(screen()), 8000, 500);
+        check('app: pressing it reaches the app (Xiaomi, switch off: the app explains the switch)', !!box);
+        const cancel = nodes(screen()).find((x) => /^(Cancel|CANCEL)$/.test(x.text)); if (cancel) sh(`input tap ${cancel.x} ${cancel.y}`);
+        sh(`appops set ${PKG} 10017 allow`);
+      }
+      ws.close(); run(['forward', '--remove', `tcp:${wvPort}`]);
+    } catch (e) { check('app: the Smart menu button could be checked', false, e.message); }
+
     // ---- one finishes, then the other stops
     finish('alpha', 'Done: the widget shows Claude.');
     w = await widgetSays(/Claude is working\. /, 15000);

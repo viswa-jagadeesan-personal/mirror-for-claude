@@ -824,5 +824,7 @@
  "Open",
  "Forget",
  "Low-data mode: long outputs stay folded until tapped (slow mobile networks)",
- "Open this player on your phone: scan the code shown in the Phone window."
+ "Open this player on your phone: scan the code shown in the Phone window.",
+ "Add the widget to the home screen...",
+ "Phone widget: Claude's state on the home screen..."
 ]

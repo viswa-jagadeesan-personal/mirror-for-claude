@@ -968,6 +968,11 @@ async function main() {
       // Your own name, colour, note and pin for a chat (chat_names.js, Phase 9).
       if (u.pathname === '/chatlabel') return sendJson(200, require('./chat_names.js').set(bridge, String(data.path || ''), { name: data.name, color: data.color, note: data.note, pinned: data.pinned }));
       if (u.pathname === '/friction') { if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself.' }); return sendJson(200, { ok: require('./friction.js').note(bridge, String(data.kind || ''), String(data.text || ''), 'browser') }); }
+      // Meetings: sound from this computer turned into captions by local Whisper (meeting_server.js).
+      if (u.pathname === '/meet') {
+        if (!local) return sendJson(200, { ok: false, error: 'Meetings work only on the computer itself.' });
+        return sendJson(200, await meetings.handle(data, note));
+      }
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
         if (!local && /^(undo|keepFile)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
@@ -993,11 +998,6 @@ async function main() {
         const r = data.on ? await lanOn() : lanOff();
         if (r.ok) setSetting('lan', !!data.on);
         return sendJson(200, r);
-      // Meetings: sound from this computer turned into captions by local Whisper (meeting_server.js).
-      if (u.pathname === '/meet') {
-        if (!local) return sendJson(200, { ok: false, error: 'Meetings work only on the computer itself.' });
-        return sendJson(200, await meetings.handle(data, note));
-      }
       }
       // Push notifications: each device turns its own on or off; a test goes to all.
       if (u.pathname === '/push') {

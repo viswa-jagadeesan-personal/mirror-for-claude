@@ -314,6 +314,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
         @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
+        /** The player page hands over its copy of the mini games (for the waiting screen). */
+        @JavascriptInterface public void keepGames(String html) {
+            if (html == null || html.length() > 3_000_000 || !html.contains("MirrorGames")) return;
+            new Thread(() -> {
+                File f = gamesFile(), tmp = new File(getFilesDir(), "games.html.tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(html.getBytes(StandardCharsets.UTF_8)); }
+                catch (Exception e) { return; }
+                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
+            }, "claude-remote-games").start();
+        }
+        @JavascriptInterface public boolean hasGames() { return gamesFile().length() > 1000; }
+        @JavascriptInterface public void games() { runOnUiThread(MainActivity.this::playGames); }
         /** The page's background colour: the phone's status and button bars take it (light icons on dark, dark icons on light). */
         @JavascriptInterface public void bars(String color, boolean light) {
             final int c; try { c = Color.parseColor(color); } catch (Exception e) { return; }

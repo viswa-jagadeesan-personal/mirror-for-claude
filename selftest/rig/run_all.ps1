@@ -90,16 +90,16 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_smart.log" '^(FAIL|smart)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_smart.log"
 
-'=== plain Node parts, the same on Windows, Mac and Linux (terminal player, hooks, usage) ==='
-foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
-    $log = "$work\data\$($nodeTest -replace '\.js$', '.log')"
-    & node (Join-Path (Split-Path $here) $nodeTest) *> $log
-    & $show $log '^(FAIL|mirror :|permission hook:|usage scan:)'
 '=== hands-free talking, "Hey Claude" wake word, meetings (stand-in microphone and speakers) ==='
 & "$here\tests_hands.ps1" *> "$work\data\tests_hands.log"
 & $show "$work\data\tests_hands.log" '^(FAIL|hands)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_hands.log"
 
+'=== plain Node parts, the same on Windows, Mac and Linux (terminal player, hooks, usage) ==='
+foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
+    $log = "$work\data\$($nodeTest -replace '\.js$', '.log')"
+    & node (Join-Path (Split-Path $here) $nodeTest) *> $log
+    & $show $log '^(FAIL|mirror :|permission hook:|usage scan:)'
     $line = Get-Content $log | Where-Object { $_ -match ': (\d+) checks, (\d+) failed' } | Select-Object -Last 1
     if ($line -match ': (\d+) checks, (\d+) failed') { [void]$totals.Add(@([int]$Matches[1], [int]$Matches[2])) } else { [void]$totals.Add(@(0, 1)); "   ($nodeTest did not finish: see $log)" }
 }

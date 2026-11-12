@@ -57,6 +57,9 @@ $chatsStartScanner = {
         $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
         [void][System.Diagnostics.Process]::Start($psi)
         & $featNote 'chat list: scanner started'
+        # Fixes itself quietly, with one line saying so (Phase 4); not at the first start.
+        $script:chatsStarts = 1 + [int]$script:chatsStarts
+        if ($script:chatsStarts -gt 1) { & $say 'Chat list started again (its helper had stopped).' }
     }
     catch { & $featNote "chat list: the scanner could not start (is Node installed?): $_" }
 }

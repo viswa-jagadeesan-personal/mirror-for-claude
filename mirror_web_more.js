@@ -83,6 +83,8 @@ async function settingsSheet(focusKey) {
   if (!CAT) return toast(t('The player has stopped. Start it again.'));
   let h = '<h3>' + esc(t('Settings')) + '</h3><div class="desc">' + esc(t('Settings marked as this device are kept in this browser; the others are shared by every player.')) + '</div>';
   h += '<input type="search" id="setFind" class="setfind" placeholder="' + esc(t('Find a setting')) + '" aria-label="' + esc(t('Find a setting')) + '" autocomplete="off" spellcheck="false">';
+  // One-click modes: each changes a few settings at once and saves at once (the one now in use is ticked).
+  if ((CAT.modes || []).length) h += '<div class="sgroup" id="setModes"><h4>' + esc(t('One-click modes')) + '</h4><div class="modes">' + CAT.modes.map((m) => '<button class="btn mode' + (modeOn(m) ? ' on' : '') + '" data-mode="' + esc(m.id) + '" title="' + esc(t(m.help)) + '" aria-pressed="' + modeOn(m) + '">' + (modeOn(m) ? '✓ ' : '') + esc(t(m.label)) + '</button>').join('') + '</div><div class="desc" id="modeHelp">' + esc(CAT.modes.filter(modeOn).map((m) => t(m.help)).join(' · ')) + '</div></div>';
   // Log out, easy to find (the app: this phone; elsewhere: every phone, with a new key).
   const lo = CAT.actions.find((a) => a.id === 'logout');
   h += '<div class="row"><button class="btn danger" data-act="logout" id="setLogout">' + esc(t(inApp ? lo.label : lo.elsewhere).replace(/\.\.\.$/, '')) + '</button></div>';
@@ -105,6 +107,7 @@ async function settingsSheet(focusKey) {
   $('setAdv').onclick = () => { showAdvanced($('setMore').hidden); store.set('setAdv', !$('setMore').hidden); };
   $('setFind').oninput = findSetting;
   $('setReset').onclick = resetSettings;
+  for (const b of document.querySelectorAll('#setModes [data-mode]')) b.onclick = () => useMode(b.dataset.mode);
   if (focusKey) { const el = document.querySelector('[data-setting="' + focusKey + '"]'); if (el) el.scrollIntoView({ block: 'center' }); }
 }
 function showAdvanced(on) {
@@ -129,6 +132,21 @@ function setField(s, v) {
   else if (s.type === 'fraction') el.value = Math.round(Number(v) * 100);
   else if (s.type === 'percent') el.value = v === 0 ? '' : v;
   else el.value = String(v);
+}
+const settingOf = (k) => CAT.settings.find((s) => s.key === k);
+// Lists compared without their order (an unsaved default may not be in the list's own order).
+const sameValue = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+function modeOn(m) { return Object.entries(m.set || {}).every(([k, v]) => sameValue(valueNow(settingOf(k)), v)); }
+// Shared settings go to every player; device ones stay in this browser (as Save does).
+async function useMode(id) {
+  const m = (CAT.modes || []).find((x) => x.id === id); if (!m) return;
+  const shared = {}; const dev = {};
+  for (const [k, v] of Object.entries(m.set)) { const s = settingOf(k); if (!s || (s.localOnly && !local())) continue; (s.scope === 'device' ? dev : shared)[k] = v; }
+  if (Object.keys(shared).length) { const r = await post('/settings', { values: shared }); if (!r.ok) { if ($('setMsg')) $('setMsg').textContent = r.error; return; } }
+  for (const [k, v] of Object.entries(dev)) devSet(k, v);
+  await loadCatalog(); setPrefs(); applyView(); hotkeysChanged();
+  toast(t('Mode on: {x}').replace('{x}', t(m.label)));
+  if ($('sheet').classList.contains('on') && $('setModes')) { const q = $('setFind').value; await settingsSheet(); if (q) { $('setFind').value = q; findSetting(); } }
 }
 function resetSettings() {
   for (const s of CAT.settings) if (!keptOnReset(s) && !(s.localOnly && !local())) setField(s, s.default);
@@ -371,7 +389,11 @@ function roomSheet() {
     const box = $('roomBody'); if (!box || !S) return clearInterval(roomSheet.h);
     const sigNow = JSON.stringify(S.chats.map((c) => [c.path, c.state, c.activity]));
     if (box.dataset.sig === sigNow) return; box.dataset.sig = sigNow;
-    box.innerHTML = S.chats.map((c) => '<div class="tile ' + esc(c.state) + '"><div class="tt">' + esc(c.title) + '</div><div class="desc">' + esc(c.project + ' · ' + c.tag) + '</div><div class="desc">' + esc(tAct(c.activity || '')) + '</div><div class="row"><button class="btn" data-room="follow" data-path="' + esc(c.path) + '">' + esc(t('Follow')) + '</button><button class="btn" data-room="stop" data-path="' + esc(c.path) + '"' + (c.state === 'working' ? '' : ' disabled') + '>' + esc(t('Stop')) + '</button><input type="text" class="reply" data-path="' + esc(c.path) + '" placeholder="' + esc(t('Type a reply and press Enter')) + '"></div></div>').join('') || '<div class="desc">' + esc(t('No chats in the last day.')) + '</div>';
+    // Mission control (Phase 5): three columns, Needs you / Working / Done, each with its count.
+    const colOf = (st) => (['approval', 'failed', 'question'].includes(st) ? 'need' : ['working', 'compacting'].includes(st) ? 'working' : 'done');
+    const tile = (c) => '<div class="tile ' + esc(c.state) + '"><div class="tt">' + esc(c.title) + '</div><div class="desc">' + esc(c.project + ' · ' + c.tag) + '</div><div class="desc">' + esc(tAct(c.activity || '')) + '</div><div class="row"><button class="btn" data-room="follow" data-path="' + esc(c.path) + '">' + esc(t('Follow')) + '</button><button class="btn" data-room="stop" data-path="' + esc(c.path) + '"' + (c.state === 'working' ? '' : ' disabled') + '>' + esc(t('Stop')) + '</button><input type="text" class="reply" data-path="' + esc(c.path) + '" placeholder="' + esc(t('Type a reply and press Enter')) + '"></div></div>';
+    if (!S.chats.length) { box.innerHTML = '<div class="desc">' + esc(t('No chats in the last day.')) + '</div>'; return; }
+    box.innerHTML = [['need', 'Needs you'], ['working', 'Working'], ['done', 'Done']].map(([k, name]) => { const list = S.chats.filter((c) => colOf(c.state) === k); return '<div class="rcol rcol-' + k + '" data-col="' + k + '"><h4>' + esc(t(name)) + ' (' + list.length + ')</h4>' + list.map(tile).join('') + '</div>'; }).join('');
   };
   sheet('<h3>' + esc(t('Control room - every chat')) + '</h3><div id="roomBody" class="room"></div><div class="row"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
   draw(); clearInterval(roomSheet.h); roomSheet.h = setInterval(draw, 1000);
@@ -639,6 +661,12 @@ function toolsSheet() {
     return '<div class="srow tool"><button class="btn" data-act="' + a.id + '" data-tool="' + a.id + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + esc(t(a.label)) + '</button>' + arg + (no ? '<span class="desc">' + esc(no) + '</span>' : '') + '</div>';
   }).join('') + '<pre class="msg mono" id="toolOut"></pre><div class="row"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
 }
+// A tool run from the Smart menu (Fix problems, Something wrong?): its own small sheet with the output.
+function toolSheet(id) {
+  const a = CAT && CAT.actions.find((x) => x.id === id); if (!a) return;
+  sheet('<h3>' + esc(t(a.label)) + '</h3><pre class="msg mono" id="toolOut"></pre><div class="row sticky"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+  return runTool(id);
+}
 async function runTool(id) {
   const a = CAT.actions.find((x) => x.id === id);
   if (a.confirm && !confirm(t(a.label).replace(/\.\.\.$/, '') + '?')) return;
@@ -668,7 +696,7 @@ Object.assign(ACT, {
   details: () => { const b = document.querySelector('#conv .whole'); if (b) b.click(); },
   queueFinish: () => sendLater('finish'), queueTime: () => sendLater('time'), compact: () => sendText('/compact'),
   undo: () => (local() ? openUndo() : toast(t('Undo works only on the computer itself.'))), changes: () => openChanges(), summary: () => showSummary(),
-  handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), weekly: () => weekly(),
+  handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), story: () => exportChat('story'), fixProblems: () => toolSheet('doctorFix'), somethingWrong: () => toolSheet('installReport'), weekly: () => weekly(),
   room: () => roomSheet(), preview: () => previewSheet(), voice: () => voiceToggle(),
   handsFree: () => handsToggle(),
   meeting: () => meetSheet(),
@@ -771,7 +799,7 @@ function drawOffline() {
 setInterval(drawOffline, 2000);
 window.addEventListener('offline', drawOffline);
 window.addEventListener('online', drawOffline);
-for (const a of ['openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
+for (const a of ['doctor', 'doctorFix', 'openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
 
 // The Smart menu: every catalog entry of the menu, in its order, plus the last task line.
 smartMenu = function (anchor) {

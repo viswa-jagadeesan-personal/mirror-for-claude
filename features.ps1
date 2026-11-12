@@ -1042,6 +1042,10 @@ $stepWhole = $null; $catalogAct = $null; $parMemoryTick = $null
 try { . (Join-Path $dir 'parity.ps1') } catch { & $featNote "parity.ps1 failed to load: $_" }
 # Ctrl+K: find any button, setting or chat (palette.ps1; same rules as palette.js).
 try { . (Join-Path $dir 'palette.ps1') } catch { & $featNote "palette.ps1 failed to load: $_" }
+# F1: keyboard shortcuts (help.ps1; the same list as the browser and terminal players).
+try { . (Join-Path $dir 'help.ps1') } catch { & $featNote "help.ps1 failed to load: $_" }
+# Timeline: jump to any moment, put files back to one of your messages (timeline.ps1).
+try { . (Join-Path $dir 'timeline.ps1') } catch { & $featNote "timeline.ps1 failed to load: $_" }
 # Mini games in a window docked to the player's side (games.ps1, games.html).
 try { . (Join-Path $dir 'games.ps1') } catch { & $featNote "games.ps1 failed to load: $_" }
 # Languages (lang.ps1): loaded last, so it can walk everything the parts above built.

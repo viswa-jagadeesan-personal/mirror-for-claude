@@ -35,10 +35,25 @@ for (const a of C.catalog.actions) {
 }
 // Every label has all 8 translations (the window, the page and the terminal show them).
 const langs = Object.keys(words);
-const labels = [...C.catalog.groups.map((g) => g.label), ...C.catalog.settings.flatMap((s) => [s.label, s.help, ...(s.choices || []).map((c) => c.label)]), ...C.catalog.actions.flatMap((a) => [a.label, a.elsewhere])].filter(Boolean);
+check('shortcuts: every entry has keys, a label and players (win / web / term), each player has F1', (C.catalog.shortcuts || []).every((s) => s.keys && s.label && s.in.length && s.in.every((p) => ['win', 'web', 'term'].includes(p))) && ['win', 'web', 'term'].every((p) => C.catalog.shortcuts.some((s) => s.keys === 'F1' && s.in.includes(p))));
+const labels = [...(C.catalog.shortcuts || []).map((s) => s.label), ...(C.catalog.modes || []).flatMap((m) => [m.label, m.help]), ...C.catalog.groups.map((g) => g.label), ...C.catalog.settings.flatMap((s) => [s.label, s.help, ...(s.choices || []).map((c) => c.label)]), ...C.catalog.actions.flatMap((a) => [a.label, a.elsewhere])].filter(Boolean);
 const missing = [];
 for (const l of new Set(labels)) for (const lang of langs) if (!words[lang][l]) missing.push(`${lang}: ${l}`);
 check(`every label translated in all ${langs.length} languages`, missing.length === 0, `${missing.length} missing, e.g. ${missing.slice(0, 6).join(' | ')}`);
+
+// ---- simpler Settings: 8 basic; one-click modes are well formed and work
+check('exactly 8 settings are marked basic (shown first)', C.catalog.settings.filter((s) => s.basic).length === 8);
+for (const m of C.catalog.modes || []) {
+  const p = C.modePatch(m.id);
+  const bad = Object.entries(p).filter(([k, v]) => C.check(k, v).error || JSON.stringify(C.check(k, v).value) !== JSON.stringify(v));
+  check(`mode ${m.id}: every value is a known setting, valid, already tidy`, m.label && m.help && Object.keys(p).length > 0 && bad.length === 0, JSON.stringify(bad));
+}
+{
+  const normal = C.modePatch('normal'); const keysOfAll = new Set(C.catalog.modes.filter((m) => m.set !== 'defaults').flatMap((m) => Object.keys(m.set)));
+  check('mode normal: every setting any mode changes, at its default', [...keysOfAll].every((k) => k in normal && JSON.stringify(normal[k]) === JSON.stringify(C.check(k, C.byKey.get(k).default).value)) && Object.keys(normal).length === keysOfAll.size, JSON.stringify(normal));
+  const v = C.view({}); check('modeOn: Normal is on with no settings saved, Focus is not', C.modeOn('normal', v) && !C.modeOn('focus', v));
+  check('modePatch: unknown mode -> null; the patch is a copy (changing it leaves the list alone)', C.modePatch('nosuch') === null && (() => { const p = C.modePatch('away'); p.notifyOn.push('x'); return !C.modePatch('away').notifyOn.includes('x'); })());
+}
 
 // ---- value checks
 const good = [['sound', false], ['capAction', true], ['capAction', 'ask'], ['theme', 'system'], ['textScale', 0.9], ['textScale', '1.15'], ['notifyOn', ['done', 'failed']], ['ntfy', 'my_topic-1'], ['quietFrom', '22:00'], ['quietTo', ''], ['capWeekly', '80%'], ['stuckMinutes', 10], ['blockBudgetUsd', '$12.5'], ['contextWarn', 85], ['contextWarn', 0.9], ['prompts', 'a\nb\n\n c '], ['extraProjects', ['D:/x']], ['remotePort', 8443], ['remoteHostname', 'claude.example.com'], ['language', 'ja']];
@@ -64,6 +79,16 @@ check('view: secrets only say they are set, never the value', v.webhookUrl === '
 check('view: every catalog key present, defaults for unsaved ones', C.catalog.settings.every((s) => s.key in v) && v.stuckMinutes === 5);
 r = C.save({ webhookUrl: v.webhookUrl, sound: true });
 check('saving the masked secret back leaves the real one alone', r.ok && JSON.parse(fs.readFileSync(file, 'utf8')).webhookUrl === 'https://hooks.example.com/x', JSON.stringify(r));
+// The Windows window applies a mode through "node catalog.js mode <id>".
+{
+  const cli = (...a) => JSON.parse(require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'catalog.js'), ...a], { encoding: 'utf8', env: process.env }).stdout);
+  let m = cli('mode', 'presenting'); let s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  check('node catalog.js mode presenting: saves its settings, keeps the others', m.ok && s.shareMode === true && s.sound === false && s.foreignKey === 'keep me' && C.modeOn('presenting', C.view()), JSON.stringify(m));
+  m = cli('mode', 'normal'); s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  check('node catalog.js mode normal: puts them back', m.ok && s.shareMode === false && s.sound === true && C.modeOn('normal', C.view()), JSON.stringify(s));
+  m = cli('mode', 'nosuch');
+  check('node catalog.js mode with an unknown name: refused in plain words', !m.ok && /Unknown mode/.test(m.error));
+}
 
 // ---- tools
 (async () => {

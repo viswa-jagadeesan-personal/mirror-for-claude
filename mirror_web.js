@@ -278,7 +278,7 @@ function smartAction(data) {
     switch (data.action) {
       case 'handoff': return { ok: true, text: smart.handoff(followed) };
       case 'search': return { ok: true, hits: smart.search(String(data.q || ''), 60) };
-      case 'export': { const f = smart.exportChat(followed, data.format === 'md' ? 'md' : 'pdf'); note(`chat saved: ${f}`); return { ok: true, file: f }; }
+      case 'export': { const f = smart.exportChat(followed, data.format === 'md' || data.format === 'story' ? data.format : 'pdf'); note(`chat saved: ${f}`); return { ok: true, file: f }; }
       case 'weekly': { const f = smart.weekly(); openFile(f); return { ok: true, file: f }; }
       case 'summary': return { ok: true, summary: smart.summary(followed) };
       case 'snapshots': return { ok: true, list: chat && chat.cwd ? smart.snapshots(chat.cwd) : [] };
@@ -502,7 +502,7 @@ async function main() {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_plain.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   }).replace('{{palettejs}}', () => {
     // Ctrl+K command palette: the shared finder (palette.js) and the page's box.
-    try { return ['palette.js', 'mirror_web_palette.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
+    try { return ['palette.js', 'mirror_web_palette.js', 'timeline.js', 'mirror_web_timeline.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   // games.html with the same words and logo as the page; built again only when it changes.
   // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made
@@ -1011,7 +1011,7 @@ async function main() {
     }
     if (req.method === 'GET' && u.pathname === '/settings') {
       const c = catalog.catalog;
-      return sendJson(200, { groups: c.groups, settings: c.settings, actions: c.actions.map((a) => ({ ...a, why: a.place === 'tools' ? catalog.why(a.id) : '' })), values: catalog.view(), local, platform: process.platform });
+      return sendJson(200, { groups: c.groups, settings: c.settings, modes: (c.modes || []).map((m) => ({ id: m.id, label: m.label, help: m.help, set: catalog.modePatch(m.id) })), shortcuts: c.shortcuts || [], whatsNew: require('./whats_new.js').read(), actions: c.actions.map((a) => ({ ...a, why: a.place === 'tools' ? catalog.why(a.id) : '' })), values: catalog.view(), local, platform: process.platform });
     }
     // The whole output of one step of the followed chat ("Show the whole step").
     if (req.method === 'GET' && u.pathname === '/step') {

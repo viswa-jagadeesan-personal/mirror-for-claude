@@ -132,9 +132,9 @@ Check 'undo: files put back through the window (a.txt again "one", b.txt removed
 
 # 11. Control room.
 [void](Rig '& $smartOpenRoom; "ok"')
-$ok = Wait-Rig '$script:smartRoom.IsVisible -and $script:smartRoomPanel.Children.Count -ge 1' 8000
-$r = RigJson '@{ tiles = $script:smartRoomPanel.Children.Count; chats = @($script:chatsList).Count } | ConvertTo-Json -Compress'
-Check 'control room: one tile per chat (or a note when there are none)' ($ok -and ($r.tiles -eq [Math]::Max(1, $r.chats))) "$r"
+$ok = Wait-Rig '$script:smartRoom.IsVisible -and $script:smartRoomTileCount -ge 1' 8000
+$r = RigJson '@{ tiles = $script:smartRoomTileCount; cols = @($script:smartRoomCols.Keys) -join ","; chats = @($script:chatsList).Count } | ConvertTo-Json -Compress'
+Check 'control room: three columns (Needs you / Working / Done), one tile per chat (or a note when there are none)' ($ok -and $r.cols -eq 'need,working,done' -and ($r.tiles -eq [Math]::Max(1, $r.chats))) "$r"
 [void](Rig '$script:smartRoom.Close(); "ok"')
 
 # 12. Live preview of a local page; it refreshes after Claude changes a file.

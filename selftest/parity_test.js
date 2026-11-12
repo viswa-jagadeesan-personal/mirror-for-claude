@@ -180,6 +180,28 @@ const REACH = String(async function reach(cat, view) {
   await run(`settingsSheet('quietFrom')`); await sleep(300);
   check('Opening Settings at a folded setting (palette) unfolds it', await run(`!$('setMore').hidden && document.querySelector('[data-setting="quietFrom"]').offsetParent !== null`));
   await run(`closeSheet(); store.set('setAdv', false)`);
+  // One-click modes: Normal ticked at first; Presenting saves at once (device: this browser; shared: settings.json) and gets the tick.
+  await run('settingsSheet()'); await sleep(300);
+  check('One-click modes: 6 buttons on top, Normal ticked at first', await run(`document.querySelectorAll('#setModes [data-mode]').length === 6 && document.querySelector('[data-mode="normal"]').classList.contains('on') && !document.querySelector('[data-mode="focus"]').classList.contains('on')`));
+  await run(`useMode('presenting')`); await sleep(500);
+  check('Presenting: screen-share on and sound off in this browser, ticked, sheet still open', await run(`prefs.share === true && prefs.sound === false && document.body.classList.contains('share') && document.querySelector('[data-mode="presenting"]').classList.contains('on') && $('sheet').classList.contains('on')`));
+  await run(`useMode('away')`); await sleep(500);
+  check('Away: phone alerts for everything written to the shared settings', JSON.parse(fs.readFileSync(settingsFile, 'utf8')).notifyOn.includes('done'));
+  await run(`useMode('normal')`); await sleep(500);
+  await run('closeSheet()');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 }); await sleep(300);
+  check('F1: keyboard shortcuts sheet with every browser shortcut of the list; F1 again closes it', await run(`!!$('kgrid') && $('kgrid').querySelectorAll('kbd').length === ${catalog.shortcuts.filter((s) => s.in.includes('web')).length}`) && await (async () => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 }); await sleep(200); return run(`!$('sheet').classList.contains('on')`); })());
+  // Undo bar instead of Yes / No: runs after the time, Undo stops it.
+  await run(`window.__u = 0; undoBar('Putting back a.txt', () => { window.__u++; }, 1)`);
+  const ubar = await run(`$('undoBar').classList.contains('on') && /Putting back a\\.txt/.test($('undoText').textContent)`);
+  await sleep(1400);
+  const uran = await run('window.__u === 1 && !$("undoBar").classList.contains("on")');
+  await run(`undoBar('Putting back b.txt', () => { window.__u += 10; }, 1); $('undoBtn').click()`); await sleep(1400);
+  check('Undo bar: shows the step, runs it after the time; Undo in time stops it', ubar && uran && await run('window.__u === 1'));
+  await run('settingsSheet()'); await sleep(300);
+  check('Normal: puts them back (share off, sound on, done alerts off), Normal ticked again', await run(`prefs.share === false && prefs.sound === true && document.querySelector('[data-mode="normal"]').classList.contains('on')`) && !JSON.parse(fs.readFileSync(settingsFile, 'utf8')).notifyOn.includes('done'));
+  await run('closeSheet()');
 
   // ---- 3) press the buttons that are safe to press, check what they did
   await load(sizes[4]);
@@ -242,6 +264,8 @@ const REACH = String(async function reach(cat, view) {
   // Control room, live preview (address found in the chat), tools, smart menu items.
   await run('roomSheet()'); await sleep(1200);
   check('Control room: a tile per chat with Follow, Stop and a reply box', await run(`document.querySelectorAll('#roomBody .tile').length >= 1 && !!document.querySelector('#roomBody [data-room="stop"]') && !!document.querySelector('#roomBody .reply')`));
+  check('Mission control: three columns Needs you / Working / Done, every chat in one of them', await run(`[...document.querySelectorAll('#roomBody .rcol')].map((c) => c.dataset.col).join() === 'need,working,done' && document.querySelectorAll('#roomBody .rcol .tile').length === S.chats.length`));
+  check('Timeline bar: under the chat, marks drawn from the chat (timeline.js), shown once there are a few steps', await run(`!!$('tbar') && $('tbar').querySelectorAll('.mk').length === MirrorTimeline.marks(S.items).length && $('tbar').classList.contains('on') === (S.items.length > 3)`));
   await run('closeSheet()');
   check('Live preview finds the page address in the chat', (await run('guessUrl()')) === 'http://localhost:5999');
   await run('ACT.tools()'); await sleep(300);

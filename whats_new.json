@@ -1,0 +1,9 @@
+{
+  "_about": "Shown once in every player after an update (3 short lines, English keys of web_i18n.json). The Windows window and the terminal remember the last version shown in bridge/whats_new_seen.txt, the browser in its own storage. A first start shows the welcome tour instead and only remembers the version.",
+  "version": "1.1.0",
+  "lines": [
+    "Settings: the 8 everyday ones first, a find box and Reset to defaults.",
+    "One-click modes: Focus, Away, Presenting, Beginner and Expert.",
+    "Press F1 to see every keyboard shortcut."
+  ]
+}

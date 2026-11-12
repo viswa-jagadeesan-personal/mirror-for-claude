@@ -4571,6 +4571,7 @@ namespace MiniPlayerLive {
                     [void][MiniPlayer.Native]::SetWindowPos($kept, [IntPtr](-2), 0, 0, 0, 0, 0x13)
                     if ($script:held -eq $kept) { $script:held = [IntPtr]::Zero }
                     try { Add-Content -Path (Join-Path $bridgeDir 'log.txt') -Value "$((Get-Date).ToUniversalTime().ToString('o')) [player] safety net: took a left-over hold off window $number" } catch { }
+                    & $say 'Fixed a window that was stuck on top of the others.'
                 }
             }
         }

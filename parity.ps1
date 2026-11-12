@@ -147,7 +147,7 @@ $parFill = {
 $featOpenSettings = {
     if ($script:featSetWin -and $script:featSetWin.IsVisible) { [void]$script:featSetWin.Activate(); return }
     if ($script:featSetWin) {
-        & $parFill $script:featSetWin
+        & $parFill $script:featSetWin; & $parModesPaint
         $script:featSetWin.FindName('SetFind').Text = ''
         if ($featThemes["$($script:featCfg.theme)"]) { & $featPaint $script:featSetWin $featThemes["$($script:featCfg.theme)"] }
         $script:featSetWin.Show(); [void]$script:featSetWin.Activate(); return
@@ -175,7 +175,19 @@ $featOpenSettings = {
     $hint = & $featText (Tr 'Find a setting') 12 '#FF8C8C8C'; $hint.IsHitTestVisible = $false; $hint.Margin = '7,13,0,0'; $hint.VerticalAlignment = 'Top'
     $findGrid = New-Object System.Windows.Controls.Grid; [void]$findGrid.Children.Add($find); [void]$findGrid.Children.Add($hint)
     [void]$panel.Children.Add($findGrid)
-    $basicPanel = New-Object System.Windows.Controls.StackPanel; & $reg 'SetBasic' $basicPanel
+    # One-click modes: each changes a few settings at once and saves at once (the one in use is ticked).
+    if (@($cat.modes).Count) {
+        $hm = & $featText (Tr 'One-click modes') 13 '#FFCCCCCC' $true; $hm.Margin = '0,14,0,4'; [void]$panel.Children.Add($hm)
+        $modes = New-Object System.Windows.Controls.WrapPanel; & $reg 'SetModes' $modes
+        foreach ($m in $cat.modes) {
+            $mb = & $featButton (Tr "$($m.label)") '#FF3C3C3C' { param($s, $e) & $parUseMode "$($s.Tag)" }
+            $mb.Tag = "$($m.id)"; $mb.Name = "Mode_$($m.id)"; $mb.ToolTip = Tr "$($m.help)"; $mb.BorderThickness = 1; $mb.Margin = '0,0,6,4'
+            [void]$modes.Children.Add($mb)
+        }
+        [void]$panel.Children.Add($modes)
+        $mh = & $parLabel '' -Dim; $mh.Margin = '0,0,0,2'; & $reg 'SetModesHelp' $mh; [void]$panel.Children.Add($mh)
+    }
+    $basicPanel =New-Object System.Windows.Controls.StackPanel; & $reg 'SetBasic' $basicPanel
     $hb = & $featText (Tr 'The basics') 13 '#FFCCCCCC' $true; $hb.Margin = '0,14,0,4'; [void]$basicPanel.Children.Add($hb)
     [void]$panel.Children.Add($basicPanel)
     $adv = & $featButton '' '#FF3C3C3C' { & $parShowAdvanced ($script:featSetWin.FindName('SetMore').Visibility -ne 'Visible'); $script:parAdvOpen = $script:featSetWin.FindName('SetMore').Visibility -eq 'Visible' }
@@ -255,7 +267,8 @@ $featOpenSettings = {
     $panel = $sv.Content
     $find.Add_TextChanged({ param($s, $e) $script:featSetWin.FindName('SetFind').Parent.Children[1].Visibility = $(if ($s.Text) { 'Collapsed' } else { 'Visible' }); & $parFind "$($s.Text)" })
     & $parShowAdvanced ([bool]$script:parAdvOpen)
-    $msg = & $featText '' 12 '#FFF48771'; $msg.Margin = '0,10,0,0'; & $reg 'SetMsg' $msg
+    & $parModesPaint
+    $msg =& $featText '' 12 '#FFF48771'; $msg.Margin = '0,10,0,0'; & $reg 'SetMsg' $msg
     [void]$panel.Children.Add($msg)
     $plugins = & $featButton (Tr 'Open plugins folder') '#FF3C3C3C' { if (-not (Test-Path $featPluginDir)) { New-Item -ItemType Directory $featPluginDir | Out-Null }; & $launch 'explorer.exe' "`"$featPluginDir`"" }
     & $reg 'Plugins' $plugins; [System.Windows.Controls.DockPanel]::SetDock($plugins, 'Left'); [void]$foot.Children.Add($plugins)
@@ -299,14 +312,66 @@ $parSaveSettings = {
     $r = & $parNode @('save', $tmp)
     Remove-Item $tmp -ErrorAction SilentlyContinue
     if (-not $r -or -not $r.ok) { $sw.FindName('SetMsg').Text = "$(if ($r) { $r.error } else { 'Could not save.' })"; return }
+    & $parApplySaved
+    $sw.Close()
+    & $say 'Settings saved.'
+}
+# After settings.json changed: the player uses the new values at once.
+$parApplySaved = {
     $hotBefore = $script:featCfg.hotkeys
     & $featLoad
     if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
     & $featApplyView; & $featApplyTheme
     try { & $featApplyLabels; if ($chatsRender) { & $chatsRender }; if ($usageApply) { & $usageApply }; if ($accessApply) { & $accessApply } } catch { & $featNote "labels / chat list: $_" }
     if ($langLoad) { try { & $langLoad } catch { & $featNote "languages: $_" } }
-    $sw.Close()
-    & $say 'Settings saved.'
+}
+# ---------------------------------------------------------------- one-click modes (catalog "modes", same rules as catalog.js modePatch)
+$parModePatch = {
+    param($m)
+    $p = @{}
+    if ($m.set -is [string]) { foreach ($x in @($script:parCatalog.modes)) { if ($x.set -isnot [string]) { foreach ($k in $x.set.Keys) { $p[$k] = @($script:parCatalog.settings | Where-Object { $_.key -eq $k })[0].default } } } }
+    else { foreach ($k in $m.set.Keys) { $p[$k] = $m.set[$k] } }
+    $p
+}
+$parValueText = {
+    param($v)
+    if ($null -eq $v) { return '' }
+    if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) { return '[' + ((@($v) | ForEach-Object { "$_" } | Sort-Object) -join '|') + ']' }
+    if ($v -is [bool]) { return $(if ($v) { 'true' } else { 'false' }) }
+    "$v"
+}
+$parModeOn = {
+    param($m)
+    $p = & $parModePatch $m
+    foreach ($k in $p.Keys) {
+        $now = if ($script:featCfg.ContainsKey($k)) { $script:featCfg[$k] } else { @($script:parCatalog.settings | Where-Object { $_.key -eq $k })[0].default }
+        # Compared as plain text, lists without their order (saving puts them in the list's own order).
+        # (Serialize on a sorted PowerShell list failed: its items are wrapped objects.)
+        if (-not ((& $parValueText $now) -ceq (& $parValueText $p[$k]))) { return $false }
+    }
+    $true
+}
+$parModesPaint = {
+    $w = $script:featSetWin; if (-not $w) { return }
+    $holder = $w.FindName('SetModes'); if (-not $holder) { return }
+    $help = @()
+    foreach ($b in $holder.Children) {
+        $m = @($script:parCatalog.modes | Where-Object { $_.id -eq "$($b.Tag)" })[0]
+        $on = & $parModeOn $m
+        $b.Content = "$(if ($on) { [string][char]0x2713 + ' ' })$(Tr "$($m.label)")"
+        $b.BorderBrush = & $featBrush $(if ($on) { '#FF0E639C' } else { '#FF474747' })
+        if ($on) { $help += Tr "$($m.help)" }
+    }
+    $w.FindName('SetModesHelp').Text = $help -join ('  ' + [char]0x00B7 + '  ')
+}
+$parUseMode = {
+    param([string]$id)
+    $m = @($script:parCatalog.modes | Where-Object { $_.id -eq $id })[0]; if (-not $m) { return }
+    $r = & $parNode @('mode', $id)
+    if (-not $r -or -not $r.ok) { $msg = "$(if ($r) { $r.error } else { 'Could not save.' })"; if ($script:featSetWin) { $script:featSetWin.FindName('SetMsg').Text = $msg }; & $say $msg; return }
+    & $parApplySaved
+    if ($script:featSetWin) { & $parFill $script:featSetWin; & $parModesPaint }
+    & $say ((Tr 'Mode on: {x}').Replace('{x}', (Tr "$($m.label)")))
 }
 
 # ---------------------------------------------------------------- Show the whole step
@@ -385,8 +450,11 @@ $parShowChanges = {
             $back = & $smartButtonStyle (New-Object System.Windows.Controls.Button); $back.Content = if ($f.status -eq 'added') { Tr 'Remove (put back)' } else { Tr 'Put back' }; $back.Tag = "$($f.file)"
             $back.Add_Click({
                     param($s, $e)
-                    if (-not (& $smartConfirm "Put back $($s.Tag) as it was before the task?" 'Put back')) { return }
-                    & $smartRun @('putback', $script:parChangesId, "$($s.Tag)") { param($o) $r = & $smartParse $o; & $say $(if ($r -and -not $r.error) { "Put back $($r.file)" } else { "$($r.error)" }); & $parShowChanges }
+                    # No Yes / No box: it happens after 5 s unless Undo is pressed (help.ps1, Phase 4).
+                    $data = @{ id = $script:parChangesId; file = "$($s.Tag)"; btn = $s }; $s.IsEnabled = $false
+                    $doIt = { param($d) & $smartRun @('putback', $d.id, $d.file) { param($o) $r = & $smartParse $o; & $say $(if ($r -and -not $r.error) { "Put back $($r.file)" } else { "$($r.error)" }); & $parShowChanges } }
+                    if ($helpUndoBar) { & $helpUndoBar ((Tr 'Putting back {x} as it was before the task').Replace('{x}', $data.file)) $doIt $script:parChangesWin 5 { param($d) $d.btn.IsEnabled = $true } $data }
+                    else { & $doIt $data }
                 })
             [void]$row.Children.Add($keep); [void]$row.Children.Add($back)
             [void]$inner.Children.Add($row)
@@ -550,7 +618,7 @@ $catalogAct = [ordered]@{
     details = { $w = @($ui.ChatPanel.Children | ForEach-Object { $_ } ) | Out-Null; & $say 'Press "Show the whole step" under a step.' }
     queueFinish = { & $smartQueue 'finish' }; queueTime = { & $smartQueue 'time' }; compact = { & $smartCompact }; undo = { & $smartOpenUndo }
     changes = { & $parOpenChanges }; summary = { & $parSummary }; handoff = { & $smartHandoff }; search = { & $smartOpenSearch }
-    pdf = { & $smartExport 'pdf' }; md = { & $smartExport 'md' }; weekly = { & $smartWeekly }; room = { & $smartOpenRoom }; preview = { & $smartOpenPreview }; voice = { & $smartVoiceToggle }
+    pdf = { & $smartExport 'pdf' }; md = { & $smartExport 'md' }; story = { & $smartExport 'story' }; weekly = { & $smartWeekly }; room = { & $smartOpenRoom }; preview = { & $smartOpenPreview }; voice = { & $smartVoiceToggle }
     handsFree = { if ($handsToggle) { & $handsToggle } else { & $say 'Hands-free talking could not load (see features.log).' } }
     meeting = { if ($handsMeetingToggle) { & $handsMeetingToggle } else { & $say 'Meeting listening could not load (see features.log).' } }
     openVSCode = { & $openVsCode }; nextView = { & $featNextView }; shareMode = { & $accessToggleShare }

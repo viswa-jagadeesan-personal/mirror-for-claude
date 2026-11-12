@@ -238,6 +238,8 @@ header .icon[hidden], #send [hidden] { display: none !important; }
 #sheet h4 { margin: 10px 0 2px; font-size: 12.5px; color: var(--strong); }
 #sheet .sgroup { border-top: 1px solid var(--edge); padding-top: 4px; }
 #sheet [hidden] { display: none !important; }
+#sheet .modes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+#sheet .btn.mode.on { border-color: var(--link); color: var(--strong); }
 #sheet .setfind { width: 100%; box-sizing: border-box; margin: 8px 0 2px; background: var(--box); color: var(--text); border: 1px solid var(--edge); border-radius: 4px; padding: 4px 8px; font: inherit; min-height: 30px; }
 #sheet .srow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 3px 6px; }
 #sheet .srow.col { flex-direction: column; align-items: stretch; }
@@ -252,7 +254,9 @@ header .icon[hidden], #send [hidden] { display: none !important; }
 #sheet .drow { background: var(--list); border-radius: 4px; padding: 5px 7px; margin-bottom: 2px; overflow-wrap: anywhere; }
 #sheet .drow[data-hit] { cursor: pointer; }
 #sheet .drow.completed > div:first-child { color: var(--done); }
-#sheet .room { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+#sheet .room { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+#sheet .rcol { display: flex; flex-direction: column; gap: 8px; min-width: 0; } #sheet .rcol h4 { margin: 0; } #sheet .rcol-need h4 { color: var(--waiting); }
+@media (max-width: 640px) { #sheet .room { grid-template-columns: 1fr; } }
 #sheet .tile { background: var(--list); border: 1px solid var(--edge); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 3px; }
 #sheet .tile.working { border-color: var(--working); } #sheet .tile.approval { border-color: var(--approval); } #sheet .tile.done { border-color: var(--done); } #sheet .tile.failed { border-color: var(--failed); }
 #sheet .tile .tt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1060,11 +1064,12 @@ function openStream() {
   try { if (es) es.close(); } catch {}
   lastBeat = Date.now();
   es = new EventSource('/events?t=' + encodeURIComponent(key));
-  const on = () => { lastBeat = Date.now(); $('conn').classList.remove('off'); $('conn').title = t('Connected'); };
+  // Fixes itself quietly, with one line when the link came back after a real drop (Phase 4).
+  const on = () => { lastBeat = Date.now(); if ($('conn').classList.contains('off') && openStream.lost && Date.now() - openStream.lost > 5000) toast(t('Connected again: everything is up to date.')); openStream.lost = 0; $('conn').classList.remove('off'); $('conn').title = t('Connected'); };
   es.onopen = on;
   es.addEventListener('beat', on);
   es.onmessage = (e) => { on(); try { apply(JSON.parse(e.data)); } catch (err) { console.error('mirror apply failed: ' + (err && err.stack || err)); } };
-  es.onerror = () => { $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
+  es.onerror = () => { if (!openStream.lost) openStream.lost = Date.now(); $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
 }
 function wake() {
   if (es && es.readyState === 1 && Date.now() - lastBeat < 8000) return;
@@ -1207,11 +1212,12 @@ document.addEventListener('click', async (e) => {
   if (keep) { const r = await post('/smart', { action: 'keepFile', id: changesId, file: keep.dataset.keep }); if (!r.ok) return toast(r.error); return openChanges(); }
   const back = e.target.closest('[data-putback]');
   if (back) {
-    if (!confirm('Put back ' + back.dataset.putback + ' as it was before the task?')) return;
+    // No Yes / No box: it happens after 5 s unless Undo is pressed (Phase 4).
     back.disabled = true;
-    const r = await post('/smart', { action: 'undoFile', id: changesId, file: back.dataset.putback });
-    toast(r.ok ? (r.was === 'added' ? 'Removed ' : 'Put back ') + r.file : r.error);
-    return openChanges();
+    const file = back.dataset.putback; const id = changesId;
+    const doIt = async () => { const r = await post('/smart', { action: 'undoFile', id, file }); toast(r.ok ? (r.was === 'added' ? t('Removed') + ' ' : t('Put back') + ' ') + r.file : r.error); if ($('sheet').classList.contains('on')) openChanges(); };
+    if (window.undoBar) { window.undoBar(t('Putting back {x} as it was before the task').replace('{x}', file), doIt, 5, () => { back.disabled = false; }); return; }
+    return doIt();
   }
   const snap = e.target.closest('[data-snap]');
   if (snap) return previewUndo(snap.dataset.snap);

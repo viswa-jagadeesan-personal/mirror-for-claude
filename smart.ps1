@@ -242,7 +242,14 @@ $smartOpenUndo = {
         foreach ($s in $list) {
             $item = New-Object System.Windows.Controls.ListBoxItem
             $item.Content = "$(& $smartClock $s.time)  $(([datetime]::Parse($s.time)).ToLocalTime().ToString('d MMM'))   $($s.label)"
-            $item.Tag = "$($s.id)"; [void]$lb.Items.Add($item)
+            $item.Tag = "$($s.id)"; $item.DataContext = "$($s.time)"; [void]$lb.Items.Add($item)
+        }
+        # Opened from the timeline at one of your messages: the snapshot of that moment (within a minute) is chosen.
+        if ($script:smartUndoWant) {
+            $at = [datetime]::MinValue; [void][datetime]::TryParse("$script:smartUndoWant", [ref]$at); $script:smartUndoWant = ''
+            $best = $null; $gap = 60.0
+            foreach ($it in $lb.Items) { $t = [datetime]::MinValue; if ([datetime]::TryParse("$($it.DataContext)", [ref]$t)) { $d = [Math]::Abs(($t.ToUniversalTime() - $at.ToUniversalTime()).TotalSeconds); if ($d -le $gap) { $gap = $d; $best = $it } } }
+            if ($best) { $lb.SelectedItem = $best; $go.IsEnabled = $true } else { & $say 'No snapshot was saved at that moment (only git projects get them).' }
         }
         [void]$dock.Children.Add($lb)
         $w.Content = $dock
@@ -379,11 +386,21 @@ $smartRoomDraw = {
     $sig = (@($script:chatsList) | ForEach-Object { "$($_.path)|$($_.state)|$($_.activity)" }) -join "`n"
     if ($sig -eq $script:smartRoomSig) { return }
     $script:smartRoomSig = $sig
-    $panel.Children.Clear()
-    if (-not @($script:chatsList).Count) { [void]$panel.Children.Add((& $featText 'No chats in the last day.' 12 '#FF8A8A8A')); return }
+    # Mission control (Phase 5): three columns, Needs you / Working / Done, each with its count.
+    $cols = $script:smartRoomCols
+    foreach ($k in $cols.Keys) { $cols[$k].Children.Clear() }
+    $script:smartRoomTileCount = 0
+    $colOf = { param($st) if ("$st" -in 'approval', 'failed', 'question') { 'need' } elseif ("$st" -in 'working', 'compacting') { 'working' } else { 'done' } }
+    $counts = @{ need = 0; working = 0; done = 0 }; foreach ($c in @($script:chatsList)) { $counts[(& $colOf $c.state)]++ }
+    foreach ($k in 'need', 'working', 'done') {
+        $name = @{ need = 'Needs you'; working = 'Working'; done = 'Done' }[$k]
+        $h = & $featText "$(Tr $name) ($($counts[$k]))" 13 $(if ($k -eq 'need' -and $counts[$k]) { '#FFCCA700' } else { '#FFCCCCCC' }) $true; $h.Margin = '0,0,0,8'
+        [void]$cols[$k].Children.Add($h)
+    }
+    if (-not @($script:chatsList).Count) { [void]$cols.done.Children.Add((& $featText (Tr 'No chats in the last day.') 12 '#FF8A8A8A')); $script:smartRoomTileCount = 1; return }
     foreach ($c in @($script:chatsList)) {
         $tile = New-Object System.Windows.Controls.Border
-        $tile.Width = 290; $tile.Margin = '0,0,8,8'; $tile.Padding = '10,8,10,8'; $tile.CornerRadius = 6
+        $tile.Margin = '0,0,8,8'; $tile.Padding = '10,8,10,8'; $tile.CornerRadius = 6
         $tile.Background = & $featBrush '#FF2D2D2D'
         $tile.BorderBrush = & $featBrush $(switch ("$($c.state)") { 'approval' { '#FFCCA700' } 'working' { '#FFD97757' } 'done' { '#FF89D185' } default { '#FF474747' } })
         $tile.BorderThickness = 1
@@ -407,14 +424,21 @@ $smartRoomDraw = {
         [void]$row.Children.Add($reply)
         [void]$st.Children.Add($row)
         $tile.Child = $st
-        [void]$panel.Children.Add($tile)
+        [void]$cols[(& $colOf $c.state)].Children.Add($tile); $script:smartRoomTileCount++
     }
 }
 $smartOpenRoom = {
     if ($script:smartRoom -and $script:smartRoom.IsVisible) { [void]$script:smartRoom.Activate(); return }
-    $w = & $smartWindow 'Control room - every chat' 640 520
+    $w = & $smartWindow 'Control room - every chat' 900 560
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '10'
-    $panel = New-Object System.Windows.Controls.WrapPanel
+    $panel = New-Object System.Windows.Controls.Grid
+    $script:smartRoomCols = [ordered]@{}
+    $i = 0
+    foreach ($k in 'need', 'working', 'done') {
+        $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = New-Object System.Windows.GridLength 1, 'Star'; [void]$panel.ColumnDefinitions.Add($cd)
+        $col = New-Object System.Windows.Controls.StackPanel; $col.Name = "RoomCol_$k"; [System.Windows.Controls.Grid]::SetColumn($col, $i); $i++
+        [void]$panel.Children.Add($col); $script:smartRoomCols[$k] = $col
+    }
     $sv.Content = $panel; $w.Content = $sv
     $script:smartRoom = $w; $script:smartRoomPanel = $panel; $script:smartRoomSig = ''
     $w.Show(); [void]$w.Activate()

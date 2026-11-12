@@ -110,6 +110,26 @@ $r = RigT ($cells + '$w = $script:featSetWin; $w.FindName("SetFind").Text = "qui
 Check 'parity: find "quiet" shows only the quiet-hours settings (folded ones too); no match says so; clearing brings the 8 back' ($r -match '^[23]\|True\|False\|Visible\|8$') $r
 $r = RigT '$w = $script:featSetWin; $w.FindName("StuckMinutes").Text = "33"; $w.FindName("Ntfy").Text = "my-topic"; foreach ($it in $w.FindName("Theme").Items) { if ("$($it.Tag)" -eq "light") { $w.FindName("Theme").SelectedItem = $it } }; $w.FindName("SetReset").RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "$($w.FindName("StuckMinutes").Text)|$($w.FindName("Ntfy").Text)|$(& $featChoiceKey $w.FindName("Theme"))|$($w.FindName("SetMsg").Text)"; $w.Close()'
 Check 'parity: Reset to defaults fills the defaults in, keeps own texts, says to press Save' ($r -match '^5\|my-topic\|dark\|.*Press Save') $r
+# One-click modes: Presenting saves at once and gets the tick; Normal puts it back
+$r = RigT '& $helpShortcuts; $w = $script:helpWin; $n = @($w.Content.Content.Children | Where-Object { $_ -is [System.Windows.Controls.Border] }).Count; $v = $w.IsVisible; & $helpShortcuts; "$n|$v|$($w.IsVisible)"'
+$nWin = @($cat.shortcuts | Where-Object { @($_.in) -contains 'win' }).Count
+Check "parity: F1 shows the $nWin Windows keyboard shortcuts of the list; again closes it" ($r -eq "$nWin|True|False") $r
+$r = RigT '$f = Join-Path (Join-Path $dir "bridge") "whats_new_seen.txt"; [System.IO.File]::WriteAllText($f, "0.0.1"); & $helpWhatsNew; $w = $script:helpNewWin; $v = [bool]($w -and $w.IsVisible); $n = if ($w) { @($w.Content.Children).Count } else { 0 }; if ($w) { $w.Close() }; $script:helpNewWin = $null; & $helpWhatsNew; "$v|$n|$([bool]$script:helpNewWin)|$([System.IO.File]::ReadAllText($f))"'
+Check "parity: What's new shows once after an update (heading, lines, OK), then not again" ($r -match '^True\|[3-5]\|False\|\d+\.\d+\.\d+$') $r
+Rig '$script:rigUndo = 0; & $helpUndoBar "Putting back a.txt" { param($d) $script:rigUndo += $d } $window 1 $null 1; "ok"' | Out-Null
+$shown = RigT '"$([bool]($script:helpUndo -and $script:helpUndo.win.IsVisible))|$($script:helpUndo.label.Text)"'
+Start-Sleep -Milliseconds 1600
+$ran = RigT '"$script:rigUndo|$([bool]$script:helpUndo)"'
+Rig '& $helpUndoBar "Putting back b.txt" { param($d) $script:rigUndo += $d } $window 1 $null 10; $script:helpUndo.undo.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "ok"' | Out-Null
+Start-Sleep -Milliseconds 1600
+$r = RigT '"$script:rigUndo"'
+Check 'parity: Undo bar shows the step, runs it after the time; Undo in time stops it' ($shown -match '^True\|Putting back a\.txt  \(1 s\)$' -and $ran -eq '1|False' -and $r -eq '1') "$shown / $ran / $r"
+$r = RigT '$items = @(@{ kind = "user"; text = "fix it"; time = "2026-11-12T10:00:00Z" }, @{ kind = "tool"; name = "Edit" }, @{ kind = "tool"; name = "Bash"; failed = $true }, @{ kind = "claude"; text = "a" }, @{ kind = "claude"; text = "b" }, @{ kind = "user"; text = "ok" }); $m = & $tlMarks $items; ($m | ForEach-Object { "$($_.index)$($_.kind)" }) -join ","'
+Check 'parity: timeline marks (same rules as timeline.js): your messages, edits, failed steps, the last answer' ($r -eq '0ask,1edit,2fail,4done,5ask') $r
+$r = RigT '& $tlOpen; $w = $script:tlWin; $v = [bool]($w -and $w.IsVisible); if ($w) { $w.Close() }; "$v"'
+Check 'parity: the timeline window opens for the followed chat (or says it needs a few steps)' ($r -in 'True', 'False') $r
+$r = RigT '& $featOpenSettings; $w = $script:featSetWin; $n = $w.FindName("SetModes").Children.Count; & $parUseMode "presenting"; $a = "$($script:featCfg.shareMode)|$($script:featCfg.sound)|$("$(@($w.FindName("SetModes").Children | Where-Object { $_.Tag -eq "presenting" })[0].Content)".StartsWith([string][char]0x2713))"; & $parUseMode "normal"; $b = "$($script:featCfg.shareMode)|$($script:featCfg.sound)|$("$(@($w.FindName("SetModes").Children | Where-Object { $_.Tag -eq "normal" })[0].Content)".StartsWith([string][char]0x2713))"; $w.Close(); "$n|$a|$b"' 40000
+Check 'parity: one-click modes (6): Presenting turns screen-share on and sound off, ticked; Normal puts them back, ticked' ($r -eq '6|True|False|True|False|True|True') $r
 
 # ---- 6) theme System, text 90%
 Rig '$script:featCfg.theme = "system"; & $featApplyTheme; "ok"' | Out-Null

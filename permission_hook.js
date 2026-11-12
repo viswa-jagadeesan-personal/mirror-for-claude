@@ -26,6 +26,24 @@ function playerIsOpen() {
 }
 function remove(file) { try { fs.unlinkSync(file); } catch {} }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+// The step's habit name: the tool and, for commands, the first two words ("Bash: npm test").
+function habitKey(tool, input) {
+  const c = input && typeof input.command === 'string' ? input.command.trim().split(/\s+/).slice(0, 2).join(' ') : '';
+  return /^(Bash|PowerShell)$/.test(tool) ? (c ? `${tool}: ${c}` : '') : tool;
+}
+const countsFile = path.join(bridge, 'allow_counts.json');
+function countAllowed(key) {
+  if (!key) return;
+  try { const c = readJson(countsFile) || {}; c[key] = (Number(c[key]) || 0) + 1; const keys = Object.keys(c); if (keys.length > 300) delete c[keys[0]]; fs.writeFileSync(countsFile, JSON.stringify(c)); } catch {}
+}
+const RING_AFTER_MS = Number(process.env.MINI_PLAYER_RING_AFTER_MS) || 2 * 60 * 1000;
+// Away from the computer: the Windows player writes bridge/idle.json every few
+// seconds ({ idle: seconds without keyboard or mouse, locked, time }).
+function awayNow() {
+  const j = readJson(path.join(bridge, 'idle.json'));
+  if (!j || Date.now() - Date.parse(j.time) > 20000) return false;
+  return !!j.locked || Number(j.idle) >= 120;
+}
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 
 // What the step does, in plain words, for the box's heading line.
@@ -59,9 +77,16 @@ async function main() {
   const id = `perm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   try { fs.mkdirSync(bridge, { recursive: true }); } catch {}
   const suggestions = Array.isArray(call.permission_suggestions) ? call.permission_suggestions : [];
+  // Learns from you, on this computer only (Phase 6): how often this same safe step was
+  // allowed before; from 5 times on the words suggest Always allow.
+  const habit = habitKey(tool, call.tool_input);
+  const safe = (() => { try { const r = smart.check(tool, call.tool_input || {}, ''); return !(r.danger && r.danger.length) && !(r.secrets && r.secrets.length); } catch { return false; } })();
+  const before = habit && safe ? Number((readJson(countsFile) || {})[habit]) || 0 : 0;
+  const suggest = before >= 5 && suggestions.length > 0 && safe;
   const mine = JSON.stringify({
     id, session: call.session_id || '', cwd: call.cwd || '', tool,
-    input: call.tool_input || {}, words: plainWords(tool, call.tool_input),
+    input: call.tool_input || {}, words: plainWords(tool, call.tool_input) + (suggest ? `  (You allowed this ${before} times. Always allow it?)` : ''),
+    allowedBefore: before,
     canAlways: suggestions.length > 0, time: new Date().toISOString(),
     // Risky steps are drawn in red by the players (see smart.js / guard_hook.js).
     ...(() => { try { const r = smart.check(tool, call.tool_input || {}, ''); return { danger: r.danger, secrets: r.secrets }; } catch { return {}; } })(),
@@ -90,7 +115,12 @@ async function main() {
 
   const reply = (decision) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
   let onPhone = null; let phoneAt = 0;
-  if (ph.on) {
+  // The tap comes in on a live connection at once; a check every 15 s (more
+  // often used up ntfy.sh's free request limit and caused 429 answers)
+  // covers a connection that dropped.
+  let liveTap = null;
+  let stopListen = () => {};
+  const toPhone = async (why) => {
     try {
       const r = JSON.parse(mine);
       const risky = [...(r.danger || []), ...(r.secrets || [])];
@@ -98,21 +128,36 @@ async function main() {
       onPhone = await phone.ask(ph.topic, risky.length ? `RISKY: ${r.words}` : `Allow this? ${r.words}`, `${risky.length ? `${risky.join('; ')}
 ` : ''}${tool}: ${String((call.tool_input && (call.tool_input.command || call.tool_input.file_path)) || '').slice(0, 400)}
 ${path.basename(call.cwd || '')}`, choices);
-      note(`request ${id} sent to the phone`);
+      note(`request ${id} sent to the phone${why ? ` (${why})` : ''}`);
+      stopListen = phone.listen(ph.topic, onPhone, (t) => { liveTap = t; });
     } catch (e) { note(`request ${id}: phone failed (${e.message})`); }
-  }
-  // The tap comes in on a live connection at once; a check every 15 s (more
-  // often used up ntfy.sh's free request limit and caused 429 answers)
-  // covers a connection that dropped.
-  let liveTap = null;
-  const stopListen = onPhone ? phone.listen(ph.topic, onPhone, (t) => { liveTap = t; }) : () => {};
+  };
+  if (ph.on) await toPhone('');
+  // Adapts to you (Phase 6): with a phone topic set, a request also goes to the phone
+  // when you are away from this computer (no keyboard or mouse for 2 minutes, or it
+  // is locked) or when it has waited 2 minutes. With phone answers on it carries the
+  // answer buttons; otherwise it is an urgent alert. Settings awayToPhone / ringAfterWait.
+  let escalated = !!onPhone;
+  const escalate = async () => {
+    if (escalated || !ph.topic) return;
+    const cfg = require('./notify.js').config();
+    const waited = Date.now() - started;
+    const away = awayNow();
+    const why = away && cfg.awayToPhone !== false ? 'you are away from the computer' : waited >= RING_AFTER_MS && cfg.ringAfterWait !== false ? 'it has waited 2 minutes' : '';
+    if (!why) return;
+    escalated = true;
+    if (cfg.phoneAnswers === true) return toPhone(why);
+    try { const r = await require('./notify.js').notify('approval', 'Claude is waiting for your OK', `${plainWords(tool, call.tool_input)} (${why})`, { config: { ...cfg, notifyOn: ['approval'] } }); note(`request ${id}: phone alerted (${why}): ${r.sent.join(', ') || 'nothing sent'}`); } catch {}
+  };
   const started = Date.now();
+  let escalateAt = 0;
   const answeredElsewhere = answeredWatcher(call);
   const askerGone = askerWatcher();
   try {
     while (Date.now() - started < WAIT_MS) {
       await sleep(liveTap ? 0 : 60);
       showMine();
+      if (!escalated && Date.now() - escalateAt > 2000) { escalateAt = Date.now(); await escalate(); }
       let answer = readJson(answerFile);
       if (onPhone && (liveTap || Date.now() - phoneAt > 15000)) {
         phoneAt = Date.now();
@@ -122,7 +167,7 @@ ${path.basename(call.cwd || '')}`, choices);
         } catch {}
       }
       if (answer && String(answer.id) === id) {
-        if (answer.action === 'allow') { note(`request ${id}: allowed in the player`); reply({ behavior: 'allow' }); return; }
+        if (answer.action === 'allow') { note(`request ${id}: allowed in the player`); countAllowed(habit); reply({ behavior: 'allow' }); return; }
         if (answer.action === 'always') {
           note(`request ${id}: always allowed in the player`);
           reply(suggestions.length ? { behavior: 'allow', updatedPermissions: suggestions } : { behavior: 'allow' });

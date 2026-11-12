@@ -57,6 +57,10 @@ for (const lang of ['en', 'de', 'ja']) {
   r1 = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
   check('R + y: all defaults back, own texts kept (ntfy topic, prompts), unknown keys kept', r1.theme === 'dark' && r1.ntfy === 'my-topic' && r1.prompts.join() === 'Mine' && r1.foreign === 'keep me', JSON.stringify(r1));
   fs.writeFileSync(settingsFile, JSON.stringify({ foreign: 'keep me' }));
+  const keys = pic('?');
+  check('? shows this player\'s keyboard shortcuts (from the shared list)', /Keyboard shortcuts/.test(keys) && cat.shortcuts.filter((s) => s.in.includes('term')).every((s) => keys.includes(s.label.slice(0, 25))), keys.slice(-900));
+  const modes = pic('o');
+  check('o: one-click modes on top, Normal ticked with nothing saved', /One-click modes/.test(modes) && /✓ Normal/.test(modes) && !/✓ Focus/.test(modes));
 }
 // ---- a setting changed from the terminal is saved for every player, other keys kept
 pic('o\r');   // first setting (Play a sound) -> off

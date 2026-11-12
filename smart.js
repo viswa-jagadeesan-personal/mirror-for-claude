@@ -656,11 +656,33 @@ const safeName = (t) => String(t).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replac
 const stamp = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`; };
 const PAGE_STYLE = 'body{font:14px/1.5 "Segoe UI",system-ui,sans-serif;max-width:860px;margin:24px auto;color:#1e1e1e;padding:0 16px}h1{font-size:22px}h2{font-size:15px;margin-top:22px;color:#0e639c}pre{background:#f3f3f3;padding:8px;white-space:pre-wrap;word-break:break-word;font:12px Consolas,monospace;border-radius:4px}code{background:#f3f3f3;padding:0 3px;border-radius:3px}.step{color:#555;border-left:3px solid #ccc;padding-left:8px;margin:6px 0}details{margin:4px 0 10px}';
 
+// The session story (Phase 5): a short clean summary of a chat, task by task:
+// what was asked, what changed (files, commits, tests) and how it ended.
+function storyOf(file) {
+  const tasks = tasksOf(entriesOf(readTail(file, 8 * 1024 * 1024)));
+  const items = tasks.filter((t) => String(t.prompt || '').trim()).map((t) => ({ ...summaryOf(t), result: short(t.lastText || '', 400) }));
+  const title = (chatMarkdown(file) || {}).title || 'Claude chat';
+  const files = new Set(items.flatMap((i) => [...i.changed, ...i.created]));
+  return { title, items, totals: { tasks: items.length, files: files.size, minutes: items.reduce((n, i) => n + i.minutes, 0), commits: items.reduce((n, i) => n + i.commits.length, 0) } };
+}
+function storyMarkdown(st) {
+  const out = [`# ${st.title}`, '', `${st.totals.tasks} task${st.totals.tasks === 1 ? '' : 's'} · ${st.totals.files} file${st.totals.files === 1 ? '' : 's'} changed · ${st.totals.commits} commit${st.totals.commits === 1 ? '' : 's'} · about ${st.totals.minutes} min`, ''];
+  st.items.forEach((i, n) => {
+    out.push(`## ${n + 1}. ${i.prompt}`, '');
+    out.push(`- **Changed:** ${[...i.changed, ...i.created].map(leaf).join(', ') || 'no files'}`);
+    if (i.commits.length) out.push(`- **Commits:** ${i.commits.join('; ')}`);
+    if (i.tests.length) out.push(`- **Tests:** ${i.tests.every((x) => x.passed) ? 'all passed' : `${i.tests.filter((x) => !x.passed).length} of ${i.tests.length} runs failed`}`);
+    out.push(`- **Took:** about ${i.minutes} min${i.failed ? `, ${i.failed} step${i.failed > 1 ? 's' : ''} failed on the way` : ''}${i.done ? '' : ' (still running)'}`);
+    if (i.result) out.push('', `> ${i.result.replace(/\n+/g, ' ')}`);
+    out.push('');
+  });
+  return out.join('\n');
+}
 function exportChat(file, format, outDir) {
-  const { title, text } = chatMarkdown(file);
+  const { title, text } = format === 'story' ? (() => { const st = storyOf(file); return { title: st.title, text: storyMarkdown(st) }; })() : chatMarkdown(file);
   outDir = outDir || downloads();
   fs.mkdirSync(outDir, { recursive: true });
-  const base = path.join(outDir, `Claude chat - ${safeName(title)} - ${stamp()}`);
+  const base = path.join(outDir, `${format === 'story' ? 'Claude session story' : 'Claude chat'} - ${safeName(title)} - ${stamp()}`);
   if (format === 'md') { fs.writeFileSync(`${base}.md`, text); return `${base}.md`; }
   const htmlFile = path.join(os.tmpdir(), `mirror-export-${process.pid}.html`);
   fs.writeFileSync(htmlFile, `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>${require('./app_icon.js').faviconHtml()}<style>${PAGE_STYLE}</style></head><body>${require('./app_icon.js').brandHtml()}${mdToHtml(text)}</body></html>`);
@@ -910,7 +932,7 @@ function putBack(id, file) {
 }
 
 // ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot };
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot };
 
 if (require.main === module) {
   const [cmd, a, b, c] = process.argv.slice(2);
@@ -922,7 +944,7 @@ if (require.main === module) {
       case 'handoff': print(handoff(a)); break;
       case 'block': print(block()); break;
       case 'search': print(search(a, b)); break;
-      case 'export': print(exportChat(a, b === 'md' ? 'md' : 'pdf', c)); break;
+      case 'export': print(exportChat(a, b === 'md' || b === 'story' ? b : 'pdf', c)); break;
       case 'weekly': print(weekly(a)); break;
       case 'shot': print(shot(a, b, c, process.argv[6])); break;
       case 'danger': print(check(a, JSON.parse(b || '{}'), c)); break;

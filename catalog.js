@@ -103,8 +103,27 @@ function save(patch, { local = true, file = settingsFile() } = {}) {
   return { ok: true, saved: Object.keys(clean) };
 }
 
+// ---------------------------------------------------------------- one-click modes
+// The settings a mode changes; "defaults" (Normal) = everything any mode changes, back to its default.
+function modePatch(id) {
+  const m = (catalog.modes || []).find((x) => x.id === id);
+  if (!m) return null;
+  const p = {};
+  if (m.set !== 'defaults') Object.assign(p, JSON.parse(JSON.stringify(m.set)));
+  else for (const x of catalog.modes) if (x.set !== 'defaults') for (const k of Object.keys(x.set)) p[k] = JSON.parse(JSON.stringify(byKey.get(k).default));
+  // Tidied as saving would (a list in the list's own order), so "is this mode on" can compare.
+  for (const k of Object.keys(p)) { const r = check(k, p[k]); if (!r.error) p[k] = r.value; }
+  return p;
+}
+// Is this mode what the settings are now? (values: settings as a player sees them)
+function modeOn(id, values) {
+  const p = modePatch(id);
+  const tidy = (k, v) => { const r = check(k, v); return JSON.stringify(r.error ? v : r.value); };
+  return !!p && Object.entries(p).every(([k, v]) => tidy(k, values[k]) === JSON.stringify(v));
+}
+
 // ---------------------------------------------------------------- tools
-const tools = new Map(catalog.actions.filter((a) => a.place === 'tools').map((a) => [a.id, a]));
+const tools =new Map(catalog.actions.filter((a) => a.place === 'tools').map((a) => [a.id, a]));
 const node = process.execPath;
 
 // Run one program, collect its words (at most 40 KB), end it after `ms`.
@@ -165,6 +184,8 @@ async function tool(id, arg = '', { bridge = path.join(here, 'bridge'), env = pr
       const r = autostart.isOn() ? autostart.disable(bridge) : autostart.enable(here, bridge);
       return { ok: !!(r && r.ok !== false), on: autostart.isOn(), out: autostart.isOn() ? 'Phone anywhere starts with the computer.' : 'Phone anywhere no longer starts with the computer.' };
     }
+    case 'doctor': return run(node, ['doctor.js', '--bridge', bridge], { env, ms: 300000 });
+    case 'doctorFix': return run(node, ['doctor.js', '--fix', '--bridge', bridge], { env, ms: 300000 });
     case 'installCheck': return run(node, ['install.js', '--check'], { env });
     case 'installRepair': return run(node, ['install.js'], { env, ms: 300000 });
     case 'installReport': return run(node, ['install.js', '--report'], { env });
@@ -188,7 +209,7 @@ async function tool(id, arg = '', { bridge = path.join(here, 'bridge'), env = pr
   }
 }
 
-module.exports = { catalog, byKey, defaults, check, view, save, tools, tool, why, terminalCommand, settingsFile };
+module.exports = { catalog, byKey, defaults, check, view, save, modePatch, modeOn, tools, tool, why, terminalCommand, settingsFile };
 
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);
@@ -198,8 +219,9 @@ if (require.main === module) {
     else if (cmd === 'get') print(view());
     else if (cmd === 'set') { let v; try { v = JSON.parse(b); } catch { v = b; } print(save({ [a]: v })); }
     else if (cmd === 'save') { let p = {}; try { p = JSON.parse(fs.readFileSync(a, 'utf8')); } catch (e) { return print({ ok: false, error: e.message }); } print(save(p)); }
+    else if (cmd === 'mode') { const p = modePatch(a); print(p ? { ...save(p), mode: a } : { ok: false, error: `Unknown mode: ${a}` }); }
     else if (cmd === 'tool') print(await tool(a, b));
     else if (cmd === 'why') print({ why: why(a) });
-    else { print({ error: 'usage: node catalog.js list | get | set <key> <json> | save <file.json> | tool <id> [arg] | why <id>' }); process.exitCode = 2; }
+    else { print({ error: 'usage: node catalog.js list | get | set <key> <json> | save <file.json> | mode <id> | tool <id> [arg] | why <id>' }); process.exitCode = 2; }
   })();
 }

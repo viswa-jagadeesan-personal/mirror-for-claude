@@ -470,6 +470,15 @@ $chatsRender = {
         $empty.Margin = '20,4,0,6'
         [void]$chatsStack.Children.Add($empty)
     }
+    # Grouped: each project's chats together (as chat_names.js group() in the browser and the
+    # terminal): pinned first, then projects in the order of their most urgent chat.
+    if ($script:featCfg.chatGroups -and @($show).Count -gt 1) {
+        $pinKey = [string][char]1
+        $rank = @{}
+        foreach ($c in @($show)) { $g = if ($c.pinned) { $pinKey } else { "$($c.project)" }; if (-not $rank.ContainsKey($g)) { $rank[$g] = if ($g -eq $pinKey) { -1 } else { $rank.Count } } }
+        $i = 0
+        $show = @(@($show) | ForEach-Object { $g = if ($_.pinned) { $pinKey } else { "$($_.project)" }; [pscustomobject]@{ c = $_; r = $rank[$g]; i = $i } ; $i++ } | Sort-Object r, i | ForEach-Object { $_.c })
+    }
     $n = 0; $lastGroup = $null
     foreach ($c in $show) {
         $n++

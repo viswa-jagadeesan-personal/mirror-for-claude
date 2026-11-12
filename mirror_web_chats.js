@@ -23,6 +23,13 @@
     }
     // Grouped by project (setting chatGroups): a small heading before each project's first chat.
     if (devGet('chatGroups')) {
+      // Each project's chats together (as chat_names.js group() in the terminal and the
+      // Windows window): pinned first, then projects in the order of their most urgent chat.
+      const gk = (row) => { const c = byPath.get(row.dataset.follow); return !c ? '' : c.pinned ? '\u0001pinned' : (c.project || ''); };
+      const rank = new Map(); for (const row of rows) { const g = gk(row); if (!rank.has(g)) rank.set(g, g === '\u0001pinned' ? -1 : rank.size); }
+      const sorted = rows.map((r, i) => [r, i]).sort((x, y) => rank.get(gk(x[0])) - rank.get(gk(y[0])) || x[1] - y[1]).map(([r]) => r);
+      if (sorted.some((r, i) => r !== rows[i]) && rows[0]) { const mark = document.createComment(''); rows[0].before(mark); let ref = mark; for (const r of sorted) { ref.after(r); ref = r; } mark.remove(); }
+      rows.splice(0, rows.length, ...sorted);
       let last = null;
       for (const row of rows) {
         const c = byPath.get(row.dataset.follow); if (!c) continue;

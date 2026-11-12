@@ -42,7 +42,17 @@ function apply(chats, bridge) {
   return out.map((c, i) => [c, i]).sort((x, y) => (y[0].pinned ? 1 : 0) - (x[0].pinned ? 1 : 0) || x[1] - y[1]).map(([c]) => c);
 }
 
-module.exports = { all, set, apply, COLORS, HEX, key };
+// Grouped by project (setting chatGroups): pinned chats first, then each project's
+// chats together, projects in the order of their most urgent chat (the list's own
+// order stays inside a group). Every player draws a heading where the group changes.
+const groupOf = (c) => (c.pinned ? '\u0001pinned' : String(c.project || ''));
+function group(chats) {
+  const rank = new Map();
+  (chats || []).forEach((c) => { const g = groupOf(c); if (!rank.has(g)) rank.set(g, g === '\u0001pinned' ? -1 : rank.size); });
+  return (chats || []).map((c, i) => [c, i]).sort((x, y) => rank.get(groupOf(x[0])) - rank.get(groupOf(y[0])) || x[1] - y[1]).map(([c]) => c);
+}
+
+module.exports = { all, set, apply, group, groupOf, COLORS, HEX, key };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const bi = args.indexOf('--bridge'); const bridge = bi >= 0 ? args[bi + 1] : '';

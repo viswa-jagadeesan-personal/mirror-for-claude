@@ -123,7 +123,9 @@ const hookRun = (hook, call, keys) => new Promise((resolve) => {
   check('question: "2" answers Mongo (real hook)', /"Which database\?":"Mongo"/.test(h.said) && /"behavior":"allow"/.test(h.said), h.said);
 
   // 8. The live view starts, draws and keeps running without a keyboard.
-  const live = spawn(process.execPath, [mirror, '--projects', projects, '--bridge', bridge], { env: { ...process.env } });
+  // Test settings, no real usage lookup, no first-run tour (it covers the chat list, so the
+  // spinner could never be seen; it also read the real settings.json before).
+  const live = spawn(process.execPath, [mirror, '--projects', projects, '--bridge', bridge], { env: { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(bridge, 'no-settings.json') } });
   let drawn = ''; live.stdout.on('data', (d) => { drawn += d; });
   let died = false; live.on('exit', () => { died = true; });
   await new Promise((ok) => setTimeout(ok, 2500));

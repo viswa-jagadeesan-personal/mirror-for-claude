@@ -40,7 +40,14 @@ scanner.configure({ projects, bridge });
 const settingsFile = process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json');
 let LANG = lang.choose({ arg: opt('--lang', ''), setting: (() => { try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^\uFEFF/, '')).language; } catch { return ''; } })() });
 // Simple English (Phase 7, setting simpleEnglish): plainer labels from simple_en.json when the language is English.
-const translator = (l) => { const base = lang.translator(l); let simple = null; try { if (l === 'en' && require('./catalog.js').view().simpleEnglish) simple = require('./simple_en.json').words; } catch {} return simple ? (s, v) => base(simple[s] || s, v) : base; };
+// The setting is read again whenever the settings file changes, so turning it on in any player
+// (or with the Beginner mode) changes the words here at once, without a restart.
+const translator = (l) => {
+  const base = lang.translator(l); if (l !== 'en') return base;
+  let simple = null; let at = -1;
+  const words = () => { let m = 0; try { m = fs.statSync(require('./catalog.js').settingsFile()).mtimeMs; } catch {} if (m !== at) { at = m; try { simple = require('./catalog.js').view().simpleEnglish ? require('./simple_en.json').words : null; } catch { simple = null; } } return simple; };
+  return (s, v) => { const w = words(); return base((w && w[s]) || s, v); };
+};
 let t = translator(LANG);
 
 // ---------------------------------------------------------------- colours (Claude's panel, Visual Studio Dark)
@@ -105,6 +112,8 @@ function followed() {
 function refresh() {
   expert = !!savedSetting('expertView', false);
   try { chats = scanner.scan(); } catch { chats = []; }
+  // Grouped by project (setting chatGroups, as in the other players): pinned first, each project together.
+  try { if (require('./catalog.js').view().chatGroups) chats = require('./chat_names.js').group(chats); } catch {}
   if (selected >= chats.length) selected = Math.max(0, chats.length - 1);
   // Claude's bell when a chat finishes (Claude Code rings the terminal bell).
   for (const c of chats) {
@@ -187,14 +196,24 @@ function picture() {
   if (menu.isOpen()) { for (const l of menu.draw(W, height - lines.length, fg, C, bold, cut)) lines.push(mask(l)); return lines; }
   if (!folded && view !== 'compact') {
   if (!chats.length) lines.push('  ' + fg(C.dim, cut(t('No sessions  -  Run claude in a terminal or in your editor'), W - 2)));
-  const room = Math.max(3, Math.min(8, height - 16));
-  const start = Math.max(0, Math.min(selected - Math.floor(room / 2), chats.length - room));
+  const lines0 = Math.max(3, Math.min(8, height - 16));
+  // Grouped by project: a heading line where the group changes (also above the first row shown);
+  // fewer chat rows then, so the list keeps its height and the chosen chat stays in view.
+  const grouped = (() => { try { return !!require('./catalog.js').view().chatGroups; } catch { return false; } })();
+  const groupOf = (c) => (c.pinned ? 'pinned' : String(c.project || ''));
+  const headsIn = (a, n) => chats.slice(a, a + n).filter((c, k) => k === 0 || groupOf(c) !== groupOf(chats[a + k - 1])).length;
+  const startFor = (n) => Math.max(0, Math.min(selected - Math.floor(n / 2), chats.length - n));
+  let room = lines0;
+  if (grouped) while (room > 1 && room + headsIn(startFor(room), room) > lines0 + 1) room--;
+  const start = startFor(room);
   chats.slice(start, start + room).forEach((c, k) => {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
+    if (grouped && (k === 0 || groupOf(c) !== groupOf(chats[i - 1]))) lines.push('  ' + fg(C.dimmer, bold(cut((c.pinned ? t('Pinned') : String(c.project || '')).toUpperCase(), W - 4))));
     const tg = tag(c.state); const right = cols(tg) + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
     // Your note (chat_names.js, Phase 9) comes before the activity; the colour is a small mark; pinned ones show a pin.
-    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.note ? '  -  ' + c.note : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 10 - cols(name)));
+    // (grouped: the project is in the heading above, so the row leaves it out)
+    const sub = cut([(grouped && !c.pinned ? '' : c.project) + (c.agent === 'codex' ? ' (Codex)' : ''), c.note, c.activity ? t(c.activity) : ''].map((x) => String(x || '').trim()).filter(Boolean).join('  -  '), Math.max(5, W - right - 10 - cols(name)));
     const mark = c.colorHex ? fg(c.colorHex, '▌') : ' ';
     let row = `${pick ? fg(C.blue, '›') : ' '}${mark}${signal(c.state)} ${c.pinned ? fg(C.dim, '^ ') : ''}${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
     row = pad(row, W - right) + tg;

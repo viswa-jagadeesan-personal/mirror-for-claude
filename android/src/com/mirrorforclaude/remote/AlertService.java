@@ -68,6 +68,7 @@ public class AlertService extends Service {
 
     static void stop(Context c) {
         c.stopService(new Intent(c, AlertService.class));
+        Status.offline(c, "Not connected: tap to open");
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancelAll();
     }
@@ -127,6 +128,7 @@ public class AlertService extends Service {
                 if (!stop && other != null && !other.equals(Store.link(this))) { follow(other); fails = 0; refused = false; continue; }
                 status(refused ? "The link's key is old: tap here, then scan the new QR code from the computer"
                     : fails < 3 ? "Connecting to Mirror for Claude…" : "Mirror for Claude is not reachable (the computer may be off)");
+                if (refused || fails >= 3) Status.offline(this, refused ? "The link's key is old: tap to scan again" : "The computer is not reachable");
                 if (fails >= 2) newerLink();
             } finally {
                 HttpURLConnection c = conn; if (c != null) c.disconnect(); conn = null;
@@ -160,6 +162,7 @@ public class AlertService extends Service {
 
     // ------------------------------------------------------------ what rings
     private void handle(JSONObject s) {
+        Status.fromStream(this, s);   // the widget and the tile
         JSONArray all = s.optJSONArray("links");
         if (all != null) {
             // Every address the player has now: keep them; move only if the one in

@@ -51,6 +51,25 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 
+        <!-- Home-screen widget and quick-settings tile: what Claude is doing now (Status). -->
+        <receiver android:name=".StatusWidget" android:exported="true" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_status_info" />
+        </receiver>
+
+        <service
+            android:name=".StatusTile"
+            android:exported="true"
+            android:label="Claude"
+            android:icon="@drawable/ic_stat"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

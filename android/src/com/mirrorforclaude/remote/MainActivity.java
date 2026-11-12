@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         paintBars(phoneIsLight() ? Color.rgb(0xF3, 0xF3, 0xF3) : Color.rgb(0x25, 0x25, 0x26), phoneIsLight());
         take(getIntent());
         start();
+        Status.refresh(this);   // the widget and tile match the app's own state (also after its data was cleared)
     }
 
     private boolean phoneIsLight() {
@@ -107,7 +108,9 @@ public class MainActivity extends Activity {
     /** A link from the QR code, a tapped notification or clauderemote://open?u=..&n=.. */
     private boolean take(Intent intent) {
         if (intent == null) return false;
-        String[] got = Store.fromIntent(intent.getData());
+        Uri d = intent.getData();
+        if (d != null && "clauderemote".equals(d.getScheme()) && "add-widget".equals(d.getHost())) { addWidget(); return false; }
+        String[] got = Store.fromIntent(d);
         if (got == null) return false;
         if (Store.valid(got[0])) {
             boolean changed = !got[0].trim().equals(Store.link(this));
@@ -313,6 +316,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String version() { return "1.2"; }
         @JavascriptInterface public void setup() { runOnUiThread(MainActivity.this::setup); }
         @JavascriptInterface public boolean alertsOn() { return AlertService.running; }
+        @JavascriptInterface public void addWidget() { runOnUiThread(MainActivity.this::addWidget); }
         @JavascriptInterface public void logout() { runOnUiThread(MainActivity.this::logOut); }
         /** The player page hands over its copy of the mini games (for the waiting screen). */
         @JavascriptInterface public void keepGames(String html) {
@@ -330,6 +334,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void bars(String color, boolean light) {
             final int c; try { c = Color.parseColor(color); } catch (Exception e) { return; }
             runOnUiThread(() -> paintBars(c, light));
+        }
+    }
+
+    /** Asks the home screen to place the status widget (Android shows its own "Add" box).
+     *  Opened by clauderemote://add-widget or the page (ClaudeRemoteApp.addWidget()). */
+    private void addWidget() {
+        if (Build.VERSION.SDK_INT < 26) { say("Long-press the home screen, tap Widgets and pick Mirror for Claude."); return; }
+        // MIUI refuses silently while its own "Home screen shortcuts" permission (op 10017) is off.
+        if (isXiaomi() && !miuiShortcutsAllowed()) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("One switch first")
+                .setMessage("Xiaomi phones need \"Home screen shortcuts\" allowed before an app can add a widget. Tap Open, then Other permissions, allow Home screen shortcuts, then come back and add the widget again.")
+                .setPositiveButton("Open", (d, w) -> openMiuiPermissions())
+                .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        android.appwidget.AppWidgetManager m = getSystemService(android.appwidget.AppWidgetManager.class);
+        boolean ok = false;
+        try { ok = m != null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new android.content.ComponentName(this, StatusWidget.class), null, null); } catch (Exception ignored) {}
+        if (!ok) say("Long-press the home screen, tap Widgets and pick Mirror for Claude.");
+    }
+
+    /** MIUI's op 10017 (Home screen shortcuts); true when it cannot be read (not MIUI-like). */
+    private boolean miuiShortcutsAllowed() {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            java.lang.reflect.Method m = android.app.AppOpsManager.class.getMethod("checkOpNoThrow", int.class, int.class, String.class);
+            return (int) m.invoke(ops, 10017, android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) { return true; }
+    }
+
+    private void openMiuiPermissions() {
+        try {
+            startActivity(new Intent("miui.intent.action.APP_PERM_EDITOR").setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity").putExtra("extra_pkgname", getPackageName()));
+        } catch (Exception e) {
+            try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) {}
         }
     }
 

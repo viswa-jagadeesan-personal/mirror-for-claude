@@ -64,8 +64,14 @@ const reqJson = (url, opts = {}) => new Promise((res) => { const mod = url.start
     check('through Cloudflare: no key is refused', [401, 403].includes((await reqJson(`${origin}/ping`)).status));
     check('through Cloudflare: a wrong key is refused', [401, 403].includes((await reqJson(`${origin}/ping?t=${'a'.repeat(64)}`)).status));
     check('through Cloudflare: the page with the key is served', /Mirror for Claude/.test((await reqJson(`${origin}/?t=${rkey}`)).body));
-    r = await reqJson(`${origin}/lan?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey, 'content-type': 'application/json' }, body: { on: true } });
-    check('through Cloudflare: computer-only switches are refused (Wi-Fi link)', r.status >= 400 || (r.json && r.json.ok === false), r.status + ' ' + r.body.slice(0, 120));
+    // Computer-only actions stay refused from the internet (the Wi-Fi / anywhere switches may be
+    // changed by a phone already let in: the user's choice of 2026-11-07, as in remote_test.js).
+    for (const [p, body] of [['/jump', { path: 'x' }], ['/autocontinue', { on: true }], ['/smart', { action: 'undo' }]]) {
+      r = await reqJson(`${origin}${p}?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey, 'content-type': 'application/json' }, body });
+      check(`through Cloudflare: ${p} is refused (computer only)`, r.status === 404 || r.status === 403 || (r.json && r.json.ok === false), r.status + ' ' + r.body.slice(0, 120));
+    }
+    r = await reqJson(`${origin}/remote?t=${rkey}`);
+    check('through Cloudflare: the phone is told it came through the tunnel', r.json && r.json.via === 'remote', r.body.slice(0, 120));
 
     // The phone, over the internet (Chrome)
     const phone = adb && /\tdevice\b/.test(arun(['devices']).stdout || '');

@@ -321,8 +321,11 @@ async function send(text) {
   if (!text) return { ok: false, error: 'Nothing to send.' };
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
   const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  // The chat's folder lets the VS Code window that has it open take the message.
+  // The chat's folder lets the VS Code window that has it open take the message. Without
+  // it any window could take it and type it into another project's chat: refused.
   const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
+  if (!chat) return { ok: false, error: 'No chat to send to: pick one in the chat list.' };
+  if (!chat.cwd) return { ok: false, error: "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself." };
   // 30 / 30 ms: the waits proven on the Windows player (15 of 15 messages arrived, 2026-10-12).
   writeJson(file('request.json'), { id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30 });
   const started = Date.now();
@@ -342,7 +345,9 @@ async function sendKey(key) {
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
   const id = `web-key-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
-  writeJson(file('request.json'), { id, text: '', key, cwd: chat ? chat.cwd : '', focusDelayMs: 60 });
+  // Stop / mode only in the followed chat's own window (never another project's).
+  if (!chat || !chat.cwd) return { ok: false, error: 'No chat to send the key to: pick one in the chat list.' };
+  writeJson(file('request.json'), { id, text: '', key, cwd: chat.cwd, focusDelayMs: 60 });
   const started = Date.now();
   while (Date.now() - started < 8000) {
     await new Promise((r) => setTimeout(r, 15));

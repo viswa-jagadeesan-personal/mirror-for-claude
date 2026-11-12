@@ -202,6 +202,15 @@ async function main() {
   clearInterval(fake);
   r = await post('/send', { text: '' });
   check('web: an empty message is not sent', r.json && !r.json.ok);
+  // A followed chat that is gone: refused, nothing handed to VS Code (2026-11-12: a request without
+  // a folder could be typed into another project's chat by whichever window took it).
+  try { fs.unlinkSync(path.join(bridge, 'request.json')); } catch {}
+  await post('/follow', { path: path.join(projects, 'gone', 'missing.jsonl') });
+  r = await post('/send', { text: 'must not go anywhere' });
+  check('web: a followed chat that is not in the list is refused, nothing written for VS Code', r.json && !r.json.ok && /No chat to send to/.test(r.json.error) && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
+  r = await post('/key', { key: 'escape' });
+  check('web: Stop for a chat that is not in the list is refused too', r.json && !r.json.ok && !fs.existsSync(path.join(bridge, 'request.json')), r.body);
+  await post('/follow', { path: '' });
   clearInterval(beat); fs.unlinkSync(alive);
 
   // ---- one copy at a time

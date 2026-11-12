@@ -78,6 +78,39 @@ check('timeline: the snapshot of a message is the closest within a minute, else 
   check('story export: the plain chat export still works next to it (Markdown)', fs.existsSync(f));
 }
 
+// ---- Phase 7: explained words and Simple English
+{
+  const words = require('../web_i18n.json');
+  const g = require('../glossary.json').words;
+  const untranslated = Object.values(g).filter((v) => Object.keys(words).some((l) => !words[l][v]));
+  check(`glossary: ${Object.keys(g).length} words, each meaning in all 8 languages`, Object.keys(g).length >= 30 && untranslated.length === 0, untranslated.slice(0, 3).join(' | '));
+  const simple = require('../simple_en.json').words;
+  const known = new Set([...Object.keys(words.es), ...require('../catalog.json').settings.map((s) => s.label), ...require('../catalog.json').actions.map((a) => a.label)]);
+  const unknown = Object.keys(simple).filter((k) => !known.has(k));
+  const techy = Object.values(simple).filter((v) => /\b(compact|slash|tokens?|git|commit|raw|tool names)\b/i.test(v));
+  check('Simple English: every entry replaces a real label, in words without technical terms', unknown.length === 0 && techy.length === 0, [...unknown, ...techy].join(' | '));
+  const C2 = require('../catalog.js');
+  check('catalog: colour-blind theme, readable letters, Simple English, translate and explain buttons', C2.byKey.get('theme').choices.some((c) => c.v === 'colorblind') && C2.byKey.has('readableFont') && C2.byKey.has('simpleEnglish') && ['translateReply', 'glossary'].every((id) => C2.catalog.actions.some((a) => a.id === id)));
+}
+
+// ---- Phase 9: your own chat names, colours, notes, pins; per-project alerts
+{
+  const N = require('../chat_names.js'); const nb = path.join(work, 'namebridge');
+  const chats = [{ path: 'C:\\p\\a.jsonl', title: 'long title a', project: 'a' }, { path: 'C:\\p\\b.jsonl', title: 'long title b', project: 'b' }];
+  check('names: a bad colour or a too long name is refused in plain words', !N.set(nb, chats[1].path, { color: 'pink' }).ok && /too long/.test(N.set(nb, chats[1].path, { name: 'x'.repeat(61) }).error));
+  N.set(nb, 'c:/p/b.jsonl', { name: 'Login fix', color: 'blue', note: 'waiting on the client', pinned: true });
+  const out = N.apply(chats, nb);
+  check('names: the chat gets its own name, colour, note, and pinned comes first (path case and slashes do not matter)', out[0].title === 'Login fix' && out[0].autoTitle === 'long title b' && out[0].colorHex === '#3794FF' && out[0].note === 'waiting on the client' && out[0].pinned && out[1].title === 'long title a', JSON.stringify(out[0]));
+  N.set(nb, chats[1].path, { name: '', color: '', note: '', pinned: false });
+  check('names: emptied -> the chat is back to its own title', N.apply(chats, nb)[1].title === 'long title b' && !Object.keys(N.all(nb)).length);
+}
+(async () => {
+  const n = require('../notify.js');
+  const r1 = await n.notify('approval', 't', 'x', { config: { notifyOn: ['approval'], alertProjects: ['shop'] }, project: 'blog' });
+  const r2 = await n.notify('approval', 't', 'x', { config: { notifyOn: ['approval'], alertProjects: ['Shop'] }, project: 'shop' });
+  check('per-project alerts: a project not on the list sends nothing; one on it goes ahead (case-blind)', r1.skipped && r1.project && !r2.skipped);
+})();
+
 // ---- the terminal's undo line (instead of a y/n question)
 (async () => {
   const said = [];
@@ -134,6 +167,34 @@ check('timeline: the snapshot of a message is the closest within a minute, else 
   const req = await seenReq; await hookDone;
   check('learns from you: allowed 5 times before -> "Always allow it?" in the words, and the count goes up', /You allowed this 5 times\. Always allow it\?/.test(req.words) && JSON.parse(fs.readFileSync(path.join(hb, 'allow_counts.json'), 'utf8'))['Bash: npm test'] === 6, req.words);
   clearInterval(beat); srv.close();
+
+  // ---- what was hard to find (friction.js) and the terminal's message history
+  const fb = path.join(work, 'fricbridge');
+  process.env.MINI_PLAYER_SETTINGS = path.join(work, 'fricsettings.json'); fs.writeFileSync(process.env.MINI_PLAYER_SETTINGS, '{}');
+  const F = require('../friction.js');
+  F.note(fb, 'noMatch', 'dark mod', 'browser'); F.note(fb, 'noMatch', 'Dark mod', 'windows'); F.note(fb, 'undo', 'Putting back a.txt'); F.note(fb, 'nonsense', 'x');
+  const sum = F.summary(fb);
+  check('friction: searches with no result counted (case-blind), Undo counted, unknown kinds ignored', sum.rows === 3 && /"dark mod"  \(2 times\)/.test(sum.text) && /Undo pressed in time: 1/.test(sum.text), sum.text);
+  fs.writeFileSync(process.env.MINI_PLAYER_SETTINGS, JSON.stringify({ frictionLog: false }));
+  check('friction: turned off -> nothing is noted', F.note(fb, 'noMatch', 'x') === false && F.summary(fb).rows === 3);
+  const tb = path.join(work, 'termhist'); fs.mkdirSync(tb);
+  const said2 = [];
+  const m2 = require('../mirror_menu.js').create({ bridge: tb, t: (s) => s, followed: () => null, say: (s) => said2.push(s), chats: () => [], recent: () => [], view: () => 'normal', setView() {}, toggleShare() {}, toggleChats() {}, toggleTiny() {}, quit() {} });
+  fs.writeFileSync(path.join(tb, 'sent_history.json'), JSON.stringify(['first', 'second']));
+  m2.run.send(); m2.key('d'); m2.key('\x1b[A');
+  const up1 = m2.state.input.text; m2.key('\x1b[A'); const up2 = m2.state.input.text; m2.key('\x1b[B'); m2.key('\x1b[B');
+  // Phase 8 in the terminal: the write line says where it goes; library and quick replies.
+  const m3 = require('../mirror_menu.js').create({ bridge: tb, t: (s) => s, followed: () => ({ project: 'shop-site', title: 'x' }), say: (s) => said2.push(s), chats: () => [], recent: () => [], view: () => 'normal', setView() {}, toggleShare() {}, toggleChats() {}, toggleTiny() {}, quit() {} });
+  m3.run.send();
+  check('terminal: the write line says "Sending to: <project>"', /Sending to: shop-site/.test(m3.state.input.label), m3.state.input.label);
+  m3.state.input = null; m3.run.library(); m3.key('\r');
+  check('terminal: the prompt library puts the first message in the write line (blank left to fill)', m3.state.input && /^Fix the bug in \./.test(m3.state.input.text), m3.state.input && m3.state.input.text);
+  m3.state.input = null;
+  fs.writeFileSync(process.env.MINI_PLAYER_SETTINGS, JSON.stringify({ quickReplies: ['Yes, continue', 'Explain more'] }));
+  m3.run.quickReplies();
+  check('terminal: quick replies open as a list from the settings', m3.state.open === 'quick' && m3.state.quick.join() === 'Yes, continue,Explain more');
+  m3.state.open = '';
+  check('terminal history: Up brings back what was sent (newest first), Down returns to the draft', up1 === 'second' && up2 === 'first' && m2.state.input.text === 'd', `${up1}/${up2}/${m2.state.input.text}`);
   console.log(`help: ${checks} checks, ${fails} failed`);
   process.exitCode = fails ? 1 : 0;
 })();

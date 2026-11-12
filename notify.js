@@ -62,6 +62,8 @@ function postJson(url, body, headers = {}) {
 async function notify(event, title, text, opts = {}) {
   const cfg = opts.config || config();
   if (!allowed(cfg, event, opts.now)) return { sent: [], skipped: true };
+  // Per-project alerts (Phase 9, setting alertProjects): with a list set, only those projects' events go out.
+  if (opts.project && Array.isArray(cfg.alertProjects) && cfg.alertProjects.length && !cfg.alertProjects.some((p) => String(p).trim().toLowerCase() === String(opts.project).trim().toLowerCase())) return { sent: [], skipped: true, project: true };
   const sent = [];
   const topic = String(cfg.ntfy || '').trim();
   const phoneOk = event === 'failed' ? cfg.failAlerts !== false : true;

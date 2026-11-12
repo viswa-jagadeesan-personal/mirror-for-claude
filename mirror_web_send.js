@@ -1,0 +1,84 @@
+// Talking to the right place (Phase 8) in the browser / phone player:
+//   - "Sending to: <project>" above the message box; when the followed chat changed
+//     while you were typing, the first Send only warns (the second sends);
+//   - quick replies as chips above the box (setting quickReplies; tap = send);
+//   - the prompt library (prompts_library.json, Smart menu): a message with a blank
+//     (___) to fill, put in the box with the blank selected;
+//   - offline: a message typed while the link to the computer is down waits here
+//     and is sent by itself when the link is back ("Will send when back online").
+// Same rules as the Windows window (send.ps1) and the terminal (mirror_menu.js).
+(function () {
+  const css = document.createElement('style');
+  css.textContent = '#sendBar { flex: none; margin: 0 10px 4px; display: flex; flex-direction: column; gap: 3px; } #sendTo { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #sendTo:empty { display: none; } #quick { display: flex; flex-wrap: wrap; gap: 4px; } #quick:empty { display: none; } #quick button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--list); color: var(--text); cursor: pointer; } #quick button:hover { border-color: var(--focus); } @media (pointer: coarse) { #quick button { padding: 5px 10px; } } #sheet .lib .hit b { display: block; } #sheet .lib .hit span { color: var(--boxdim); font-size: 12px; }';
+  document.head.appendChild(css);
+  const mbox = $('mbox'); if (!mbox) return;
+  const bar = document.createElement('div'); bar.id = 'sendBar';
+  bar.innerHTML = '<div id="sendTo" aria-live="polite"></div><div id="quick"></div>';
+  mbox.parentElement.insertBefore(bar, mbox);
+  const project = () => { const c = S && S.chats && S.chats.find((x) => x.path === S.followed); return c ? (c.project || '') : ''; };
+  let typingFor = ''; let warned = false; let chipsKey = ''; let shownTo = null;
+  function draw() {
+    const p = project();
+    const to = p ? t('Sending to: {x}').replace('{x}', p) : '';
+    if (to !== shownTo) { shownTo = to; $('sendTo').textContent = to; }
+    const list = (CAT && CAT.values && Array.isArray(CAT.values.quickReplies)) ? CAT.values.quickReplies : ['Yes, continue', 'Explain more', 'Stop and summarise', 'Run the tests'];
+    const key = list.join('|') + LANG;
+    if (key !== chipsKey) {
+      chipsKey = key;
+      $('quick').innerHTML = list.filter((q) => String(q).trim()).slice(0, 8).map((q) => '<button type="button" data-quick="' + esc(q) + '" title="' + esc(t('Send this to Claude now')) + '">' + esc(t(q)) + '</button>').join('');
+    }
+  }
+  $('quick').addEventListener('click', (e) => { const b = e.target.closest('[data-quick]'); if (!b) return; $('msg').value = b.dataset.quick; sendMessage(); });
+  $('msg').addEventListener('input', () => { if ($('msg').value.trim()) { if (!typingFor) typingFor = project(); } else { typingFor = ''; warned = false; } });
+
+  // Offline: kept on this device until the link is back.
+  const QKEY = 'mirror.offline';
+  const queued = () => { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch { return []; } };
+  const saveQ = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch {} };
+  const online = () => !$('conn').classList.contains('off') && navigator.onLine !== false;
+  const plain = sendMessage;
+  sendMessage = async function () {
+    const text = $('msg').value.trim();
+    const p = project();
+    if (text && typingFor && p && typingFor !== p && !warned) {
+      warned = true;
+      return toast(t('The chat changed while you were typing: this now goes to {x}. Press Enter again to send.').replace('{x}', p));
+    }
+    typingFor = ''; warned = false;
+    if (text && !online()) {
+      saveQ([...queued(), { text, chat: S && S.followed, at: Date.now() }].slice(-10));
+      $('msg').value = ''; $('msg').dispatchEvent(new Event('input'));
+      return toast(t('Will send when back online'));
+    }
+    return plain.apply(this, arguments);
+  };
+  let flushing = false;
+  async function flush() {
+    if (flushing || !online()) return;
+    const q = queued(); if (!q.length || !S || !S.canSend) return;
+    flushing = true;
+    try {
+      const one = q[0]; saveQ(q.slice(1));
+      if (one.chat && S.followed !== one.chat) { await post('/follow', { path: one.chat }); await new Promise((r) => setTimeout(r, 400)); }
+      $('msg').value = one.text; await plain();
+      toast(t('Sent the message you wrote while offline'));
+    } finally { flushing = false; }
+  }
+  setInterval(flush, 3000);
+
+  // Prompt library (Smart menu).
+  let LIB = null;
+  ACT.library = async () => {
+    if (!CAT) await loadCatalog();
+    LIB = (CAT && CAT.library) || [];
+    sheet('<h3>' + esc(t('Prompt library')) + '</h3><div class="desc">' + esc(t('Choose one: it goes in the message box with the blank (___) selected, ready for your words.')) + '</div><div class="list lib">' + LIB.map((p, i) => '<div class="hit" data-lib="' + i + '" role="button" tabindex="0"><b>' + esc(t(p.title)) + '</b><span>' + esc(p.text) + '</span></div>').join('') + '</div><div class="row sticky"><button class="btn" data-sheet="close">' + esc(t('Close')) + '</button></div>');
+  };
+  const useLib = (i) => { const p = LIB && LIB[i]; if (!p) return; closeSheet(); if (prefs.tiny) toggle('tiny'); const box = $('msg'); box.value = p.text; box.focus(); const at = p.text.indexOf('___'); if (at >= 0) box.setSelectionRange(at, at + 3); else box.setSelectionRange(p.text.length, p.text.length); box.dispatchEvent(new Event('input')); };
+  document.addEventListener('click', (e) => { const h = e.target.closest && e.target.closest('[data-lib]'); if (h) useLib(Number(h.dataset.lib)); });
+  document.addEventListener('keydown', (e) => { const h = e.target.closest && e.target.closest('[data-lib]'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); useLib(Number(h.dataset.lib)); } });
+
+  ACT.quickReplies = (anchor) => { const list = (CAT && CAT.values && Array.isArray(CAT.values.quickReplies)) ? CAT.values.quickReplies : []; if (!list.length) return toast(t('No quick replies set (Settings).')); openMenu(anchor && anchor.getBoundingClientRect ? anchor : $('bMenu'), list.map((q, i) => ({ id: 'q' + i, label: t(q), run: () => { $('msg').value = q; sendMessage(); } }))); };
+  const plainApply = apply;
+  apply = function (next) { plainApply(next); try { draw(); } catch {} };
+  window.mirrorSend = { draw, flush, queued, project };
+})();

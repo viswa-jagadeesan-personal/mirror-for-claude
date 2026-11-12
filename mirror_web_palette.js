@@ -5,6 +5,8 @@
 // follows a chat. The 5 used last come first (this device only).
 (function () {
   const P = window.MirrorPalette;
+  // What was hard to find (friction.js): only from this computer, never from a phone.
+  window.mirrorFriction = (kind, text) => { try { if (typeof local === 'function' && local()) post('/friction', { kind, text }); } catch {} };
   if (!P) return;
   const css = document.createElement('style');
   css.textContent = `
@@ -51,7 +53,7 @@
     el.querySelector('#palKeys').textContent = t('Enter: run   Up/Down: choose   Esc: close');
     el.classList.add('on'); draw(); q.focus();
   }
-  function close() { el.classList.remove('on'); if (back && back.focus) try { back.focus(); } catch {} }
+  function close() { if (q.value.trim() && !shown.length) window.mirrorFriction('noMatch', q.value); el.classList.remove('on'); if (back && back.focus) try { back.focus(); } catch {} }
   async function run(e) {
     close();
     saveRecent(P.used(readRecent(), e));
@@ -105,7 +107,7 @@
     draw(); bar.classList.add('on');
     pending = { doIt, onUndo, h: setInterval(() => { left--; if (left > 0) return draw(); clearInterval(pending.h); const p = pending; pending = null; bar.classList.remove('on'); p.doIt(); }, 1000) };
   }
-  bar.querySelector('#undoBtn').onclick = () => { if (!pending) return; clearInterval(pending.h); const p = pending; pending = null; bar.classList.remove('on'); toast(t('Not done.')); if (p.onUndo) p.onUndo(); };
+  bar.querySelector('#undoBtn').onclick = () => { if (!pending) return; window.mirrorFriction('undo', bar.querySelector('#undoText').textContent); clearInterval(pending.h); const p = pending; pending = null; bar.classList.remove('on'); toast(t('Not done.')); if (p.onUndo) p.onUndo(); };
   window.undoBar = undoBar;
 
   // Message history (Phase 6): Up / Down in an empty box (or at its first line) bring back what you sent; the draft is kept.
@@ -130,6 +132,38 @@
   try { const d = localStorage.getItem('mirror.draft'); if (d && !$('msg').value) $('msg').value = d; } catch {}
   $('msg').addEventListener('input', () => { try { localStorage.setItem('mirror.draft', $('msg').value); } catch {} });
   window.mirrorHistory = hist;
+
+  // Right-click menus (Phase 6) on chats and on steps; a long press does the same on a phone.
+  const at = (x, y) => ({ getBoundingClientRect: () => ({ bottom: y - 4, right: x + 200, top: y, left: x }) });
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast(t('Copied')); } catch { toast(t('Could not copy')); } };
+  function menuFor(target, x, y) {
+    const chat = target.closest('.chat[data-follow]');
+    if (chat) {
+      const c = (S && S.chats || []).find((v) => v.path === chat.dataset.follow) || {};
+      const jump = chat.querySelector('[data-jump]');
+      openMenu(at(x, y), [
+        { id: 'f', label: t('Follow'), run: () => chat.click() },
+        ...(jump ? [{ id: 'j', label: t('Bring this chat\'s window to the front'), run: () => jump.click() }] : []),
+        { id: 'c', label: t('Copy the project folder'), run: () => copy(c.cwd || c.project || '') },
+        { id: 't', label: t('Copy the chat\'s title'), run: () => copy(c.title || '') },
+        ...(window.mirrorChatLabel ? [{ id: 'n', label: t('Name, colour, note and pin for this chat...'), run: () => window.mirrorChatLabel(c.path) }] : []),
+      ]);
+      return true;
+    }
+    const item = target.closest('#conv .item, #conv .user');
+    if (item) {
+      const cmd = item.querySelector('.in pre'); const outp = item.querySelector('.out pre');
+      openMenu(at(x, y), [
+        { id: 'a', label: t('Copy'), run: () => copy(item.innerText.trim()) },
+        ...(cmd ? [{ id: 'i', label: t('Copy the command'), run: () => copy(cmd.textContent) }] : []),
+        ...(outp ? [{ id: 'o', label: t('Copy what it printed'), run: () => copy(outp.textContent) }] : []),
+      ]);
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && menuFor(e.target, e.clientX, e.clientY)) e.preventDefault(); });
+  window.mirrorMenuFor = menuFor;
 
   // "What's new" once per version on this device (a first visit only remembers it: the welcome tour shows then).
   function whatsNew() {

@@ -1,0 +1,31 @@
+{
+  "_about": "Simple English (Phase 7, setting simpleEnglish): shorter, plainer words for labels, used only when the language is English. Keys are the English labels of web_i18n.json; every player uses this list (browser t(), Windows Tr, terminal translator).",
+  "words": {
+    "Compacting conversation…": "Making room in Claude's memory…",
+    "Free up chat memory now (compact the chat)": "Make room in Claude's memory now",
+    "Undo a task (put files back)...": "Put the files back as they were before a task...",
+    "Copy a hand-off note for a new chat": "Copy a note to start a new chat with",
+    "Show Allow / Deny for Claude's steps in the player": "Let me say yes or no to Claude's steps here",
+    "Danger guard: ask me before risky steps (deleting many files, overwriting git history ...)": "Ask me before Claude does something risky (like deleting many files)",
+    "Secret alarm: ask me before a password or key is written or committed": "Ask me before a password is saved in a file",
+    "Save the files before each task (git projects), for Undo": "Keep a copy of the files before each task, so I can undo",
+    "Expert view: tool names and raw details instead of plain words": "Show technical names and details",
+    "Keyboard shortcuts anywhere (Ctrl+Alt+M, D, S, P, Q, V)": "Keys that work anywhere on the computer",
+    "Choose files from the project for Claude to read": "Show Claude some files from the project",
+    "Start a slash command": "Type a special command (starts with /)",
+    "Click to switch to the next mode (same as Shift+Tab in Claude's box)": "Change how much Claude may do without asking",
+    "Review the last task's changes...": "See what the last task changed...",
+    "Dashboard: files, tasks, tokens, chats, git (Ctrl+Alt+D)": "Overview: files, tasks, use and chats (Ctrl+Alt+D)",
+    "Weekly report": "This week's summary",
+    "Control room (every chat)": "All chats side by side",
+    "Timeline: jump to any moment of this chat ([ and ] in the browser)": "Go back to any moment of this chat",
+    "Fix problems: check everything and fix what it can": "Something not working? Check and fix",
+    "Look things up on the internet (exchange rates, newer version)": "Use the internet for prices and updates",
+    "Warn when the chat memory is this full (%)": "Warn me when Claude's memory is this full (%)",
+    "Stuck after (minutes)": "Tell me when nothing happens for (minutes)",
+    "5-hour limit in $ (0 = none)": "Most I want to spend in 5 hours, in $ (0 = no limit)",
+    "Show time left, task cost and the 5-hour window under the chat": "Show time left and cost under the chat",
+    "Alert me when a step is stuck, Claude goes the wrong way or memory is nearly full": "Tell me when Claude is stuck or its memory is almost full",
+    "Show what a finished task changed (files, commits, tests)": "Show what a finished task changed"
+  }
+}

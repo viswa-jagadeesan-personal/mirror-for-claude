@@ -47,6 +47,6 @@ process.stdin.on('end', async () => {
     }
     const where = note.cwd ? path.basename(note.cwd) : 'Claude Code';
     // Phone and chat-app web hook, quiet hours obeyed (notify.js).
-    await require('./notify.js').notify('failed', `Claude stopped: ${note.words}`, `${where}${note.details ? ' - ' + note.details : ''}`);
+    await require('./notify.js').notify('failed', `Claude stopped: ${note.words}`, `${where}${note.details ? ' - ' + note.details : ''}`, { project: note.cwd ? path.basename(note.cwd) : '' });
   } catch {}
 });

@@ -296,7 +296,7 @@ async function pageTest(url) {
   check('page: your message is shown', /Build the page/.test(dom));
   check('page: steps in plain words (tool name kept in the tooltip)', /<span class="n" title="Bash Build the site">Running: Build the site<\/span>/.test(dom));
   check('page: finished and failed dots', /class="dot ok"/.test(dom) && /class="dot bad"/.test(dom));
-  check('page: Markdown bold and a code block with a copy button', /<b>build<\/b>/.test(dom) && /<pre><button class="copy"/.test(dom));
+  check('page: Markdown bold and a code block with a copy button', /<b>(<abbr class="gl"[^>]*>)?build(<\/abbr>)?<\/b>/.test(dom) && /<pre><button class="copy"/.test(dom));
   check('page: text from a chat never becomes HTML (no injected img)', !/<img src="x"/i.test(dom) && /&lt;img src=x/.test(dom), (dom.match(/<img[^>]*>/gi) || []).join(' '));
   // "Connected" is the dot's starting text: check the stream really delivered.
   check('page: connected (green dot, live stream delivered)', page.live && /id="conn"/.test(dom) && !/id="conn" class="off"/.test(dom), `live=${page.live}`);

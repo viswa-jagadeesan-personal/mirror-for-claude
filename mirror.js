@@ -39,7 +39,9 @@ scanner.configure({ projects, bridge });
 // Language: --lang xx, settings.json "language", the terminal's LANG, the system's (lang.js).
 const settingsFile = process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json');
 let LANG = lang.choose({ arg: opt('--lang', ''), setting: (() => { try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^\uFEFF/, '')).language; } catch { return ''; } })() });
-let t = lang.translator(LANG);
+// Simple English (Phase 7, setting simpleEnglish): plainer labels from simple_en.json when the language is English.
+const translator = (l) => { const base = lang.translator(l); let simple = null; try { if (l === 'en' && require('./catalog.js').view().simpleEnglish) simple = require('./simple_en.json').words; } catch {} return simple ? (s, v) => base(simple[s] || s, v) : base; };
+let t = translator(LANG);
 
 // ---------------------------------------------------------------- colours (Claude's panel, Visual Studio Dark)
 const color = !args.includes('--no-color') && (once || process.stdout.isTTY) && !process.env.NO_COLOR;
@@ -52,6 +54,8 @@ const C = {
   approval: '#F2C14E', failed: '#F48771', working: '#E8957D', compacting: '#C9A7E8', done: '#8FD9A8', waiting: '#9CC8F0', idle: '#9A9A9A',
   green: '#74C991', red: '#C74E39', blue: '#4FA3E0',
 };
+// Colour-blind safe (Phase 7, theme "colorblind"): blue for done, orange for failed.
+try { if (require('./catalog.js').view().theme === 'colorblind') Object.assign(C, { done: '#6CB6FF', green: '#6CB6FF', failed: '#FFB347', red: '#FF9F1C' }); } catch {}
 const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };   // English keys, shown through t()
 // Claude's spinner: the same twelve shapes as its panel, one every 120 ms.
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
@@ -90,7 +94,8 @@ const menu = require('./mirror_menu.js').create({
   toggleShare: () => { share = !share; try { require('./catalog.js').save({ shareMode: share }); } catch {} say(t(share ? 'Screen-share mode on: paths, emails and keys are hidden' : 'Screen-share mode off')); },
   follow: (p) => { const c = chats.find((x) => x.path === p); if (!c) return; pinned = p; say(t('Following: {x}', { x: cut(c.title, 50) })); },
   toggleChats: () => { folded = !folded; }, toggleTiny: () => { tiny = !tiny; }, quit: () => { try { leave(); } catch { process.exit(0); } },
-  setLanguage: (v) => { LANG = lang.choose({ setting: v }); t = lang.translator(LANG); },
+  setLanguage: (v) => { LANG = lang.choose({ setting: v }); t = translator(LANG); },
+  lang: () => LANG,
 });
 function followed() {
   if (pinned) { const c = chats.find((x) => x.path === pinned); if (c) return c; pinned = ''; }
@@ -188,8 +193,10 @@ function picture() {
     const i = start + k; const pick = i === selected; const isMine = mine && c.path === mine.path;
     const tg = tag(c.state); const right = cols(tg) + 2;
     const name = cut(c.title, Math.max(10, Math.floor((W - right - 6) * 0.55)));
-    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 8 - cols(name)));
-    let row = `${pick ? fg(C.blue, '›') : ' '} ${signal(c.state)} ${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
+    // Your note (chat_names.js, Phase 9) comes before the activity; the colour is a small mark; pinned ones show a pin.
+    const sub = cut(`${c.project}${c.agent === 'codex' ? ' (Codex)' : ''}${c.note ? '  -  ' + c.note : ''}${c.activity ? '  -  ' + t(c.activity) : ''}`, Math.max(5, W - right - 10 - cols(name)));
+    const mark = c.colorHex ? fg(c.colorHex, '▌') : ' ';
+    let row = `${pick ? fg(C.blue, '›') : ' '}${mark}${signal(c.state)} ${c.pinned ? fg(C.dim, '^ ') : ''}${isMine ? bold(fg('#FFFFFF', name)) : fg(C.text, name)}  ${fg(C.dimmer, sub)}`;
     row = pad(row, W - right) + tg;
     lines.push(pick && color ? bg('#37373D', pad(row, W)) : row);
     // Helper agents and background commands still running, as a small tree.
@@ -279,7 +286,7 @@ function key(k) {
   else if (k === 'n') { pinned = ''; say(t('Following the newest chat')); }
   else if (k === 't') tiny = !tiny;
   else if (k === 'c') { folded = !folded; say(t(folded ? 'Chats minimized (c shows them)' : 'Chats shown')); }
-  else if (k === 'L') { const all = Object.keys(lang.LANGS).filter((x) => x === 'en' || lang.words()[x]); LANG = all[(all.indexOf(LANG) + 1) % all.length]; t = lang.translator(LANG); say(lang.LANGS[LANG]); }
+  else if (k === 'L') { const all = Object.keys(lang.LANGS).filter((x) => x === 'en' || lang.words()[x]); LANG = all[(all.indexOf(LANG) + 1) % all.length]; t = translator(LANG); say(lang.LANGS[LANG]); }
   else if (k === 's') { sound = !sound; say(t(sound ? 'Sound on (Claude’s bell)' : 'Sound off')); }
   else if (k === 'a') answerPermission('allow');
   else if (k === 'A') answerPermission('always');

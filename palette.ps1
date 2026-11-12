@@ -181,6 +181,8 @@ $palOpen = {
         $list.Add_MouseUp({ param($s, $e) $w = $script:palWin; $i = $s.SelectedIndex; if ($i -ge 0 -and $i -lt @($w.Tag.found).Count) { & $palRun @($w.Tag.found)[$i] } })
         # A click elsewhere closes it; not in the first 0.4 s (Windows may move the focus once while it opens).
         $w.Add_Deactivated({ param($s, $e) try { if (([datetime]::Now - $s.Tag.at).TotalMilliseconds -gt 400) { $s.Hide() } } catch { } })
+        # What was hard to find (friction.js rules; help.ps1): closed with words that found nothing.
+        $w.Add_IsVisibleChanged({ param($s, $e) try { if (-not $s.IsVisible -and "$($s.Tag.box.Text)".Trim() -and -not @($s.Tag.found).Count -and $helpFriction) { & $helpFriction 'noMatch' "$($s.Tag.box.Text)" } } catch { } })
         $script:palWin = $w
     }
     $w = $script:palWin

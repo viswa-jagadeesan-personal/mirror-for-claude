@@ -1,0 +1,15 @@
+{
+  "_about": "Prompt library (Phase 8): ready-made messages with a blank (___) to fill in. Choosing one puts it in the message box with the blank selected, in every player. English keys of web_i18n.json; the text sent to Claude stays English.",
+  "prompts": [
+    { "title": "Fix a bug", "text": "Fix the bug in ___. Explain the cause in one sentence first." },
+    { "title": "Explain code", "text": "Explain what ___ does, in simple words, as if I were new to it." },
+    { "title": "Write tests", "text": "Write tests for ___ and run them. Fix what fails." },
+    { "title": "Review my changes", "text": "Review the changes I made to ___: find bugs and risky parts, then list them most serious first." },
+    { "title": "Make it faster", "text": "Find out why ___ is slow and make it faster. Measure before and after." },
+    { "title": "Add a feature", "text": "Add ___ to this project. Keep the existing style, and tell me which files you changed." },
+    { "title": "Clean up", "text": "Clean up ___ without changing what it does: clearer names, less repetition." },
+    { "title": "Find where", "text": "Where in this project is ___ handled? Show me the files and lines." },
+    { "title": "Write the docs", "text": "Write short, plain documentation for ___ (what it is for, how to use it, an example)." },
+    { "title": "Plan first", "text": "Before changing anything, make a short plan for ___ and wait for my OK." }
+  ]
+}

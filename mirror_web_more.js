@@ -122,6 +122,7 @@ function findSetting() {
   for (const g of document.querySelectorAll('#sheet .sgroup')) g.hidden = !!q && !g.querySelector('.sitem:not([hidden])');
   if (q) { $('setMore').hidden = false; $('setAdv').parentElement.hidden = true; } else { $('setAdv').parentElement.hidden = false; showAdvanced(store.get('setAdv', false)); }
   $('setNone').hidden = !q || items.some((it) => !it.hidden);
+  clearTimeout(findSetting.h); if (q && !$('setNone').hidden && window.mirrorFriction) findSetting.h = setTimeout(() => window.mirrorFriction('settingNoMatch', q), 1500);
 }
 function setField(s, v) {
   const el = $('cs_' + s.key);
@@ -201,6 +202,11 @@ function applyView() {
   document.body.classList.toggle('view-compact', v === 'compact');
   document.body.classList.toggle('labels', !!devGet('buttonLabels'));
   document.body.classList.toggle('nousage', devGet('usageBar') === false);
+  document.body.classList.toggle('readable', !!devGet('readableFont'));
+  // Simple English (Phase 7): the words come with the settings list; the page redraws its labels when it changes.
+  const simple = !!devGet('simpleEnglish') && !!(CAT && CAT.simple);
+  if (CAT && CAT.simple) window.SIMPLE = CAT.simple;
+  if (simple !== !!window.SIMPLE_ON) { window.SIMPLE_ON = simple; if (LANG === 'en' && typeof applyLanguage === 'function') applyLanguage(); }
   fitTop();
 }
 function nextView() { const order = ['normal', 'chat', 'compact']; const v = order[(order.indexOf(devGet('view') || 'normal') + 1) % 3]; devSet('view', v); applyView(); toast(t('View') + ': ' + t({ normal: 'Normal', chat: 'Chat only', compact: 'Compact' }[v])); }
@@ -799,7 +805,7 @@ function drawOffline() {
 setInterval(drawOffline, 2000);
 window.addEventListener('offline', drawOffline);
 window.addEventListener('online', drawOffline);
-for (const a of ['doctor', 'doctorFix', 'openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
+for (const a of ['frictionShow', 'doctor', 'doctorFix', 'openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
 
 // The Smart menu: every catalog entry of the menu, in its order, plus the last task line.
 smartMenu = function (anchor) {

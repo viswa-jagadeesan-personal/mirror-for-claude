@@ -122,6 +122,7 @@ $parFind = {
     if ($q) { $w.FindName('SetMore').Visibility = 'Visible'; $w.FindName('SetAdv').Visibility = 'Collapsed' }
     else { $w.FindName('SetAdv').Visibility = 'Visible'; & $parShowAdvanced ([bool]$script:parAdvOpen) }
     $w.FindName('SetNone').Visibility = $(if ($q -and -not $any) { 'Visible' } else { 'Collapsed' })
+    if ($q -and -not $any -and $helpFriction) { $script:parFrictionQ = $q; if (-not $script:parFrictionT) { $script:parFrictionT = New-Object System.Windows.Threading.DispatcherTimer; $script:parFrictionT.Interval = [TimeSpan]::FromMilliseconds(1500); $script:parFrictionT.Add_Tick({ param($s2, $e2) $s2.Stop(); & $helpFriction 'settingNoMatch' $script:parFrictionQ }) }; $script:parFrictionT.Stop(); $script:parFrictionT.Start() } elseif ($script:parFrictionT) { $script:parFrictionT.Stop() }
 }
 $parFill = {
     param($w, [switch]$Defaults)

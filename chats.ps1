@@ -470,14 +470,27 @@ $chatsRender = {
         $empty.Margin = '20,4,0,6'
         [void]$chatsStack.Children.Add($empty)
     }
-    $n = 0
+    $n = 0; $lastGroup = $null
     foreach ($c in $show) {
         $n++
         if (-not $script:chatsOpen -and $n -gt 5) {
             [void]$chatsStack.Children.Add((& $chatsLink "+ $($show.Count - 5) more" { $script:chatsOpen = $true; & $chatsRender }))
             break
         }
+        # Grouped by project (Phase 9, setting chatGroups): a small heading before each project; pinned ones first.
+        if ($script:featCfg.chatGroups) {
+            $g = if ($c.pinned) { Tr 'Pinned' } else { "$($c.project)" }
+            if ($g -ne $lastGroup) { $gh = & $featText "$g".ToUpper() 10.5 '#FF777777'; $gh.Margin = '20,6,0,1'; [void]$chatsStack.Children.Add($gh); $lastGroup = $g }
+        }
         [void]$chatsStack.Children.Add((& $chatsRow $c (& $chatsIsMine $c)))
+        # Your colour mark, note and pin (chat_names.js, Phase 9).
+        if ($c.note -or $c.colorHex -or $c.pinned) {
+            $ln = New-Object System.Windows.Controls.StackPanel; $ln.Orientation = 'Horizontal'; $ln.Margin = '20,0,0,3'
+            if ($c.colorHex) { $sq = New-Object System.Windows.Shapes.Rectangle; $sq.Width = 8; $sq.Height = 8; $sq.RadiusX = 2; $sq.RadiusY = 2; $sq.Fill = & $featBrush ('#FF' + "$($c.colorHex)".TrimStart('#')); $sq.Margin = '0,0,6,0'; $sq.VerticalAlignment = 'Center'; [void]$ln.Children.Add($sq) }
+            if ($c.pinned) { [void]$ln.Children.Add((& $featText ((Tr 'Pinned') + '  ') 11 '#FF8A8A8A')) }
+            if ($c.note) { $nt = & $featText "$($c.note)" 11 '#FF8A8A8A'; $nt.TextTrimming = 'CharacterEllipsis'; $nt.Name = 'LangSkip'; [void]$ln.Children.Add($nt) }
+            [void]$chatsStack.Children.Add($ln)
+        }
     }
     # Room for about five chats in a tall window, fewer in a short one.
     $chatsScroll.MaxHeight = [Math]::Max(110, [Math]::Min(250, $window.ActualHeight * 0.36))

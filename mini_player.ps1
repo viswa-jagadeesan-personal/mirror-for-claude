@@ -689,11 +689,20 @@ try {
     $window.Top = $area.Bottom - 580
     # A saved place that cannot be read (an empty or damaged file) is ignored;
     # it must not stop the player from starting.
+    # One place per monitor set-up (Phase 6): a line "<screens>|left,top,width,height" for each;
+    # a plain old line counts for any set-up. A place on any monitor is fine.
+    $script:screensKey = "$([System.Windows.SystemParameters]::VirtualScreenLeft)x$([System.Windows.SystemParameters]::VirtualScreenTop)x$([System.Windows.SystemParameters]::VirtualScreenWidth)x$([System.Windows.SystemParameters]::VirtualScreenHeight)"
+    $vLeft = [System.Windows.SystemParameters]::VirtualScreenLeft; $vTop = [System.Windows.SystemParameters]::VirtualScreenTop
+    $vRight = $vLeft + [System.Windows.SystemParameters]::VirtualScreenWidth; $vBottom = $vTop + [System.Windows.SystemParameters]::VirtualScreenHeight
     if (Test-Path $positionPath) { try {
-        $parts = (Get-Content $positionPath -Raw).Trim() -split ','
+        $lines = @((Get-Content $positionPath) | Where-Object { "$_".Trim() })
+        $mine = @($lines | Where-Object { "$_".StartsWith("$script:screensKey|") }) | Select-Object -Last 1
+        $plain = @($lines | Where-Object { -not "$_".Contains('|') }) | Select-Object -Last 1
+        $use = if ($mine) { "$mine".Split('|')[1] } else { "$plain" }
+        $parts = "$use".Trim() -split ','
         if ($parts.Count -ge 2) {
             $left = [double]$parts[0]; $top = [double]$parts[1]
-            if ($left -ge $area.Left -and $left -le $area.Right - 60 -and $top -ge $area.Top -and $top -le $area.Bottom - 40) {
+            if ($left -ge $vLeft -and $left -le $vRight - 60 -and $top -ge $vTop -and $top -le $vBottom - 40) {
                 $window.Left = $left; $window.Top = $top
             }
         }
@@ -701,13 +710,15 @@ try {
             $window.Width = [Math]::Max(250, [Math]::Min([double]$parts[2], $area.Width))
             $window.Height = [Math]::Max(300, [Math]::Min([double]$parts[3], $area.Height))
         }
-        # Never start hanging over the edge of the screen: the send button
+        # Never start hanging over the edge of the screens: the send button
         # and the mode would be out of reach.
-        $window.Left = [Math]::Max($area.Left, [Math]::Min($window.Left, $area.Right - $window.Width))
-        $window.Top = [Math]::Max($area.Top, [Math]::Min($window.Top, $area.Bottom - $window.Height))
+        $window.Left = [Math]::Max($vLeft, [Math]::Min($window.Left, $vRight - $window.Width))
+        $window.Top = [Math]::Max($vTop, [Math]::Min($window.Top, $vBottom - $window.Height))
     } catch { } }
     $savePlace = {
-        Set-Content -Path $positionPath -Value "$($window.Left),$($window.Top),$($window.Width),$($window.Height)" -Encoding ascii
+        $keep = @(); try { $keep = @((Get-Content $positionPath -ErrorAction Stop) | Where-Object { "$_".Contains('|') -and -not "$_".StartsWith("$script:screensKey|") } | Select-Object -Last 5) } catch { }
+        $place = "$($window.Left),$($window.Top),$($window.Width),$($window.Height)"
+        Set-Content -Path $positionPath -Value (@($place) + $keep + @("$script:screensKey|$place")) -Encoding ascii
     }
 
     $script:projectPath = ''

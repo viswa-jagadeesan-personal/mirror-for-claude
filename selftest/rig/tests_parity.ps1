@@ -128,6 +128,26 @@ $r = RigT '$items = @(@{ kind = "user"; text = "fix it"; time = "2026-11-12T10:0
 Check 'parity: timeline marks (same rules as timeline.js): your messages, edits, failed steps, the last answer' ($r -eq '0ask,1edit,2fail,4done,5ask') $r
 $r = RigT '& $tlOpen; $w = $script:tlWin; $v = [bool]($w -and $w.IsVisible); if ($w) { $w.Close() }; "$v"'
 Check 'parity: the timeline window opens for the followed chat (or says it needs a few steps)' ($r -in 'True', 'False') $r
+$r = RigT '& $helpGlossary; $w = $script:helpGlossWin; $n = @($w.Content.Content.Children).Count; $w.Close(); "$n|$([bool]$featThemes.colorblind)|$($featThemes.colorblind["#FF89D185"])"'
+Check 'parity: Explain the words opens the word list (word + meaning each); colour-blind theme swaps green for blue' ($r -match '^(\d+)\|True\|#FF3794FF$' -and [int]($r.Split('|')[0]) -ge 60) $r
+$r = RigT '$was = $script:featCfg.simpleEnglish; $wasLang = $script:featCfg.language; $script:featCfg.language = "en"; $script:featCfg.simpleEnglish = $true; & $langLoad; $a = Tr "Weekly report"; $script:featCfg.simpleEnglish = $was; & $langLoad; $b = Tr "Weekly report"; $script:featCfg.language = $wasLang; & $langLoad; "$a|$b"' 60000
+Check 'parity: Simple English (in English) uses the plainer words; off, the normal ones' ($r -eq "This week's summary|Weekly report") $r
+Start-Sleep -Milliseconds 1500
+$r = RigT '$sb = $ui.InputBorder.Parent.Children | Where-Object { $_.Name -eq "SendBar" }; "$([bool]$sb)|$($sendChips.Children.Count)|$($sendTo.Text)"'
+Check 'parity: the "Sending to" line and 4 quick-reply chips sit above the message box' ($r -match '^True\|4\|') $r
+$r = RigT '$said0 = $ui.MessageStatus.Text; $real = $sendReal; $script:rigSent = 0; $sendReal = { $script:rigSent++ }; $script:sendTypingFor = "old-project"; $script:sendWarned = $false; $script:featCwd = "C:\x\new-project"; $ui.MessageInput.Text = "hi"; & $sendMessage; $a = "$script:rigSent|$($ui.MessageStatus.Text -match "new-project")"; & $sendMessage; $b = "$script:rigSent"; $sendReal = $real; $ui.MessageInput.Text = ""; "$a|$b"'
+Check 'parity: the chat changed while typing -> the first Enter warns (naming the new chat), the second sends' ($r -eq '0|True|1') $r
+$r = RigT '& $sendLibrary; $w = $script:sendLibWin; $n = $w.Content.Items.Count; $w.Content.SelectedIndex = 0; & $sendUsePrompt $w.Content; "$n|$($ui.MessageInput.SelectedText)|$($ui.MessageInput.Text.StartsWith("Fix the bug in"))"; $ui.MessageInput.Text = ""'
+Check 'parity: prompt library: 10 messages; choosing one puts it in the box with the blank selected' ($r -eq '10|___|True') $r
+$r = RigT '$was = "$($live.path)"; $live.path = "C:\rig\x\chat.jsonl"; & $orgOpen; $st = $script:orgState; $st.name.Text = "Login fix"; $st.note.Text = "waiting"; $st.color.SelectedIndex = 5; $st.pin.IsChecked = $true; $st.win.Content.Children[$st.win.Content.Children.Count - 1].RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); $j = (& $orgAll)["c:/rig/x/chat.jsonl"]; $live.path = $was; [void](& $orgSave "C:\rig\x\chat.jsonl" "" "" "" $false); "$($j.name)|$($j.color)|$($j.note)|$($j.pinned)"'
+Check 'parity: Name, colour, note and pin saves to bridge\chat_names.json (the same file and rules as chat_names.js)' ($r -eq 'Login fix|blue|waiting|True') $r
+Start-Sleep -Milliseconds 4000
+$r = RigT '$f = Join-Path (Join-Path $dir "bridge") "idle.json"; $j = $jsonReader.DeserializeObject([System.IO.File]::ReadAllText($f)); "$(((Get-Date).ToUniversalTime() - [datetime]::Parse($j.time).ToUniversalTime()).TotalSeconds -lt 15)|$($j.idle -ge 0)|$($j.locked -is [bool])"'
+Check 'parity: away check writes bridge\idle.json every few seconds (seconds without input, locked)' ($r -eq 'True|True|True') $r
+$r = RigT '$script:helpHist.Clear(); & $helpRemember "first"; & $helpRemember "second"; & $helpRemember "first"; $saved = $jsonReader.DeserializeObject([System.IO.File]::ReadAllText($helpHistFile)); "$(@($script:helpHist) -join ",")|$(@($saved) -join ",")"'
+Check 'parity: message history keeps what was sent, newest last, no doubles, saved to a file' ($r -eq 'second,first|second,first') $r
+$r = RigT '$script:featCfg.frictionLog = $true; $f = Join-Path (Join-Path $dir "bridge") "friction.log"; if (Test-Path $f) { Remove-Item $f }; & $helpFriction "noMatch" "zzqq"; & $helpFriction "bogus" "x"; @(Get-Content $f).Count'
+Check 'parity: what was hard to find goes to bridge\friction.log (known kinds only)' ($r -eq '1') $r
 $r = RigT '& $featOpenSettings; $w = $script:featSetWin; $n = $w.FindName("SetModes").Children.Count; & $parUseMode "presenting"; $a = "$($script:featCfg.shareMode)|$($script:featCfg.sound)|$("$(@($w.FindName("SetModes").Children | Where-Object { $_.Tag -eq "presenting" })[0].Content)".StartsWith([string][char]0x2713))"; & $parUseMode "normal"; $b = "$($script:featCfg.shareMode)|$($script:featCfg.sound)|$("$(@($w.FindName("SetModes").Children | Where-Object { $_.Tag -eq "normal" })[0].Content)".StartsWith([string][char]0x2713))"; $w.Close(); "$n|$a|$b"' 40000
 Check 'parity: one-click modes (6): Presenting turns screen-share on and sound off, ticked; Normal puts them back, ticked' ($r -eq '6|True|False|True|False|True|True') $r
 
@@ -184,9 +204,11 @@ foreach ($a in @($script:parCatalog.actions)) {
     if ($id -eq 'mic') { $result[$id] = if ($ui.MicButton) { 'wired (Windows voice typing, not pressed)' } else { '' }; continue }
     # These open Windows' own file chooser, which waits for a person: wiring checked, not pressed.
     if ($id -in 'attachFiles', 'mention') { $result[$id] = if ($chooseFiles -and $ui.MenuUpload -and $ui.MenuContext) { 'wired (opens the Windows file chooser, not pressed)' } else { '' }; continue }
+    # A menu closed by the press before may still be on screen for a moment: let it go first.
+    for ($i = 0; $i -lt 4; $i++) { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, [System.Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 40 }
     $script:rigVisN = 0; $wb = & $visible; $sb = $said.Count
     $state = "$($window.IsVisible)|$($script:featCfg.view)|$($script:featCfg.shareMode)|$($ui.MessageInput.Text)|$($script:browseWeb)|$([bool]$script:smartVoice)|$($script:chatsOpen)|$($script:tinyOn)"
-    $menus = @($smartMenu, $featPromptsMenu, $ui.AttachMenu, $ui.SlashMenu) | Where-Object { $_ }
+    $menus = @($smartMenu, $featPromptsMenu, $ui.AttachMenu, $ui.SlashMenu, $script:sendQuickMenu) | Where-Object { $_ }
     $err = ''
     # Send needs words in the box; the Settings window may still be open from the checks above.
     if ($id -eq 'send') { $ui.MessageInput.Text = 'Hello from the button test' }
@@ -205,7 +227,7 @@ foreach ($a in @($script:parCatalog.actions)) {
     $result[$id] = if ($err) { "ERROR $err" } else { ($did -join '; ') }
     # Back as before: windows closed, view, text, voice, tiny bar, hidden player shown.
     # Closed, not only hidden (no leftovers: a hidden window kept its words when the language changed).
-    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview, $script:palWin)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
+    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview, $script:palWin, $script:helpWin, $script:helpNewWin, $script:helpGlossWin, $script:tlWin, $script:sendLibWin, $script:orgWin)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
     foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin', 'palWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
     if ($script:phone -and $script:phone.win -and -not $script:phone.win.IsVisible) { try { $script:phone.win.Close() } catch { }; $script:phone.win = $null }
     if ($script:smartVoice) { try { & $smartVoiceToggle } catch { } }

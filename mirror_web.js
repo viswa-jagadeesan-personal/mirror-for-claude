@@ -502,7 +502,7 @@ async function main() {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_plain.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   }).replace('{{palettejs}}', () => {
     // Ctrl+K command palette: the shared finder (palette.js) and the page's box.
-    try { return ['palette.js', 'mirror_web_palette.js', 'timeline.js', 'mirror_web_timeline.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
+    try { return ['palette.js', 'mirror_web_palette.js', 'timeline.js', 'mirror_web_timeline.js', 'mirror_web_words.js', 'mirror_web_send.js', 'mirror_web_chats.js', 'mirror_web_devices.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   // games.html with the same words and logo as the page; built again only when it changes.
   // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made
@@ -964,6 +964,10 @@ async function main() {
         return sendJson(200, outbox.add(bridge, { text: data.text, chat, when: data.when, time: data.time }));
       }
       if (u.pathname === '/jump' && local) return sendJson(200, jump(String(data.path || '')));
+      // What was hard to find (friction.js): kept on this computer; a phone may not write it.
+      // Your own name, colour, note and pin for a chat (chat_names.js, Phase 9).
+      if (u.pathname === '/chatlabel') return sendJson(200, require('./chat_names.js').set(bridge, String(data.path || ''), { name: data.name, color: data.color, note: data.note, pinned: data.pinned }));
+      if (u.pathname === '/friction') { if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself.' }); return sendJson(200, { ok: require('./friction.js').note(bridge, String(data.kind || ''), String(data.text || ''), 'browser') }); }
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
         if (!local && /^(undo|keepFile)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
@@ -1011,7 +1015,7 @@ async function main() {
     }
     if (req.method === 'GET' && u.pathname === '/settings') {
       const c = catalog.catalog;
-      return sendJson(200, { groups: c.groups, settings: c.settings, modes: (c.modes || []).map((m) => ({ id: m.id, label: m.label, help: m.help, set: catalog.modePatch(m.id) })), shortcuts: c.shortcuts || [], whatsNew: require('./whats_new.js').read(), actions: c.actions.map((a) => ({ ...a, why: a.place === 'tools' ? catalog.why(a.id) : '' })), values: catalog.view(), local, platform: process.platform });
+      return sendJson(200, { groups: c.groups, settings: c.settings, modes: (c.modes || []).map((m) => ({ id: m.id, label: m.label, help: m.help, set: catalog.modePatch(m.id) })), shortcuts: c.shortcuts || [], whatsNew: require('./whats_new.js').read(), glossary: (() => { try { return require('./glossary.json').words; } catch { return {}; } })(), simple: (() => { try { return require('./simple_en.json').words; } catch { return {}; } })(), library: (() => { try { return require('./prompts_library.json').prompts; } catch { return []; } })(), actions: c.actions.map((a) => ({ ...a, why: a.place === 'tools' ? catalog.why(a.id) : '' })), values: catalog.view(), local, platform: process.platform });
     }
     // The whole output of one step of the followed chat ("Show the whole step").
     if (req.method === 'GET' && u.pathname === '/step') {

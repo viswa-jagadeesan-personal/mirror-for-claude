@@ -305,7 +305,8 @@ function scan() {
     try { for (const c of codex.scanCodex({ now: t, max: MAX_CHATS })) chats.push(c); } catch {}
   }
   chats.sort((a, b) => a.rank - b.rank || Date.parse(b.changed) - Date.parse(a.changed));
-  return chats.slice(0, MAX_CHATS + 10);
+  // Your own names, colours, notes and pins (chat_names.js, Phase 9): pinned chats first.
+  try { return require('./chat_names.js').apply(chats.slice(0, MAX_CHATS + 10), bridge); } catch { return chats.slice(0, MAX_CHATS + 10); }
 }
 
 // Used as a building block (the terminal player, mirror.js): scan() on demand.
@@ -330,7 +331,7 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
@@ -372,9 +373,9 @@ function tick() {
         if (!was || was === c.state) continue;
         if (c.state === 'approval') {
           // The phone already gets these from the player or the permission hook.
-          notify.notify('approval', 'Claude needs you', `${c.title} - ${c.activity}`, { noPhone: true }).catch(() => {});
+          notify.notify('approval', 'Claude needs you', `${c.title} - ${c.activity}`, { noPhone: true, project: c.project }).catch(() => {});
         } else if (c.state === 'done' && (was === 'working' || was === 'compacting') && Date.now() - (startedWork.get(c.id) || Date.now()) >= 5 * 60000) {
-          notify.notify('done', 'Claude finished', `${c.title} (${c.project})`, { noPhone: true }).catch(() => {});
+          notify.notify('done', 'Claude finished', `${c.title} (${c.project})`, { noPhone: true, project: c.project }).catch(() => {});
         }
         if (c.state === 'working' && was !== 'working') startedWork.set(c.id, Date.now());
       }

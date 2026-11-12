@@ -147,7 +147,7 @@ ${path.basename(call.cwd || '')}`, choices);
     if (!why) return;
     escalated = true;
     if (cfg.phoneAnswers === true) return toPhone(why);
-    try { const r = await require('./notify.js').notify('approval', 'Claude is waiting for your OK', `${plainWords(tool, call.tool_input)} (${why})`, { config: { ...cfg, notifyOn: ['approval'] } }); note(`request ${id}: phone alerted (${why}): ${r.sent.join(', ') || 'nothing sent'}`); } catch {}
+    try { const r = await require('./notify.js').notify('approval', 'Claude is waiting for your OK', `${plainWords(tool, call.tool_input)} (${why})`, { config: { ...cfg, notifyOn: ['approval'] }, project: path.basename(call.cwd || '') }); note(`request ${id}: phone alerted (${why}): ${r.sent.join(', ') || 'nothing sent'}`); } catch {}
   };
   const started = Date.now();
   let escalateAt = 0;

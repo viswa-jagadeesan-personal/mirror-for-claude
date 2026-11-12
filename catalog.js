@@ -184,6 +184,7 @@ async function tool(id, arg = '', { bridge = path.join(here, 'bridge'), env = pr
       const r = autostart.isOn() ? autostart.disable(bridge) : autostart.enable(here, bridge);
       return { ok: !!(r && r.ok !== false), on: autostart.isOn(), out: autostart.isOn() ? 'Phone anywhere starts with the computer.' : 'Phone anywhere no longer starts with the computer.' };
     }
+    case 'frictionShow': return run(node, ['friction.js', '--bridge', bridge], { env });
     case 'doctor': return run(node, ['doctor.js', '--bridge', bridge], { env, ms: 300000 });
     case 'doctorFix': return run(node, ['doctor.js', '--fix', '--bridge', bridge], { env, ms: 300000 });
     case 'installCheck': return run(node, ['install.js', '--check'], { env });

@@ -239,11 +239,20 @@ $langLoad = {
     [MiniPlayerLang.Words]::Clear()
     if ($want -ne 'en' -and $want -ne 'harvest') { foreach ($p in $table[$want].GetEnumerator()) { [MiniPlayerLang.Words]::Add($p.Key, "$($p.Value)") } }
     [MiniPlayerLang.Words]::Lang = $want
+    # Simple English (Phase 7, setting simpleEnglish): English with the plainer labels of simple_en.json.
+    if ($want -eq 'en' -and $script:featCfg.simpleEnglish) {
+        try {
+            $simple = $reader.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $dir 'simple_en.json'), [System.Text.Encoding]::UTF8)).words
+            foreach ($k in $simple.Keys) { [MiniPlayerLang.Words]::Add($k, "$($simple[$k])") }
+            [MiniPlayerLang.Words]::Lang = 'en-simple'
+        }
+        catch { & $featNote "simple English: $_" }
+    }
     $script:langNow = $want
     # A status message from before the switch would stay in the old language: cleared.
     try { & $langSayEnglish '' } catch { }
     # Parts that build their own words draw again (button names, chat list, weekly bar, info line).
-    try { if ($featApplyLabels) { & $featApplyLabels }; if ($chatsRender) { & $chatsRender }; if ($usageApply) { $script:usageKey = ''; & $usageApply }; if ($phaseRender) { $script:phaseShown = $null; & $phaseRender }; if ($smartShow) { & $smartShow } } catch { & $featNote "languages: redraw: $_" }
+    try { if ($featApplyLabels) { & $featApplyLabels }; if ($chatsRender) { & $chatsRender }; if ($usageApply) { $script:usageKey = ''; & $usageApply }; if ($phaseRender) { $script:phaseShown = $null; & $phaseRender }; if ($smartShow) { & $smartShow }; if ($sendRefresh) { & $sendRefresh } } catch { & $featNote "languages: redraw: $_" }
     # Arabic: the window keeps its layout; each Arabic label runs right to left by itself.
     [void][MiniPlayerLang.Words]::Tick($true)
 }

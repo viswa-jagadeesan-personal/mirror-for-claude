@@ -17,7 +17,7 @@ const palette = require('./palette.js');
 
 const PLACES = [['top', 'Bar'], ['message', 'Message box'], ['step', 'Steps'], ['smart', 'Smart menu'], ['tools', 'Tools']];
 // Done by the browser player (opened at that sheet), because a terminal cannot.
-const IN_BROWSER = { snip: 'snip', mic: 'mic', voice: 'voice', handsFree: 'handsFree', meeting: 'meeting', push: 'push', installApp: 'installApp', attachCopied: 'attachCopied', preview: 'preview', phone: 'phone', room: 'room' };
+const IN_BROWSER = { computers: 'phone', snip: 'snip', mic: 'mic', voice: 'voice', handsFree: 'handsFree', meeting: 'meeting', push: 'push', installApp: 'installApp', attachCopied: 'attachCopied', preview: 'preview', phone: 'phone', room: 'room' };
 
 function create(ctx) {
   // ctx: { bridge, t, followed(), say(text), chats(), view, setView(v), toggleShare(), toggleChats(), toggleTiny(), quit(), recent(file, n) }
@@ -57,6 +57,8 @@ function create(ctx) {
   }
   const rows = () => (m.open === 'buttons' ? list() : m.open === 'settings' ? settingsList() : []);
   const say = (s) => ctx.say(s);
+  // What was hard to find (friction.js, kept on this computer only).
+  const friction = (kind, text) => { try { require('./friction.js').note(ctx.bridge, kind, text, 'terminal'); } catch {} };
   const show = (title, lines) => { m.open = 'text'; m.out = [title, ...lines]; };
 
   // ---------------------------------------------------------------- sending through the add-on (as the browser player)
@@ -81,8 +83,12 @@ function create(ctx) {
     if (m.browseWeb && text) text += '\n\nPlease browse the web for this.';
     if (m.attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from Mirror for Claude (open these files to see them):' + m.attached.map((p) => '\n- ' + p).join(''); }
     if (!text) return;
-    if (await request({ text, submit: true })) { say(t('Sent to Claude')); m.attached = []; m.browseWeb = false; }
+    if (await request({ text, submit: true })) { say(t('Sent to Claude')); m.attached = []; m.browseWeb = false; remember(m.lastTyped); }
   }
+  // Message history (Phase 6): Up / Down while writing bring back what you sent (bridge/sent_history.json, shared with the Windows window).
+  const histFile = () => path.join(ctx.bridge, 'sent_history.json');
+  const readHist = () => { const h = readJson(histFile()); return Array.isArray(h) ? h.map(String) : []; };
+  function remember(text) { text = String(text || '').trim(); if (!text) return; const h = readHist().filter((x) => x !== text); h.push(text); try { fs.writeFileSync(histFile(), JSON.stringify(h.slice(-50))); } catch {} m.histAt = -1; }
   // The browser player, opened at one sheet (for what a terminal cannot show).
   // The running browser player, started first when it is not running (no "press it again").
   async function browserPlayer() {
@@ -123,7 +129,14 @@ function create(ctx) {
     model: () => sendText('/model'),
     memory: () => { const c = smart().contextOf ? smart().status(chatFile()) : null; const ctxs = c && c.context; show(t('Chat memory'), [ctxs && ctxs.window ? t('Chat memory: {n}% of {k}K', { n: Math.round(ctxs.share * 100), k: Math.round(ctxs.window / 1000) }) : t('Chat memory'), '', `Enter  ${t('Compact now (sends /compact)')}`]); m.onEnter = () => sendText('/compact'); },
     later: () => { m.open = 'later'; m.pick = 0; },
-    send: () => { m.input = { label: t('Message to Claude'), text: '', done: sendText }; },
+    // Talking to the right place (Phase 8): the line says which chat it goes to.
+    send: (start = '') => { const c = ctx.followed(); const to = c && (c.project || c.title) ? `  (${t('Sending to: {x}').replace('{x}', c.project || c.title)})` : ''; m.input = { label: t('Message to Claude') + to, text: start, history: true, done: (v) => { m.lastTyped = v; return sendText(v); } }; },
+    // Your own name, colour, note and pin for the followed chat (chat_names.js, Phase 9): name | colour | note | pin
+    renameChat: () => { const c = ctx.followed(); if (!c || !c.path) return say(t('No chat to name yet.')); const cur = require('./chat_names.js').all(ctx.bridge)[require('./chat_names.js').key(c.path)] || {}; m.input = { label: t('Name | colour | note | pin (colours: red orange yellow green blue purple grey)'), text: [cur.name || '', cur.color || '', cur.note || '', cur.pinned ? 'pin' : ''].join(' | '), done: (v) => { const [name, color, note, pin] = String(v).split('|').map((x) => x.trim()); const r = require('./chat_names.js').set(ctx.bridge, c.path, { name, color: (color || '').toLowerCase(), note, pinned: /^(pin|yes|y|1)$/i.test(pin || '') }); say(r.ok ? t('Saved') : t(r.error)); } }; },
+    // Prompt library (prompts_library.json): Enter puts it in the line; write over the ___.
+    library: () => { let lib = []; try { lib = require('./prompts_library.json').prompts; } catch {} if (!lib.length) return say(t('The prompt library (prompts_library.json) is missing.')); m.lib = lib; m.open = 'lib'; m.pick = 0; },
+    // Quick replies (setting quickReplies): Enter sends one.
+    quickReplies: () => { const v = catalog.view().quickReplies; m.quick = (Array.isArray(v) ? v : []).filter((x) => String(x).trim()); if (!m.quick.length) return say(t('No quick replies set (Settings).')); m.open = 'quick'; m.pick = 0; },
     stop: async () => { if (await request({ text: '', key: 'escape' })) say(t('Asked Claude to stop.')); },
     details: () => { const it = ctx.recent(chatFile(), 40).filter((x) => x.kind === 'tool' && x.cut).pop(); if (!it) return say(t('No step was cut short.')); const out = require('./record_view.js').fullOutput(chatFile(), it.id) || ''; show(`${it.name}  ${it.text}`, out.split('\n').slice(0, 400)); },
     queueFinish: () => { m.input = { label: t('Send the message box text when this chat finishes'), text: '', done: (v) => queue(v, 'finish') }; },
@@ -155,6 +168,10 @@ function create(ctx) {
       if (!marks.length) return say(t('The timeline shows once a chat has a few steps.'));
       m.marks = marks.slice(-60); m.open = 'marks'; m.pick = m.marks.length - 1;
     },
+    // "Say it again in my language" (Phase 7): asks Claude itself in the followed chat.
+    translateReply: () => { const names = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', de: 'German', ja: 'Japanese', zh: 'Chinese', hi: 'Hindi', ar: 'Arabic' }; const l = ctx.lang && names[ctx.lang()] ? ctx.lang() : 'en'; return sendText(l === 'en' ? 'Please say your last answer again in plain, simple English: short sentences, no technical words.' : `Please say your last answer again in ${names[l]}, in simple words.`); },
+    // Explained words (Phase 7): plain meanings of technical words (glossary.json).
+    glossary: () => { let g = {}; try { g = require('./glossary.json').words; } catch {} const keys = Object.keys(g).filter((k) => !/^(tokens|repository|subagent|dependencies|compacting|pull request)$/.test(k)).sort((a, b) => a.localeCompare(b)); show(t('Explain the words'), keys.flatMap((k) => [k, `    ${t(g[k])}`])); },
     whatsNew: () => { const w = require('./whats_new.js').read(); if (w) show(`${t('What\'s new')} ${w.version}`, w.lines.map((l) => `• ${t(l)}`)); },
     shortcuts: () => { const list = (catalog.catalog.shortcuts || []).filter((s) => s.in.includes('term')); const w = Math.max(...list.map((s) => s.keys.length)); show(t('Keyboard shortcuts'), list.map((s) => `${s.keys.padEnd(w + 2)}${t(s.label)}`)); },
   };
@@ -236,7 +253,7 @@ function create(ctx) {
   function draw(W, H, fg, C, bold, cut) {
     const lines = [];
     if (m.undo) lines.push(fg(C.approval, cut(`${m.undo.text}  (${Math.max(1, Math.ceil((m.undo.until - Date.now()) / 1000))} s)   ${t('u: undo')}`, W)));
-    const title = { buttons: t('Buttons (Enter runs, Esc closes)'), settings: t('Settings (Enter changes, Esc closes)'), prompts: t('Quick prompts (Enter sends, Esc closes)'), later: t('Send later'), text: '', pickSnap: t('Undo a task (put files back)...'), marks: t('Timeline (Enter at one of your messages: put the files back to then)'), changes: t('Changes of the last task'), multi: '' }[m.open];
+    const title = { buttons: t('Buttons (Enter runs, Esc closes)'), settings: t('Settings (Enter changes, Esc closes)'), prompts: t('Quick prompts (Enter sends, Esc closes)'), later: t('Send later'), text: '', pickSnap: t('Undo a task (put files back)...'), lib: t('Prompt library'), quick: t('Quick replies (Enter sends)'), marks: t('Timeline (Enter at one of your messages: put the files back to then)'), changes: t('Changes of the last task'), multi: '' }[m.open];
     if (m.input) {
       lines.push(fg(C.blue, '─'.repeat(W)));
       lines.push(bold(fg(C.text, cut(m.input.label, W))));
@@ -267,6 +284,8 @@ function create(ctx) {
     else if (m.open === 'prompts') items = [...((catalog.view().prompts) || []).map((p, i) => ({ text: `${i + 1}  ${p}` })), { text: t('Change these...') }];
     else if (m.open === 'later') items = [{ text: t('Send when this chat finishes') }, { text: t('Send at a time...') }];
     else if (m.open === 'pickSnap') items = m.snaps.map((s) => ({ text: `${new Date(s.time).toLocaleString()}  ${s.label || ''}` }));
+    else if (m.open === 'lib') items = m.lib.map((p) => ({ text: `${t(p.title)}:  ${p.text}` }));
+    else if (m.open === 'quick') items = m.quick.map((q) => ({ text: t(q) }));
     else if (m.open === 'marks') { const TL = require('./timeline.js'); items = m.marks.map((x) => ({ text: `${x.item.time ? new Date(x.item.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '  ' : ''}${t(TL.LABEL[x.kind])}${x.item.text ? ': ' + String(x.item.text).replace(/\s+/g, ' ').slice(0, 70) : ''}` })); }
     else if (m.open === 'changes') items = (m.changes.files || []).map((f) => ({ text: `${f.status === 'added' ? t('new') : f.status === 'deleted' ? t('deleted') : t('changed')}  ${f.file}  +${f.plus} -${f.minus}${f.kept ? '  (' + t('Kept') + ')' : ''}` }));
     else if (m.open === 'multi') { lines.push(bold(fg(C.text, t(m.multi.label)))); const v = settingValue(m.multi) || []; items = m.multi.choices.map((c) => ({ text: `${v.includes(c.v) ? '[x]' : '[ ]'} ${t(c.label)}` })); }
@@ -282,7 +301,7 @@ function create(ctx) {
     if (m.open === 'settings') lines.push(fg(C.dimmer, cut(t('/: find   r: default   R: all defaults   Esc closes'), W)));
     return lines;
   }
-  const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'marks' ? m.marks.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
+  const count = () => (m.open === 'buttons' || m.open === 'settings' ? rows().length : m.open === 'prompts' ? (catalog.view().prompts || []).length + 1 : m.open === 'later' ? 2 : m.open === 'pickSnap' ? m.snaps.length : m.open === 'marks' ? m.marks.length : m.open === 'lib' ? m.lib.length : m.open === 'quick' ? m.quick.length : m.open === 'changes' ? (m.changes.files || []).length : m.open === 'multi' ? m.multi.choices.length : 0);
   const isHead = (i) => (m.open === 'buttons' || m.open === 'settings') && rows()[i] && rows()[i].head;
   function move(d) { const n = count(); if (!n) return; let i = m.pick; do { i = Math.max(0, Math.min(n - 1, i + d)); } while (isHead(i) && i > 0 && i < n - 1); if (!isHead(i)) m.pick = i; }
   // Returns true when the key was for a menu or the typing line.
@@ -291,15 +310,16 @@ function create(ctx) {
       if (k === '\x1b') { m.input = null; return true; }
       if (k === '\r' || k === '\n') { const i = m.input; m.input = null; Promise.resolve(i.done(i.text.trim())).catch((e) => say(e.message)); return true; }
       if (k === '\x7f' || k === '\b') { m.input.text = m.input.text.slice(0, -1); return true; }
+      if (m.input.history && (k === '\x1b[A' || k === '\x1b[B')) { const h = readHist(); if (!h.length) return true; if (m.histAt === undefined || m.histAt < 0) { m.histDraft = m.input.text; m.histAt = h.length; } m.histAt = Math.max(0, Math.min(h.length, m.histAt + (k === '\x1b[A' ? -1 : 1))); m.input.text = m.histAt >= h.length ? m.histDraft : h[m.histAt]; if (m.histAt >= h.length) m.histAt = -1; return true; }
       if (k >= ' ' && !k.startsWith('\x1b')) { m.input.text += k; return true; }
       return true;
     }
     if (m.confirm) { const c = m.confirm; m.confirm = null; if (k === 'y' || k === 'Y') c.yes(); return true; }
-    if (m.undo && k === 'u') { clearTimeout(m.undo.h); m.undo = null; say(t('Not done.')); return true; }
+    if (m.undo && k === 'u') { friction('undo', m.undo.text); clearTimeout(m.undo.h); m.undo = null; say(t('Not done.')); return true; }
     if (m.open === 'palette') {
       if (k === '\x1b' || k === '\x0b') { m.open = ''; return true; }
       if (k === '\x1b[A' || k === '\x1b[B') { const n = palRows().length; if (n) m.pick = (m.pick + (k === '\x1b[B' ? 1 : -1) + n) % n; return true; }
-      if (k === '\r' || k === '\n') { const e = palRows()[m.pick]; if (e) palRun(e); else m.open = ''; return true; }
+      if (k === '\r' || k === '\n') { const e = palRows()[m.pick]; if (e) palRun(e); else { if (m.pq) friction('noMatch', m.pq); m.open = ''; } return true; }
       if (k === '\x7f' || k === '\b') { m.pq = m.pq.slice(0, -1); m.pick = 0; return true; }
       if (k >= ' ' && !k.startsWith('\x1b')) { m.pq += k; m.pick = 0; }
       return true;
@@ -314,7 +334,7 @@ function create(ctx) {
     }
     if (m.open === 'settings') {
       if (k === '\x1b' && m.sq) { m.sq = ''; m.pick = firstSetting(); return true; }
-      if (k === '/' || k === 'f') { m.input = { label: t('Find a setting'), text: m.sq || '', done: (v) => { m.sq = v; m.pick = firstSetting(); } }; return true; }
+      if (k === '/' || k === 'f') { m.input = { label: t('Find a setting'), text: m.sq || '', done: (v) => { m.sq = v; m.pick = firstSetting(); if (v && !settingsList().some((r) => r.s)) friction('settingNoMatch', v); } }; return true; }
       if (k === 'r') { const r = rows()[m.pick]; if (r && r.s) resetOne(r.s); return true; }
       if (k === 'R') { m.confirm = { text: `${t('Reset to defaults')}? (${t('your own texts, such as topics and prompts, are kept')}) (y/n)`, yes: resetAll }; return true; }
     }
@@ -329,6 +349,8 @@ function create(ctx) {
     if (was === 'settings') { const r = rows()[m.pick]; if (r && r.more) m.adv = !m.adv; else if (r && r.mode) useMode(r.mode); else if (r && r.s) change(r.s); return true; }
     if (was === 'prompts') { const p = (catalog.view().prompts || []); m.open = ''; if (m.pick < p.length) sendText(p[m.pick]); else openSetting('prompts'); return true; }
     if (was === 'later') { m.open = ''; (m.pick ? run.queueTime : run.queueFinish)(); return true; }
+    if (was === 'lib') { const p = m.lib[m.pick]; m.open = ''; if (p) run.send(p.text.replace('___', '')); return true; }
+    if (was === 'quick') { const q = m.quick[m.pick]; m.open = ''; if (q) sendText(q); return true; }
     if (was === 'marks') {
       const x = m.marks[m.pick]; if (!x) return true;
       if (x.kind !== 'ask' || !x.item.time) { say(t('Only at one of your messages can the files be put back.')); return true; }

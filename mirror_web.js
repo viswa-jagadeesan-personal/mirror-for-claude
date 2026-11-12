@@ -552,6 +552,7 @@ async function main() {
   // player or the computer restarts (no new QR code), until "New key". Once
   // turned on it stays on (setting "lan"), also after a restart.
   const lan = { on: false, token: '', port: 0, servers: [], hosts: new Set(), urls: [], firewall: null, seen: new Set() };
+  const REMOTE_ONLY_HERE = 'From the internet this can only be changed on the computer itself.';
   const same = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   // Real Wi-Fi / network cable first, virtual adapters (WSL, Hyper-V, Docker ...) left out (lan.js).
   // MIRROR_LAN_ADDRESSES (tests): pretend these are the home-network addresses.
@@ -1019,6 +1020,9 @@ async function main() {
       // Phone over Wi-Fi: from this computer, or from a phone already let in
       // (its key gives it the player anyway). Turning it on remembers it.
       if (u.pathname === '/lan') {
+        // From the internet (the tunnel): "Start with the computer" (a Windows startup entry) and
+        // turning the Wi-Fi link on/off only on the computer itself (user's choice, 2026-11-12).
+        if (via === 'remote' && ('atLogin' in data || 'on' in data)) { note(`phone over Wi-Fi: change refused from the internet (${Object.keys(data).join(', ')})`); return sendJson(200, { ok: false, error: REMOTE_ONLY_HERE }); }
         if (data.newKey) return sendJson(200, lanNewKey());
         if ('atLogin' in data) {
           const r = data.atLogin ? autostart.enable(__dirname, bridge) : autostart.disable(bridge);
@@ -1043,7 +1047,11 @@ async function main() {
         return sendJson(400, { error: 'unknown action' });
       }
       // Phone anywhere: from this computer or from a phone already let in.
-      if (u.pathname === '/remote') { if (via !== 'local') note(`remote: changed from a phone (${via}): ${Object.keys(data).join(', ')}`); return sendJson(200, await remoteChange(data)); }
+      if (u.pathname === '/remote') {
+        if (via === 'remote' && ('atLogin' in data || data.on === true)) { note(`remote: change refused from the internet (${Object.keys(data).join(', ')})`); return sendJson(200, { ok: false, error: REMOTE_ONLY_HERE }); }
+        if (via !== 'local') note(`remote: changed from a phone (${via}): ${Object.keys(data).join(', ')}`);
+        return sendJson(200, await remoteChange(data));
+      }
     }
     if (req.method === 'GET' && u.pathname === '/settings') {
       const c = catalog.catalog;

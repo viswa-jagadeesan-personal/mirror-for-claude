@@ -806,7 +806,7 @@ const cutsMeOff = (r, door) => r.via === door && !confirm(t('This phone is conne
 async function phoneSheet() {
   let r = {}; try { r = await (await fetch('/lan?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
   phoneSheet.last = r;
-  const login = '<label class="opt"><input type="checkbox" data-lan="atLogin"' + (r.atLogin ? ' checked' : '') + '><span><span>' + esc(t('Start when this computer starts')) + '</span><br><span class="desc">' + esc(t('Runs hidden in the background, no window opens.')) + '</span></span></label>';
+  const login = '<label class="opt"><input type="checkbox" data-lan="atLogin"' + (r.atLogin ? ' checked' : '') + (r.via === 'remote' ? ' disabled title="' + esc(t('From the internet this can only be changed on the computer itself.')) + '"' : '') + '><span><span>' + esc(t('Start when this computer starts')) + '</span><br><span class="desc">' + esc(t('Runs hidden in the background, no window opens.')) + '</span></span></label>';
   if (!r.on) {
     sheet('<h3>' + t('Phone over Wi-Fi') + '</h3><div class="msg">' + esc(t('Open this player on your phone: scan a QR code with its camera once. The phone must be on the same Wi-Fi as this computer. The link keeps working after the player or the computer restarts, until you press New key.')) + '\n\n' + esc(t('Windows may ask once whether Node.js may use the network: tick the network type it names and press Allow.')) + '</div>' + login + '<div class="row"><button class="btn main" id="lanOn">' + t('Turn on') + '</button><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
     return;
@@ -848,9 +848,9 @@ function logoutSheet() {
 async function remoteSheet() {
   let r = {}; try { r = await (await fetch('/remote?t=' + encodeURIComponent(key))).json(); } catch { r = { on: false }; }
   remoteSheet.last = r;
-  const box = (id, on, label, desc) => '<label class="opt"><input type="checkbox" data-remote="' + id + '"' + (on ? ' checked' : '') + '><span><span>' + esc(label) + '</span>' + (desc ? '<br><span class="desc">' + esc(desc) + '</span>' : '') + '</span></label>';
+  const box = (id, on, label, desc, off) => '<label class="opt"><input type="checkbox" data-remote="' + id + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><span>' + esc(label) + '</span>' + (desc ? '<br><span class="desc">' + esc(desc) + '</span>' : '') + '</span></label>';
   const opts = box('keep', r.keep, t('Keep it on'), t('Also after this window closes or the player restarts.')) +
-    box('atLogin', r.atLogin, t('Start when this computer starts'), t('Runs hidden in the background, no window opens.')) +
+    box('atLogin', r.atLogin, t('Start when this computer starts'), r.via === 'remote' ? t('From the internet this can only be changed on the computer itself.') : t('Runs hidden in the background, no window opens.'), r.via === 'remote') +
     (r.hasNtfy ? box('notify', r.notify, t('Send the link to my phone'), t('Through your ntfy topic, each time the address changes.')) : '');
   clearInterval(remoteSheet.timer);
   if (!r.on) {

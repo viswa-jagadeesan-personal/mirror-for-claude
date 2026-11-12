@@ -1244,7 +1244,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Consigue la app: menú Smart > Teléfono por Wi-Fi y escanea el código QR con el teléfono.",
   "In the app: Smart menu > Add the widget to the home screen.": "En la app: menú Smart > Añadir el widget a la pantalla de inicio.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "O mantén pulsada la pantalla de inicio, toca Widgets y elige Mirror for Claude.",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Teléfonos Xiaomi: primero permite Accesos directos en la pantalla de inicio para la app (Info de la app > Otros permisos)."
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Teléfonos Xiaomi: primero permite Accesos directos en la pantalla de inicio para la app (Info de la app > Otros permisos).",
+  "From the internet this can only be changed on the computer itself.": "Desde internet esto solo se puede cambiar en el propio equipo."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2491,7 +2492,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Obtenha o app: menu Smart > Celular por Wi-Fi e escaneie o código QR com o celular.",
   "In the app: Smart menu > Add the widget to the home screen.": "No app: menu Smart > Adicionar o widget à tela inicial.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou toque e segure a tela inicial, toque em Widgets e escolha Mirror for Claude.",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Celulares Xiaomi: primeiro permita Atalhos da tela inicial para o app (Informações do app > Outras permissões)."
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Celulares Xiaomi: primeiro permita Atalhos da tela inicial para o app (Informações do app > Outras permissões).",
+  "From the internet this can only be changed on the computer itself.": "Pela internet, isto só pode ser alterado no próprio computador."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3738,7 +3740,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "Obtenez l’app : menu Smart > Téléphone par Wi-Fi, puis scannez le code QR avec le téléphone.",
   "In the app: Smart menu > Add the widget to the home screen.": "Dans l’app : menu Smart > Ajouter le widget à l’écran d’accueil.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Ou appuyez longuement sur l’écran d’accueil, touchez Widgets et choisissez Mirror for Claude.",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Téléphones Xiaomi : autorisez d’abord Raccourcis de l’écran d’accueil pour l’app (Infos sur l’app > Autres autorisations)."
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Téléphones Xiaomi : autorisez d’abord Raccourcis de l’écran d’accueil pour l’app (Infos sur l’app > Autres autorisations).",
+  "From the internet this can only be changed on the computer itself.": "Depuis Internet, cela ne peut être modifié que sur l’ordinateur lui-même."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -4985,7 +4988,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "App holen: Smart-Menü > Handy über WLAN, dann den QR-Code mit dem Handy scannen.",
   "In the app: Smart menu > Add the widget to the home screen.": "In der App: Smart-Menü > Widget zum Startbildschirm hinzufügen.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "Oder lange auf den Startbildschirm drücken, Widgets antippen und Mirror for Claude wählen.",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi-Handys: zuerst Startbildschirm-Verknüpfungen für die App erlauben (App-Info > Andere Berechtigungen)."
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi-Handys: zuerst Startbildschirm-Verknüpfungen für die App erlauben (App-Info > Andere Berechtigungen).",
+  "From the internet this can only be changed on the computer itself.": "Aus dem Internet lässt sich das nur am Computer selbst ändern."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6232,7 +6236,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "アプリの入手: Smart メニュー > Wi-Fi でスマホ、スマホで QR コードを読み取ります。",
   "In the app: Smart menu > Add the widget to the home screen.": "アプリで: Smart メニュー > ホーム画面にウィジェットを追加。",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "またはホーム画面を長押しし、ウィジェットをタップして Mirror for Claude を選びます。",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi のスマホ: まずアプリの「ホーム画面のショートカット」を許可します（アプリ情報 > その他の権限）。"
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi のスマホ: まずアプリの「ホーム画面のショートカット」を許可します（アプリ情報 > その他の権限）。",
+  "From the internet this can only be changed on the computer itself.": "インターネット経由では、これはコンピューター本体でのみ変更できます。"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7479,7 +7484,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "获取应用：Smart 菜单 > 通过 Wi-Fi 连接手机，然后用手机扫描二维码。",
   "In the app: Smart menu > Add the widget to the home screen.": "在应用中：Smart 菜单 > 将小组件添加到主屏幕。",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "或者长按手机主屏幕，点按“小组件”，然后选择 Mirror for Claude。",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "小米手机：先为应用允许“桌面快捷方式”（应用信息 > 其他权限）。"
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "小米手机：先为应用允许“桌面快捷方式”（应用信息 > 其他权限）。",
+  "From the internet this can only be changed on the computer itself.": "通过互联网时，此项只能在电脑本机上更改。"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8726,7 +8732,8 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "ऐप पाएँ: Smart मेनू > Wi-Fi से फ़ोन, फिर फ़ोन से QR कोड स्कैन करें।",
   "In the app: Smart menu > Add the widget to the home screen.": "ऐप में: Smart मेनू > होम स्क्रीन पर विजेट जोड़ें।",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "या फ़ोन की होम स्क्रीन को देर तक दबाएँ, Widgets पर टैप करें और Mirror for Claude चुनें।",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi फ़ोन: पहले ऐप के लिए Home screen shortcuts की अनुमति दें (ऐप जानकारी > अन्य अनुमतियाँ)।"
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "Xiaomi फ़ोन: पहले ऐप के लिए Home screen shortcuts की अनुमति दें (ऐप जानकारी > अन्य अनुमतियाँ)।",
+  "From the internet this can only be changed on the computer itself.": "इंटरनेट से इसे केवल उसी कंप्यूटर पर बदला जा सकता है।"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -9973,6 +9980,7 @@
   "Get the app: Smart menu > Phone over Wi-Fi, then scan the QR code with the phone.": "احصل على التطبيق: قائمة Smart > الهاتف عبر Wi-Fi، ثم امسح رمز QR بالهاتف.",
   "In the app: Smart menu > Add the widget to the home screen.": "في التطبيق: قائمة Smart > إضافة الأداة إلى الشاشة الرئيسية.",
   "Or long-press the phone's home screen, tap Widgets and pick Mirror for Claude.": "أو اضغط مطولًا على الشاشة الرئيسية، واضغط الأدوات واختر Mirror for Claude.",
-  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "هواتف Xiaomi: اسمح أولًا باختصارات الشاشة الرئيسية للتطبيق (معلومات التطبيق > أذونات أخرى)."
+  "Xiaomi phones: allow Home screen shortcuts for the app first (App info > Other permissions).": "هواتف Xiaomi: اسمح أولًا باختصارات الشاشة الرئيسية للتطبيق (معلومات التطبيق > أذونات أخرى).",
+  "From the internet this can only be changed on the computer itself.": "من الإنترنت لا يمكن تغيير هذا إلا على الكمبيوتر نفسه."
  }
 }

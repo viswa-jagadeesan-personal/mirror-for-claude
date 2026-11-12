@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const net = require('net');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const standin = path.join(__dirname, 'tunnel_standin.js');
@@ -64,7 +64,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
   const ntfy = []; const ntfySrv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { ntfy.push({ url: req.url, headers: req.headers, body: b }); res.end('{}'); }); }).listen(0, '127.0.0.1');
   await new Promise((r) => ntfySrv.once('listening', r));
   fs.writeFileSync(settingsFile, JSON.stringify({ ntfy: 'test-topic-remote' }));
-  const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_CLOUDFLARED: standin, MIRROR_NTFY_URL: `http://127.0.0.1:${ntfySrv.address().port}`, MIRROR_REMOTE_REACH_BASE: door, STANDIN_PROXY_PORT: String(proxyPort), MIRROR_TUNNEL_RETRY_MS: '300', MIRROR_REMOTE_REACH_MS: '250', MIRROR_DOWNLOADS: path.join(work, 'dl'), MIRROR_SEARCH_INDEX: path.join(work, 'index'), MIRROR_TOOLS_DIR: path.join(work, 'tools') };
+  const env = { ...process.env, MIRROR_AUTOSTART_NAME: 'MirrorForClaudeRemoteTEST', MIRROR_AUTOSTART_HOME: path.join(work, 'home'), MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_CLOUDFLARED: standin, MIRROR_NTFY_URL: `http://127.0.0.1:${ntfySrv.address().port}`, MIRROR_REMOTE_REACH_BASE: door, STANDIN_PROXY_PORT: String(proxyPort), MIRROR_TUNNEL_RETRY_MS: '300', MIRROR_REMOTE_REACH_MS: '250', MIRROR_DOWNLOADS: path.join(work, 'dl'), MIRROR_SEARCH_INDEX: path.join(work, 'index'), MIRROR_TOOLS_DIR: path.join(work, 'tools') };
   let server = null;
   const startServer = async (extra = []) => {
     const child = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--bridge', bridge, '--projects', projects, ...extra], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });
@@ -142,6 +142,20 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     check('phone: gets the computer\'s addresses (its own anywhere link included)', r.status === 200 && r.json && r.json.links.some((l) => l.includes(rkey)), r.body);
     r = await P(`/remote?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey }, body: { notify: true } });
     check('phone: may change a Phone anywhere option', r.json && r.json.ok === true, r.body);
+    // From the internet: "Start with the computer" (a Windows startup entry) and the Wi-Fi link
+    // on/off only on the computer itself (user's choice, 2026-11-12). Nothing may be written.
+    const runValue = () => process.platform === 'win32' ? /REG_SZ/.test(spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', env.MIRROR_AUTOSTART_NAME], { encoding: 'utf8', windowsHide: true }).stdout || '') : fs.existsSync(path.join(env.MIRROR_AUTOSTART_HOME, '.config', 'autostart'));
+    for (const [p, body, what] of [['/remote', { atLogin: true }, 'Start with the computer (anywhere sheet)'], ['/lan', { atLogin: true }, 'Start with the computer (Wi-Fi sheet)'], ['/lan', { on: true }, 'turning the Wi-Fi link on'], ['/lan', { on: false }, 'turning the Wi-Fi link off']]) {
+      r = await P(`${p}?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey }, body });
+      check(`phone through the tunnel: ${what} is refused, with the reason`, r.json && r.json.ok === false && /only be changed on the computer itself/.test(r.json.error), r.body);
+    }
+    check('phone through the tunnel: no startup entry was written', !runValue());
+    r = await P(`/remote?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey }, body: { notify: true } });
+    check('phone through the tunnel: other anywhere options still change', r.json && r.json.ok === true, r.body);
+    r = await L('/remote', { method: 'POST', body: { atLogin: true } });
+    check('this computer: Start with the computer still works', r.json && r.json.ok === true && runValue(), r.body);
+    r = await L('/remote', { method: 'POST', body: { atLogin: false } });
+    check('this computer: and turns off again (test entry removed)', r.json && r.json.ok === true && !runValue(), r.body);
     r = await L('/remote');
     check('the remote is still on after those tries', r.json.on === true);
     r = await P(`/follow?t=${rkey}`, { method: 'POST', body: {} });
@@ -393,13 +407,20 @@ async function pageChecks(env, startServer, door, check) {
     const host = new URL(linkNow).host; const rk = new URL(linkNow).searchParams.get('t');
 
     // a phone on mobile data: Chrome sends everything to "the internet" door
-    const phone = await launch('phone', [`--proxy-server=http://127.0.0.1:${new URL(door).port}`, '--proxy-bypass-list=<-loopback>']);
+    // Chrome 157 upgrades http://<words>.trycloudflare.com to https first (HTTPS-Upgrades) and the
+    // plain-http stand-in cannot answer that: net::ERR_BLOCKED_BY_CLIENT (found 2026-11-13; a .test
+    // name is exempt). A real tunnel IS https (tunnel_real_test.js), so only the stand-in phone turns it off.
+    const phone = await launch('phone', [`--proxy-server=http://127.0.0.1:${new URL(door).port}`, '--proxy-bypass-list=<-loopback>', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2,HttpsFirstModeForEngagedSites,HttpsFirstModeWithEngagementHeuristic']);
     try {
       await phone.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await phone.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      await phone.send('Page.navigate', { url: `http://${host}/?t=${rk}` }); await sleep(2000);
-      const txt = await phone.run(`document.body.innerText`);
-      check('phone page: opens with the chat (through the tunnel)', /Remote demo answer|NEW LINE FOR THE PHONE|Check the remote/.test(txt), txt.slice(0, 300));
+      const nav = await phone.send('Page.navigate', { url: `http://${host}/?t=${rk}` });
+      if (nav && nav.errorText) console.log(`      phone page: Chrome says ${nav.errorText}`);
+      // Until the chat shows (a busy laptop took longer than the old fixed 2 s through the stand-in tunnel).
+      let txt = '';
+      for (let i = 0; i < 60; i++) { await sleep(250); try { txt = await phone.run(`document.body ? document.body.innerText : ''`); } catch { txt = ''; } if (/Remote demo answer|NEW LINE FOR THE PHONE|Check the remote/.test(txt)) break; }
+      const seenWhere = /Remote demo answer|NEW LINE FOR THE PHONE|Check the remote/.test(txt) ? '' : await phone.run(`location.href + ' | ' + document.title + ' | ' + (document.documentElement ? document.documentElement.outerHTML.slice(0, 300) : '')`).catch((e) => e.message);
+      check('phone page: opens with the chat (through the tunnel)', /Remote demo answer|NEW LINE FOR THE PHONE|Check the remote/.test(txt), txt.slice(0, 300) + ' | loaded: ' + seenWhere);
       await phone.shot('remote_3_phone');
       const menu = await phone.run(`(async () => { document.getElementById('bGear').click(); await new Promise(r => setTimeout(r, 300)); return document.body.innerText; })()`);
       check('phone page: Phone anywhere and Wi-Fi items are on the phone too (asked 2026-11-07), still no jump', /Phone anywhere/.test(menu) && /Phone over Wi-Fi/.test(menu) && !(await phone.run(`!!document.querySelector('[data-jump]')`)), menu.slice(0, 300));

@@ -37,7 +37,7 @@ fs.writeFileSync(path.join(dir, 'away.jsonl'), [
   { type: 'assistant', timestamp: at(1), message: { model: 'claude-opus-5-5', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }] } },
 ].map((l) => JSON.stringify(l)).join('\n') + '\n');
 const settingsFile = path.join(work, 'settings.json'); fs.writeFileSync(settingsFile, '{}');
-const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MIRROR_TEST_QUIET: '1', MIRROR_NO_HOTKEYS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_DOWNLOADS: path.join(work, 'dl') };
+const env = { ...process.env, MIRROR_AUTOSTART_NAME: 'MirrorForClaudeRemoteTEST', MIRROR_AUTOSTART_HOME: path.join(work, 'home'), MINI_PLAYER_NO_LIMITS: '1', MIRROR_TEST_QUIET: '1', MIRROR_NO_HOTKEYS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_DOWNLOADS: path.join(work, 'dl') };
 const reqJson = (url, opts = {}) => new Promise((res) => { const mod = url.startsWith('https') ? require('https') : http; const r = mod.request(url, { method: opts.method || 'GET', headers: opts.headers || {}, timeout: 20000 }, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { let j = null; try { j = JSON.parse(b); } catch {} res({ status: x.statusCode, json: j, body: b }); }); }); r.on('error', (e) => res({ status: 0, body: e.message })); r.on('timeout', () => { r.destroy(); res({ status: 0, body: 'timeout' }); }); r.end(opts.body ? JSON.stringify(opts.body) : undefined); });
 
 (async () => {
@@ -72,6 +72,13 @@ const reqJson = (url, opts = {}) => new Promise((res) => { const mod = url.start
     }
     r = await reqJson(`${origin}/remote?t=${rkey}`);
     check('through Cloudflare: the phone is told it came through the tunnel', r.json && r.json.via === 'remote', r.body.slice(0, 120));
+    // From the internet: "Start with the computer" and the Wi-Fi link on/off only on the computer (2026-11-12).
+    for (const [p, body] of [['/remote', { atLogin: true }], ['/lan', { atLogin: true }], ['/lan', { on: true }]]) {
+      r = await reqJson(`${origin}${p}?t=${rkey}`, { method: 'POST', headers: { 'X-Mirror-Key': rkey, 'content-type': 'application/json' }, body });
+      check(`through Cloudflare: ${p} ${Object.keys(body)[0]} is refused (only on the computer)`, r.json && r.json.ok === false && /only be changed on the computer itself/.test(r.json.error), r.body.slice(0, 160));
+    }
+    const runTest = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'MirrorForClaudeRemoteTEST'], { encoding: 'utf8', windowsHide: true }).stdout || '';
+    check('through Cloudflare: no startup entry was written', !/REG_SZ/.test(runTest));
 
     // The phone, over the internet (Chrome)
     const phone = adb && /\tdevice\b/.test(arun(['devices']).stdout || '');

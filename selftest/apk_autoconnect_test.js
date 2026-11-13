@@ -17,6 +17,7 @@ const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'none.apk'));
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -44,7 +45,7 @@ const request = (port, p, body, key) => new Promise((done) => { const r = http.r
   if (!fs.existsSync(apk)) { console.log('FAIL  no APK (node android/build_apk.js)'); process.exitCode = 1; return; }
   if (!/mWakefulness=Awake/.test(sh('dumpsys power | grep mWakefulness')) || /isKeyguardShowing=true/.test(sh('dumpsys window | grep isKeyguardShowing'))) { console.log('SKIP  the phone is asleep or locked'); return; }
   const lanIp = require('../lan.js').pickAddresses().map((a) => a.ip)[0];
-  const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_HOTKEYS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_LAN_ADDRESSES: lanIp };
+  const env = { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_HOTKEYS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_LAN_ADDRESSES: lanIp };
   let server = null; let port = 0; let key = '';
   const start = async () => { let said = ''; server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env }); server.stdout.on('data', (d) => { said += d; }); for (let i = 0; i < 100 && !/MIRROR_WEB_URL/.test(said); i++) await sleep(100); const u = new URL(/MIRROR_WEB_URL (\S+)/.exec(said)[1]); port = Number(u.port); key = u.searchParams.get('t'); };
   const stop = () => new Promise((done) => { if (!server || server.exitCode !== null) return done(); server.once('exit', done); server.kill(); setTimeout(done, 4000); });

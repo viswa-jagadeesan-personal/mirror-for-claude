@@ -23,6 +23,7 @@ const { connect } = require('./web_visual.js');
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'app-games-'));
 require('./cleanup.js')(work);

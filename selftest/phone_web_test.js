@@ -17,6 +17,7 @@ const { AUDIT, connect } = require('./web_visual.js');
 
 const root = path.join(__dirname, '..');
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'phone_web'));
 fs.mkdirSync(outDir, { recursive: true });
 const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 20000, windowsHide: true });
@@ -47,7 +48,7 @@ fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Da
 (async () => {
   const dev = run(['devices']).stdout || '';
   if (!/\tdevice\b/.test(dev)) { console.log('SKIP  no phone connected over USB (adb devices shows none)'); return; }
-  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MIRROR_DOWNLOADS: path.join(work, 'dl') } });
+  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json'), MIRROR_DOWNLOADS: path.join(work, 'dl') } });
   let said = ''; server.stdout.on('data', (d) => { said += d; });
   for (let i = 0; i < 100 && !/MIRROR_WEB_URL/.test(said); i++) await sleep(100);
   const url = (/MIRROR_WEB_URL (\S+)/.exec(said) || [])[1];
@@ -111,7 +112,7 @@ fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Da
       await shot(`phone_menu_${b.slice(2)}`);
       // Close it with a touch beside the menu (the Smart menu is tall on a phone: a touch
       // in the middle of the page would land on one of its entries).
-      const away = await ev(`(() => { const m = document.querySelector('.menu'); const c = document.getElementById('conv').getBoundingClientRect(); if (!m) return { x: c.left + 8, y: c.top + 8 }; const r = m.getBoundingClientRect(); return r.left > 30 ? { x: 10, y: Math.min(r.bottom - 10, c.bottom - 10) } : { x: Math.min(innerWidth - 10, r.right + 10), y: c.top + 20 }; })()`);
+      const away = await ev(`(() => { const m = document.querySelector('.menu'); const c = document.getElementById('conv').getBoundingClientRect(); if (!m) return { x: c.left + 8, y: c.top + 8 }; const r = m.getBoundingClientRect(); return r.left > 30 ? { x: 10, y: Math.min(r.bottom - 10, c.bottom - 10) } : innerWidth - r.right > 30 ? { x: Math.min(innerWidth - 10, r.right + 10), y: c.top + 20 } : { x: innerWidth / 2, y: Math.max(4, r.top - 8) }; })()`);
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [away] });
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await sleep(400);

@@ -73,7 +73,24 @@ function putBack(adb, before) {
   for (const [op, mode] of Object.entries(before || {})) spawnSync(adb, ['shell', `appops set ${PKG} ${op} ${mode}`], { timeout: 15000, windowsHide: true });
 }
 
-module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); return r; }, realLink, snapshot, putBack };
+// Upright for the test: a phone lying on its side with auto-rotate on turned the page sideways
+// in the middle of a run (2026-11-13: the page was 308 px high and every tap check failed).
+// The user's own rotation settings are put back when the test ends, however it ends.
+function upright(adb) {
+  const get = (k) => String(spawnSync(adb, ['shell', `settings get system ${k}`], { encoding: 'utf8', timeout: 15000, windowsHide: true }).stdout || '').trim();
+  const before = { auto: get('accelerometer_rotation'), user: get('user_rotation') };
+  spawnSync(adb, ['shell', 'settings put system accelerometer_rotation 0; settings put system user_rotation 0'], { timeout: 15000, windowsHide: true });
+  let done = false;
+  const back = () => {
+    if (done) return; done = true;
+    const set = [/^\d$/.test(before.user) ? `settings put system user_rotation ${before.user}` : '', /^\d$/.test(before.auto) ? `settings put system accelerometer_rotation ${before.auto}` : ''].filter(Boolean).join('; ');
+    if (set) spawnSync(adb, ['shell', set], { timeout: 15000, windowsHide: true });
+  };
+  process.on('exit', back);
+  return back;
+}
+
+module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); return r; }, realLink, snapshot, putBack, upright };
 if (require.main === module) {
   const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
   restore(adb).then((r) => { console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });

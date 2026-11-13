@@ -164,7 +164,7 @@ function connect(url) {
     await timeOne('+ menu opens', `(() => { const el = document.getElementById('bPlus'); return el ? __timer(el) : null; })()`, size);
     await timeOne('Settings: Save', `(async () => { settingsSheet(); await new Promise((r) => setTimeout(r, 400)); const b = document.getElementById('setSave') || [...document.querySelectorAll('#sheet button')].find((x) => /^Save$/.test(x.textContent.trim())); return b ? __timer(b) : null; })()`, size);
     await timeOne('type a letter in the message box', `(() => { const m = $('msg'); m.focus(); return __timer(() => { m.value += 'a'; m.dispatchEvent(new Event('input', { bubbles: true })); }); })()`, size);
-    await timeOne('follow another chat (chat list row)', `(async () => { document.querySelector('header [data-act="chats"]').click(); await new Promise((r) => setTimeout(r, 200)); const rows = [...document.querySelectorAll('.chat[data-follow]')]; const el = rows.find((r) => !r.classList.contains('on')) || rows[1]; return el ? __timer(el) : null; })()`, size);
+    await timeOne('follow another chat (chat list row)', `(async () => { document.querySelector('header [data-act="chats"]').click(); await new Promise((r) => setTimeout(r, 200)); const rows = [...document.querySelectorAll('.chat[data-follow]')]; const el = rows.find((r) => r.dataset.follow !== S.followed); return el ? __timer(el) : null; })()`, size);
   }
   clearInterval(beat); clearInterval(answer);
 

@@ -24,6 +24,7 @@ const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'claude-remote.apk'))   /* the newest build, as the player serves */);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
@@ -81,7 +82,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
   note(`computer ${lanIp}, phone ${phoneIp}`);
 
   // The computer's addresses: its Wi-Fi, and 127.0.0.1 (the phone reaches it through the USB cable).
-  const env = { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_LAN_ADDRESSES: `${lanIp},127.0.0.1`, MIRROR_DOWNLOADS: path.join(work, 'dl') };
+  const env = { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_SETTINGS: settingsFile, MIRROR_LAN_ADDRESSES: `${lanIp},127.0.0.1`, MIRROR_DOWNLOADS: path.join(work, 'dl') };
   let server = null; let port = 0; let key = ''; let lanPort = 0; let said = '';
   const startServer = async () => {
     said = '';
@@ -123,8 +124,12 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     sh('input keyevent KEYCODE_HOME'); await sleep(800);
     const tone = sh('settings get system notification_sound').trim();
     fs.writeFileSync(path.join(bridge, 'permission.json'), JSON.stringify({ id: 'ring1', session: 'alpha', cwd: 'C:\\demo\\site', tool: 'Bash', input: { command: 'npm test' }, words: 'Run the tests', canAlways: true, danger: [], secrets: [] }));
-    const rang = await waitFor(() => { const d = sh('dumpsys notification --noredact'); return /mSoundNotificationKey=0\|com\.mirrorforclaude\.remote\|2\|/.test(d) ? d : null; }, 15000, 500);
-    check(`alert rings: the phone played a sound for "Claude needs your OK" (phone's own tone: ${tone || '?'})`, !!rang, (/mSoundNotificationKey=\S*/.exec(sh('dumpsys notification --noredact')) || [''])[0]);
+    // The phone's own ring switch decides: normal = a sound, vibrate = a buzz, silent = nothing (Android's rule, not ours).
+    const ringer = sh('settings get global mode_ringer').trim();
+    const key = ringer === '1' ? 'mVibrateNotificationKey' : 'mSoundNotificationKey';
+    const rang = ringer === '0' ? 'silent' : await waitFor(() => { const d = sh('dumpsys notification --noredact'); return new RegExp(`${key}=0\\|com\\.mirrorforclaude\\.remote\\|2\\|`).test(d) ? d : null; }, 15000, 500);
+    if (ringer === '0') console.log('SKIP  alert sound: the phone is on silent (its own switch)');
+    else check(`alert ${ringer === '1' ? 'buzzes (the phone is on vibrate)' : 'rings'}: for "Claude needs your OK" (phone's own tone: ${tone || '?'})`, !!rang, (new RegExp(`${key}=\\S*`).exec(sh('dumpsys notification --noredact')) || [''])[0]);
     const chans = sh('dumpsys notification --noredact').split('\n').filter((l) => /NotificationChannel\{mId='(alerts|alerts_chime)'/.test(l) && /Claude needs you/.test(l) && !/mDeleted=true/.test(l));
     // The phone lists a channel once per app and again beside each notification using it.
     check('alert channel uses the app\'s own chime, old default-tone channel removed', chans.length >= 1 && chans.every((l) => /mId='alerts_chime'.*mImportance=4.*mSound=android\.resource:\/\/com\.mirrorforclaude\.remote\//.test(l)), chans.map((l) => l.trim().slice(0, 220)).join(' || '));

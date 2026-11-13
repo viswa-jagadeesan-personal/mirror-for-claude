@@ -113,6 +113,7 @@ async function browserPart() {
 // ---------------------------------------------------------------- the phone app
 const PKG = 'com.mirrorforclaude.remote';
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const arun = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
 const sh = (cmd) => (arun(['shell', cmd]).stdout || '');

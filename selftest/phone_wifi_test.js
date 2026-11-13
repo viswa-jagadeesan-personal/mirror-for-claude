@@ -17,6 +17,7 @@ const { connect } = require('./web_visual.js');
 
 const root = path.join(__dirname, '..');
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'phone_wifi'));
 fs.mkdirSync(outDir, { recursive: true });
 const run = (a) => spawnSync(adb, a, { encoding: 'utf8', timeout: 20000, windowsHide: true });
@@ -42,7 +43,7 @@ fs.writeFileSync(rec, [U('Check the player over Wi-Fi', 3), A(2, 'end_turn', 'Wi
   const phoneIp = (/inet (\d+\.\d+\.\d+\.\d+)/.exec(run(['shell', 'ip', '-4', 'addr', 'show', 'wlan0']).stdout || '') || [])[1];
   if (!phoneIp) { console.log('SKIP  the phone is not on a Wi-Fi'); return; }
   lines.push(`      phone's Wi-Fi address ${phoneIp}`);
-  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_NO_WSL: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json') } });
+  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MIRROR_TEST_QUIET: '1', MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_NO_WSL: '1', MINI_PLAYER_SETTINGS: path.join(work, 'settings.json') } });
   let said = ''; server.stdout.on('data', (d) => { said += d; });
   for (let i = 0; i < 100 && !/MIRROR_WEB_URL/.test(said); i++) await sleep(100);
   const local = (/MIRROR_WEB_URL (\S+)/.exec(said) || [])[1];

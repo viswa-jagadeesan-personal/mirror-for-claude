@@ -17,6 +17,7 @@ const { connect } = require('./web_visual.js');
 
 const root = path.join(__dirname, '..');
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
+require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'phone_push'));
 fs.mkdirSync(outDir, { recursive: true });
 const run = (a) => spawnSync(adb, a, { encoding: 'utf8', timeout: 20000, windowsHide: true });

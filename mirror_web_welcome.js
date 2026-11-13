@@ -22,7 +22,7 @@
 #tour .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--edge); }
 #tour .dots i.on { background: var(--blue); }
 #tour .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
-#tour .row .skip { margin-right: auto; background: none; border: 0; color: var(--dim); cursor: pointer; padding: 4px 2px; }
+#tour .row .skip { margin-right: auto; background: none; border: 0; color: var(--dim); cursor: pointer; padding: 4px 6px; min-height: 28px; min-width: 44px; }
 #tour .opt { display: flex; gap: 6px; flex-wrap: wrap; }
 #tour .opt .btn { min-width: 56px; }
 #tour .opt .btn[data-tourtheme] { text-transform: capitalize; }

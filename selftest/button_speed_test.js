@@ -17,7 +17,7 @@ const smart = require('../smart.js');
 const root = path.join(__dirname, '..');
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'catalog.json'), 'utf8'));
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const ROUNDS = Number(arg('--rounds', 3));
+const ROUNDS = Number(arg('--rounds', 2));   // 2 a button keeps the whole test under the runner's 5 minutes on a busy laptop
 const SHOWN_MAX = 100; const DONE_MAX = 1000; const HEAVY_MAX = 2000;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'button-speed-'));
 require('./cleanup.js')(work);

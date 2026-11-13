@@ -224,6 +224,8 @@ async function partPage() {
   await run('document.querySelector("[data-meetdo=save]").click(); new Promise((r) => setTimeout(r, 500))');
   const saved = fs.existsSync(path.join(work, 'Downloads')) ? fs.readdirSync(path.join(work, 'Downloads')).filter((f) => /^Meeting .*\.md$/.test(f)) : [];
   check('page: Save transcript puts it in Downloads', saved.some((x) => fs.statSync(path.join(dl, x)).mtimeMs >= clickAt), saved.join(','));
+  // Save's own message first (on a busy computer it came after Stop's and replaced it).
+  for (let i = 0; i < 50 && !/Saved/.test(await run('document.getElementById("toast").textContent')); i++) await sleep(100);
   await run('document.querySelector("[data-meetdo=stop]").click(); new Promise((r) => setTimeout(r, 800))');
   const after = await run('({ run: !!meetRun, toast: document.getElementById("toast").textContent })');
   const st = await request(`${srv.url.split('?')[0].replace(/\/$/, '')}/meet?t=${new URL(srv.url).searchParams.get('t')}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': new URL(srv.url).searchParams.get('t') }, body: '{"action":"status"}' });

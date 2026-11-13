@@ -86,7 +86,7 @@ function start(data, note = () => {}) {
     if (!m.available || !m.built) { const why = m.why || 'Build the Mac helper first.'; meet = null; return { ok: false, needs: m.available ? 'macBuild' : '', error: why }; }
     const bin = macBin(); const isJs = /\.js$/i.test(bin);
     const p = spawn(isJs ? process.execPath : bin, isJs ? [bin] : [], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let err = '';
+    let err = ''; p.on('error', (e) => { err += e.message; if (meet && meet.helper === p) { meet.helper = null; meet.problem = 'The sound helper could not start: ' + e.message; } });
     p.stdout.on('data', (d) => meet && meet.segs.Them.push(d));
     p.stderr.on('data', (d) => { err += d; });
     p.on('close', (code) => { if (meet && meet.helper === p) { meet.helper = null; if (code) meet.problem = /permission|denied|TCC|declined/i.test(err) ? 'Allow "Screen & System Audio Recording" for this app in System Settings > Privacy & Security, then start again.' : 'The Mac helper stopped: ' + err.trim().split('\n').pop(); } });

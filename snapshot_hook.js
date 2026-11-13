@@ -23,6 +23,6 @@ async function main() {
   const label = String(call.prompt || '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
   const child = spawn(process.execPath, [path.join(__dirname, 'smart.js'), 'snapshot', cwd, String(call.session_id || ''), label || 'before a task'],
     { detached: true, stdio: 'ignore', windowsHide: true, env: process.env });
-  child.unref();
+  child.on('error', () => {}); child.unref();
 }
 main().catch(() => {});

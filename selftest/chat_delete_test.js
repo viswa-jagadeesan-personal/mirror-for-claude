@@ -147,7 +147,7 @@ if (sideLinked) { r = del.remove({ projects, bridge, path: c2, state: 'done' });
     }
     // Terminal: X on the selected chat, n keeps it, y deletes it.
     const term = (keys) => spawnSync(process.execPath, [path.join(root, 'mirror.js'), '--once', '--no-color', '--keys', keys, '--bridge', bridge2, '--projects', projects2], { encoding: 'utf8', windowsHide: true, env: { ...env, COLUMNS: '100', LINES: '40' } }).stdout || '';
-    const order = term('').split('\n').filter((l) => /Busy API chat|Idle chat to keep|Terminal chat to delete/.test(l)).map((l) => (/Busy API chat|Idle chat to keep|Terminal chat to delete/.exec(l) || [])[0]);
+    const order = term('').split('\n').filter((l) => /Busy API chat|Idle chat to keep|Idle chat to delete|Terminal chat to delete/.test(l)).map((l) => (/Busy API chat|Idle chat to keep|Idle chat to delete|Terminal chat to delete/.exec(l) || [])[0]);
     const down = 'j'.repeat(order.indexOf('Terminal chat to delete'));
     let out = term(down + 'X');
     check('terminal: X asks first (y/n), naming the chat', /Delete this chat for good\? "Terminal chat to delete".*\(y\/n\)/.test(out), JSON.stringify({ down, order, out: out.split('\n').filter((l) => l.trim()) }));

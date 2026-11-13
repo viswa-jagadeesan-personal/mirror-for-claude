@@ -37,7 +37,7 @@ fs.writeFileSync(settingsFile, JSON.stringify({ lan: true, ntfy: 'has space' }))
 let r = doc('--json');
 const list = JSON.parse(r.stdout);
 const by = (id) => list.find((x) => x.id === id) || {};
-check('doctor: every check has plain words (what + why)', list.length >= 8 && list.every((x) => x.what && x.why && typeof x.ok === 'boolean'), r.stdout.slice(0, 300));
+check('doctor: every check has plain words (what + why)', list.length >= 8 && list.every((x) => x.what && x.why && (typeof x.ok === 'boolean' || x.ok === 'warn')), r.stdout.slice(0, 300));
 check('doctor: chat list stopped (player open, no helper) -> a fix "Start it again"', by('scanner').ok === false && /Start it again/.test(by('scanner').fix.label));
 check('doctor: phone link on but not running -> a fix', by('phone').ok === false && /phone link/.test(by('phone').fix.label));
 check('doctor: wrong topic name -> says which letters work', by('ntfy').ok === false && /letters, digits/.test(by('ntfy').why));

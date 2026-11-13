@@ -224,7 +224,9 @@ function openFile(f) {
   if (path.resolve(bridge).toLowerCase() !== path.resolve(__dirname, 'bridge').toLowerCase() || process.env.MIRROR_NO_OPEN === '1') { note(`would open ${path.basename(f)} (test copy: not opened)`); return; }
   try {
     const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', f]] : process.platform === 'darwin' ? ['open', [f]] : ['xdg-open', [f]];
-    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    const p = spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true });
+    p.on('error', (e) => note(`could not open ${path.basename(f)}: ${e.message}`));   // no xdg-open: never crash the server
+    p.unref();
   } catch {}
 }
 // ">_": bring a chat's own window to the front, on any system.
@@ -428,7 +430,7 @@ function hotkeysWanted(on) {
   if (hotkeyChild) return;
   let child;
   try { child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'hotkeys_helper.ps1'), '-Parent', String(process.pid)], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); } catch { return; }
-  hotkeyChild = child; let buf = '';
+  child.on('error', () => { if (hotkeyChild === child) hotkeyChild = null; }); hotkeyChild = child; let buf = '';
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => {
     buf += d; let i;

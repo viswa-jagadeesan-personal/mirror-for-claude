@@ -106,7 +106,9 @@ function download(note = () => {}, cb = () => {}) {
       if (!brew) return done(new Error('Install Homebrew (brew.sh) first, or run: brew install whisper-cpp'));
       note('Installing whisper-cpp with Homebrew...');
       const r = spawn(brew, ['install', 'whisper-cpp'], { stdio: 'ignore' });
-      return r.on('exit', (code) => done(code === 0 && find().bin ? null : new Error('brew install whisper-cpp did not finish')));
+      let told = false; const once = (e) => { if (!told) { told = true; done(e); } };
+      r.on('error', (e) => once(new Error(`Homebrew could not start: ${e.message}`)));
+      return r.on('exit', (code) => once(code === 0 && find().bin ? null : new Error('brew install whisper-cpp did not finish')));
     }
     fetchJson(RELEASES, (err, releases) => {
       if (err) return done(err);

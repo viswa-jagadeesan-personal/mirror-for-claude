@@ -66,7 +66,8 @@ fs.writeFileSync(ps, [
 ].join('\r\n'));
 const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps, root, input], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
 let psOut = null; try { psOut = JSON.parse(r.stdout.trim()); } catch {}
-if (check('palette.ps1 ran', Array.isArray(psOut) && psOut.length === queries.length, (r.stderr || r.stdout || '').slice(0, 400))) {
+if (process.platform !== 'win32') console.log('SKIP  Windows palette (palette.ps1): Windows only');
+else if (check('palette.ps1 ran',Array.isArray(psOut) && psOut.length === queries.length, (r.stderr || r.stdout || '').slice(0, 400))) {
   const jsAll = P.entries(cat, { values, chats, platform: 'win32' });
   queries.forEach((q, i) => {
     const js = P.rank(jsAll, q, recent).map((e) => `${e.kind}:${e.id}`);

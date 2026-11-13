@@ -48,7 +48,8 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e)
   check('find: a given missing path = not installed (no guessing)', tunnel.find({}) === '');
   delete process.env.MIRROR_CLOUDFLARED;
   const real = tunnel.find({});
-  check('find: this laptop\'s installed cloudflared is found', /cloudflared(\.exe)?$/i.test(real), real);
+  if (real) check('find: this laptop\'s installed cloudflared is found', /cloudflared(\.exe)?$/i.test(real), real);
+  else console.log('SKIP  find: no cloudflared on this computer (not downloaded yet)');
 
   // ---- start: url, connected, restart after a drop, stop
   const origin = http.createServer((req, res) => res.end('origin ok')).listen(0, '127.0.0.1');

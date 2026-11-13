@@ -95,7 +95,8 @@ function draw(items) {
 
 function openUrl(url) {
   const [cmd, a] = win ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-  try { spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch { return false; }
+  // No xdg-open (a server, a container): say where to go instead of crashing.
+  try { const p = spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => console.log(`    (could not open it here; open ${url} yourself)`)); p.unref(); return true; } catch { return false; }
 }
 function runFix(it) {
   if (it.fix.url) { say(`    Opening ${it.fix.url}`); return openUrl(it.fix.url); }
@@ -121,7 +122,7 @@ function bestPlayer() { return win ? { name: 'the Windows window', cmd: 'powersh
 function openPlayer() {
   const p = bestPlayer();
   const c = spawn(p.cmd, p.args, { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true });
-  c.unref();
+  c.on('error', (e) => console.log(`  Could not start it: ${e.message}`)); c.unref();
   return p.name;
 }
 

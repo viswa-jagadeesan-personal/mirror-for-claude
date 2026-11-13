@@ -19,7 +19,7 @@ const { spawn, spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const TILE = `${PKG}/.StatusTile`;
-const apk = path.resolve(process.argv[2] || path.join(root, 'dist', fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()));
+const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.existsSync(path.join(root, 'dist')) ? fs.readdirSync(path.join(root, 'dist')) : []).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || "none.apk"));
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
@@ -99,6 +99,7 @@ function relay(target) {
 
 (async () => {
   if (!/\tdevice\b/.test(run(['devices']).stdout || '')) { console.log('SKIP  no phone connected over USB'); return; }
+  if (!fs.existsSync(apk)) { console.log('SKIP  no phone app built yet (node android/build_apk.js)'); return; }
   const awake = /mWakefulness=Awake/.test(sh('dumpsys power | grep mWakefulness')) && !/isKeyguardShowing=true/.test(sh('dumpsys window | grep isKeyguardShowing'));
   if (!awake) { console.log('SKIP  the phone is asleep or locked; unlock it and run again (the test never unlocks it)'); return; }
   const xiaomi = /xiaomi|redmi|poco/i.test(sh('getprop ro.product.manufacturer') + sh('getprop ro.product.brand'));

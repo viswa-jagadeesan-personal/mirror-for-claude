@@ -14,13 +14,26 @@ function remove(dir) {
   }
   return !fs.existsSync(dir);
 }
+// Programs still running from a test's folder (a browser profile, a server) are ended first.
+// Since Chrome 157 the started chrome.exe is not the browser's root on Windows, so a test's own
+// kill() left whole browsers running (about 130 Chrome / Edge processes piled up, 2026-11-13).
+function endPrograms(dirs) {
+  const list = [...dirs].filter(Boolean); if (!list.length) return;
+  const { spawnSync } = require('child_process');
+  if (process.platform === 'win32') {
+    const ps = `$d = @(${list.map((d) => `'${String(d).replace(/'/g, "''")}'`).join(',')}); Get-CimInstance Win32_Process | Where-Object { $c = $_.CommandLine; $c -and $_.ProcessId -ne ${process.pid} -and ($d | Where-Object { $c.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    try { spawnSync('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true, timeout: 20000, stdio: 'ignore' }); } catch {}
+  } else {
+    for (const d of list) { try { spawnSync('pkill', ['-f', d], { timeout: 10000, stdio: 'ignore' }); } catch {} }
+  }
+}
 const folders = new Set();
 let hooked = false;
 module.exports = function cleanUp(dir) {
   folders.add(dir);
   if (hooked) return dir;
   hooked = true;
-  process.on('exit', () => { for (const d of folders) remove(d); });
+  process.on('exit', () => { endPrograms(folders); for (const d of folders) remove(d); });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
   return dir;
 };

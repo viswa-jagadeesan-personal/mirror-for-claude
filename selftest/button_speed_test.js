@@ -114,6 +114,10 @@ function connect(url) {
   const load = async (size) => {
     await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: size.mobile ? 2 : 1, mobile: !!size.mobile });
     await send('Emulation.setTouchEmulationEnabled', { enabled: !!size.mobile });
+    // Each size starts as a new person would: nothing kept from the buttons pressed before
+    // (tiny view, share mode, a followed chat ...), so the sizes cannot change each other.
+    await send('Page.navigate', { url }); await sleep(300);
+    try { await run(`(async () => { try { localStorage.clear(); sessionStorage.clear(); } catch {} await post('/follow', { path: '' }); return true; })()`); } catch {}
     const t0 = Date.now();
     await send('Page.navigate', { url });
     let ready = false;

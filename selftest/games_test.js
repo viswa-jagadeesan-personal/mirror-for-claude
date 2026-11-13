@@ -312,6 +312,8 @@ async function main() {
   await playAll('offline');
   check('offline: no script errors in any game', errors.length === 0, errors.slice(0, 3));
   await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  // Some Chromium builds (Debian's) keep part of the offline switch for later requests: switched off whole.
+  await send('Network.disable'); await send('Network.enable');
   await sleep(500);
 
   // ---------------------------------------------------------------- looks
@@ -366,7 +368,7 @@ async function main() {
   }
 
   // ---------------------------------------------------------------- the player page
-  await go(url, 440, 720); await until(`typeof ACT === 'object' && !!ACT.games`, 6000);
+  await go(url, 440, 720); await until(`typeof ACT === 'object' && !!ACT.games && !!CAT`, 6000);
   check('player: Mini games is in the Smart menu list', await run(`CAT && CAT.actions.some((a) => a.id === 'games' && a.place === 'smart')`));
   await run(`ACT.games()`);
   check('player: Mini games opens a full panel', await until(`!!document.querySelector('#gamesPanel iframe') && !!document.querySelector('#gamesPanel iframe').contentWindow.MirrorGames`, 6000));

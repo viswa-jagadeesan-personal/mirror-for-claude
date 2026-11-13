@@ -393,7 +393,12 @@ function check() {
 function scrub(text) {
   const user = os.userInfo().username;
   let t = String(text);
-  if (user && user.length > 1) t = t.split(user).join('<user>');
+  // Only as a whole part of a path (C:\Users\<user>\..., /home/<user>/...): replaced everywhere it
+  // also ate ordinary words (a user "node" turned "node: v22" into "<user>: v22"; "HP" hit "PHP").
+  if (user && user.length > 1) {
+    const esc = user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    t = t.replace(new RegExp(`([\\\\/])${esc}(?=[\\\\/"'\\s:;,)]|$)`, 'gim'), '$1<user>');
+  }
   return t
     .replace(/(sk-ant-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+/g, '$1…')
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{4})[A-Za-z0-9]+/g, '$1…')

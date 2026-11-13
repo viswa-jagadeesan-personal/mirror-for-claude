@@ -194,7 +194,7 @@ async function main() {
   const browser = smart.findBrowser();
   if (!browser) { console.log('SKIP  No Chrome or Edge found'); return 0; }
   if (typeof WebSocket === 'undefined') { console.log('SKIP  needs Node 22 or newer (built-in WebSocket)'); return 0; }
-  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MIRROR_DOWNLOADS: path.join(work, 'dl'), MIRROR_SEARCH_INDEX: path.join(work, 'index'), MINI_PLAYER_SETTINGS: path.join(work, 'settings.json') } });
+  const server = spawn(process.execPath, [path.join(root, 'mirror_web.js'), '--no-open', '--stay', '--bridge', bridge, '--projects', projects], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, MIRROR_TEST_QUIET: '0', MINI_PLAYER_NO_LIMITS: '1', MIRROR_DOWNLOADS: path.join(work, 'dl'), MIRROR_SEARCH_INDEX: path.join(work, 'index'), MINI_PLAYER_SETTINGS: path.join(work, 'settings.json') } });
   let said = ''; server.stdout.on('data', (d) => { said += d; });
   for (let i = 0; i < 100 && !/MIRROR_WEB_URL/.test(said); i++) await sleep(100);
   const url = (/MIRROR_WEB_URL (\S+)/.exec(said) || [])[1];

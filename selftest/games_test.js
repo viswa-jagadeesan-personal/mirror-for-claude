@@ -383,7 +383,10 @@ async function main() {
   await shot('player-offline-note-440');
   await netUp();
   check('player: the note goes away when it is back', await until(`!document.getElementById('offlineNote')`, 6000));
-  // The computer stops answering: note after 10 s, and the stored copy plays.
+  // The computer stops answering: note after 10 s, and the stored copy plays. The page keeps
+  // its copies about 4 s after it opens; the computer is stopped only once they are kept
+  // (a slower computer stopped it before that, which a person would not do within 4 s).
+  await until(`(async () => !!gamesCopy && (!window.caches || !navigator.serviceWorker || !!(await caches.open('mirror-games').then((c) => c.match('/games')))))()`, 10000);
   try { process.platform === 'win32' ? require('child_process').execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }) : server.kill('SIGKILL'); } catch {}
   check('player: "Can\'t reach your computer" after the server stops', await until(`!!document.getElementById('offlineNote') && /computer|ordenador|computadora/i.test(document.getElementById('offlineNote').textContent)`, 25000), await run(`document.getElementById('offlineNote') && document.getElementById('offlineNote').textContent`));
   await clickSel('#offPlay');

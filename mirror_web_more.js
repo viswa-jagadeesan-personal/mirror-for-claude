@@ -756,6 +756,10 @@ async function keepGamesCopy() {
   } catch {}
 }
 setTimeout(keepGamesCopy, 4000);
+// On a first visit the offline helper (service worker) takes over the page only after it has
+// started, which can be after the copy above was fetched; then its own copy (opened when the
+// computer is gone) was never kept. Fetched again the moment it takes over.
+try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(keepGamesCopy, 300)); } catch {}
 async function computerAnswers() {
   try { const c = new AbortController(); const h = setTimeout(() => c.abort(), 1500); const r = await fetch('/ping?t=' + encodeURIComponent(key), { cache: 'no-store', signal: c.signal }); clearTimeout(h); return r.ok; } catch { return false; }
 }

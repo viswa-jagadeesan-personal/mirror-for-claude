@@ -58,10 +58,11 @@ async function storedGames() { try { const c = await caches.open(GAMES_CACHE); r
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (u.origin === self.location.origin && u.pathname === '/games' && e.request.method === 'GET') {
-    e.respondWith(fetch(e.request).then((r) => {
-      if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(GAMES_CACHE).then((c) => c.put('/games', copy)).catch(() => {})); }
-      return r;
-    }).catch(async () => (await storedGames()) || new Response('offline', { status: 503 })));
+    // The copy is promised to the browser at once (waitUntil while the event is handled): asked
+    // later, from inside the answer, Debian's Chromium refused it and no copy was ever kept.
+    const got = fetch(e.request);
+    e.waitUntil(got.then((r) => { if (!r.ok) return null; const copy = r.clone(); return caches.open(GAMES_CACHE).then((c) => c.put('/games', copy)); }).catch(() => {}));
+    e.respondWith(got.catch(async () => (await storedGames()) || new Response('offline', { status: 503 })));
     return;
   }
   if (e.request.mode !== 'navigate') return;

@@ -1279,7 +1279,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Escuchando tu mensaje: se envía cuando haces una pausa (di \"cancel\" para descartarlo)",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Esperando \"Hey Claude\" y luego tu mensaje (clic para apagar)",
   "Hands-free: say \"Hey Claude\", then your message": "Manos libres: di \"Hey Claude\" y luego tu mensaje",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniones: traducir al inglés lo que dicen los demás (cualquier idioma; más lento, unos 9 s por frase)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniones: traducir al inglés lo que dicen los demás (cualquier idioma; más lento, unos 9 s por frase)",
+  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2561,7 +2562,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Ouvindo sua mensagem: é enviada na pausa (diga \"cancel\" para descartar)",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Aguardando \"Hey Claude\" e depois sua mensagem (clique para desligar)",
   "Hands-free: say \"Hey Claude\", then your message": "Mãos livres: diga \"Hey Claude\" e depois sua mensagem",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniões: traduzir para o inglês o que os outros dizem (qualquer idioma; mais lento, cerca de 9 s por frase)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniões: traduzir para o inglês o que os outros dizem (qualquer idioma; mais lento, cerca de 9 s por frase)",
+  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3843,7 +3845,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "J’écoute votre message : il part à la pause (dites « cancel » pour l’annuler)",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "En attente de « Hey Claude », puis de votre message (cliquez pour arrêter)",
   "Hands-free: say \"Hey Claude\", then your message": "Mains libres : dites « Hey Claude », puis votre message",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Réunions : traduire en anglais ce que disent les autres (toute langue ; plus lent, environ 9 s par phrase)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Réunions : traduire en anglais ce que disent les autres (toute langue ; plus lent, environ 9 s par phrase)",
+  "Past chats - Mirror for Claude": "Discussions passées - Mirror for Claude"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5125,7 +5128,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Höre deine Nachricht: sie geht bei einer Pause raus (\"cancel\" verwirft sie)",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Wartet auf \"Hey Claude\", dann deine Nachricht (klicken zum Ausschalten)",
   "Hands-free: say \"Hey Claude\", then your message": "Freihändig: Sag \"Hey Claude\", dann deine Nachricht",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Meetings: Was andere sagen ins Englische übersetzen (jede Sprache; langsamer, etwa 9 s pro Satz)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Meetings: Was andere sagen ins Englische übersetzen (jede Sprache; langsamer, etwa 9 s pro Satz)",
+  "Past chats - Mirror for Claude": "Frühere Chats - Mirror for Claude"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6407,7 +6411,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "メッセージを聞いています: 間を置くと送信（「cancel」で取り消し）",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "「Hey Claude」とメッセージを待っています（クリックでオフ）",
   "Hands-free: say \"Hey Claude\", then your message": "ハンズフリー: 「Hey Claude」と言ってからメッセージ",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会議: 相手の発言を英語に翻訳（どの言語でも。遅め、1文約9秒）"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会議: 相手の発言を英語に翻訳（どの言語でも。遅め、1文約9秒）",
+  "Past chats - Mirror for Claude": "過去のチャット - Mirror for Claude"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7689,7 +7694,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "正在听你的消息：停顿时发送（说“cancel”放弃）",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "正在等待“Hey Claude”，然后是你的消息（点击关闭）",
   "Hands-free: say \"Hey Claude\", then your message": "免提：先说“Hey Claude”，再说消息",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会议：把别人说的话翻译成英文（任何语言；较慢，每句约 9 秒）"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会议：把别人说的话翻译成英文（任何语言；较慢，每句约 9 秒）",
+  "Past chats - Mirror for Claude": "过去的聊天 - Mirror for Claude"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8971,7 +8977,8 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "आपका संदेश सुन रहा है: रुकने पर भेजा जाता है (छोड़ने के लिए \"cancel\")",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "\"Hey Claude\" और फिर आपके संदेश का इंतज़ार (बंद करने के लिए क्लिक करें)",
   "Hands-free: say \"Hey Claude\", then your message": "हैंड्स-फ़्री: \"Hey Claude\" कहें, फिर अपना संदेश",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "मीटिंग: दूसरों की बात अंग्रेज़ी में अनुवाद करें (कोई भी भाषा; धीमा, लगभग 9 सेकंड प्रति वाक्य)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "मीटिंग: दूसरों की बात अंग्रेज़ी में अनुवाद करें (कोई भी भाषा; धीमा, लगभग 9 सेकंड प्रति वाक्य)",
+  "Past chats - Mirror for Claude": "पिछली चैट - Mirror for Claude"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10242,7 +10249,7 @@
   "Past chats": "المحادثات السابقة",
   "Find a chat by its words or project": "ابحث عن محادثة بكلماتها أو مشروعها",
   "No chat matches": "لا توجد محادثة مطابقة",
-  "{n} of {all} chats": "{n} من {all} محادثة",
+  "{n} of {all} chats": "{n} من {all} محادثات",
   "More": "المزيد",
   "Opened: {x}": "تم الفتح: {x}",
   "/: find   Enter opens   Esc closes": "/: بحث   Enter فتح   Esc إغلاق",
@@ -10253,6 +10260,7 @@
   "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "أستمع إلى رسالتك: تُرسل عند التوقف (قل \"cancel\" لإلغائها)",
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "بانتظار \"Hey Claude\" ثم رسالتك (انقر للإيقاف)",
   "Hands-free: say \"Hey Claude\", then your message": "التحدث الحر: قل \"Hey Claude\" ثم رسالتك",
-  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "الاجتماعات: ترجمة ما يقوله الآخرون إلى الإنجليزية (أي لغة؛ أبطأ، نحو 9 ثوانٍ للجملة)"
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "الاجتماعات: ترجمة ما يقوله الآخرون إلى الإنجليزية (أي لغة؛ أبطأ، نحو 9 ثوانٍ للجملة)",
+  "Past chats - Mirror for Claude": "المحادثات السابقة - Mirror for Claude"
  }
 }

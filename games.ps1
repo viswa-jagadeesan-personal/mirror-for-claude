@@ -191,7 +191,8 @@ $gamesNetTick = {
         if ("$($gamesStrip.Visibility)" -ne $show) { $gamesStrip.Visibility = $show }
         return
     }
-    $every = if ($script:gamesNetOk) { 15 } else { 5 }
+    # After one failed look the second comes 2 s later (two in a row mean no internet).
+    $every = if ($script:gamesNetOk -and [int]$script:gamesNetFails -eq 0) { 15 } elseif ($script:gamesNetOk) { 2 } else { 5 }
     if (((Get-Date) - $script:gamesNetAt).TotalSeconds -lt $every) { return }
     $script:gamesNetAt = Get-Date
     if (-not [System.Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()) {

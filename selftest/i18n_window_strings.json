@@ -860,5 +860,6 @@
  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)",
  "Waiting for \"Hey Claude\", then your message (click to turn off)",
  "Hands-free: say \"Hey Claude\", then your message",
- "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)"
+ "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)",
+ "Past chats - Mirror for Claude"
 ]

@@ -179,6 +179,9 @@ $gamesNetTick = {
         $ok = $t.IsCompleted -and -not $t.IsFaulted -and -not $t.IsCanceled -and $script:gamesNetClient.Connected
         try { $script:gamesNetClient.Close() } catch { }
         $script:gamesNetTask = $null; $script:gamesNetClient = $null
+        # "No internet" only after two failed looks in a row: one slow answer on a busy laptop
+        # showed the strip for 16 s while the internet was fine (2026-11-13).
+        if ($ok) { $script:gamesNetFails = 0 } else { $script:gamesNetFails = [int]$script:gamesNetFails + 1; if ($script:gamesNetOk -and $script:gamesNetFails -lt 2) { return } }
         if ($ok -ne $script:gamesNetOk) {
             $script:gamesNetOk = $ok
             & $gamesNote $(if ($ok) { 'internet: back' } else { 'internet: none (Claude cannot work)' })

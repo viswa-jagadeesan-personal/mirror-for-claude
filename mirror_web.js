@@ -1200,6 +1200,10 @@ async function main() {
     const s = require('net').connect({ host: process.env.MIRROR_NET_HOST || 'api.anthropic.com', port: Number(process.env.MIRROR_NET_PORT || 443), timeout: 5000 });
     const done = (ok) => {
       netCheck.busy = false; s.destroy();
+      // "No internet" only after two failed looks in a row (the second 2 s after the first):
+      // one slow answer on a busy computer is not the internet gone.
+      if (ok) netCheck.fails = 0;
+      else if (net.ok && (netCheck.fails = (netCheck.fails || 0) + 1) < 2) { setTimeout(netCheck, Math.min(2000, Number(process.env.MIRROR_NET_MS || 15000))); return; }
       if (net.ok !== ok) { net.ok = ok; note(ok ? 'internet: back' : 'internet: none (Claude cannot work)'); kick(); }
     };
     s.once('connect', () => done(true)); s.once('timeout', () => done(false)); s.once('error', () => done(false));

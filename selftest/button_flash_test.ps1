@@ -13,12 +13,16 @@ function PlayerIds { @(Get-CimInstance Win32_Process -Filter "Name='powershell.e
 function Watch($seconds, $action) {
     Remove-Item $out, "$out.ready" -ErrorAction SilentlyContinue
     Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'flash_watch.ps1')`"", '-Seconds', $seconds, '-Out', "`"$out`""
+    # Programs already running before the click that are not a terminal, console or script
+    # host cannot be its flash (2026-11-13: another project's Playwright Chrome opened two
+    # windows at that moment). Terminals stay counted: an open Windows Terminal shows a new tab.
+    $script:before = @{}; foreach ($p in Get-Process) { if ($p.ProcessName -notmatch '^(WindowsTerminal|OpenConsole|conhost|powershell|pwsh|cmd|node|wscript|cscript)$') { $script:before[[int]$p.Id] = $true } }
     $w = [System.Diagnostics.Stopwatch]::StartNew()
     while (-not (Test-Path "$out.ready") -and $w.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
     & $action
     while ((Test-Path "$out.ready") -and $w.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 200 }
     # The player's own windows are expected; everything else counts.
-    @(Get-Content $out | Where-Object { $_ -ne 'no new windows' -and $_ -notmatch 'title=Mirror for Claude' -and $_ -notmatch 'class=(Xaml_WindowedPopupClass|tooltips_class32)' })
+    @(Get-Content $out | Where-Object { $_ -ne 'no new windows' -and $_ -notmatch 'title=Mirror for Claude' -and $_ -notmatch 'class=(Xaml_WindowedPopupClass|tooltips_class32)' -and -not ($_ -match '\((\d+)\)' -and $script:before[[int]$Matches[1]]) })
 }
 $nodeClick = @"
 const { spawn } = require('child_process');

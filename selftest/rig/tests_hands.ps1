@@ -14,6 +14,9 @@ function ErrSize { if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0
 $errBefore = ErrSize
 $featBefore = if (Test-Path $featLog) { (Get-Item $featLog).Length } else { 0 }
 $tmp = Join-Path $env:TEMP "hands_rig_$PID"; New-Item -ItemType Directory -Force $tmp | Out-Null
+$playerRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# The test copy has no speech models of its own: speech.js is pointed at the real ones (read only).
+[void](Rig ('$env:MIRROR_SPEECH_DIR = "' + (Join-Path $playerRoot 'tools\whisper') + '"; "ok"'))
 
 # 1. Loaded, nothing listening by default.
 $r = RigJson '@{ toggle = [bool]$handsToggle; meet = [bool]$handsMeetingToggle; timer = [bool]($script:handsTimer -and $script:handsTimer.IsEnabled); mic = [bool]$script:handsMic; sys = [bool]$script:handsSys; wake = $script:featCfg.wakeWord; speak = $script:featCfg.speakAnswers; answers = $script:featCfg.meetingAnswers; key7 = $featHotkeyMap[7] } | ConvertTo-Json -Compress'
@@ -46,38 +49,80 @@ function Hear($who, $line) { [void](Rig "`$script:rig$who.Heard.Enqueue(@'`n$lin
 function Sent { @(RigJson 'ConvertTo-Json -Compress -InputObject @($script:rigSent)') }
 function ClearSent { [void](Rig '$script:rigSent.Clear(); $ui.MessageInput.Text = ""; "ok"') }
 
-# 2. Hands-free: words go into the box, then are sent after the pause.
-[void](Rig '$script:handsFreeOn = $true; "ok"')
+# 2. Hands-free (2026-11-13, user: "like Hey Google"): it waits for "Hey Claude"; only that and
+#    what follows is used, sent after the pause; anything else said is ignored.
+[void](Rig '$script:handsFreeOn = $true; & $handsShowState; "ok"')
+$c = (Rig '"$($script:handsButton.Tag.Stroke)|$($script:handsButton.ToolTip)"').Trim()
+Check 'buttons: Hands-free on and waiting: orange, says it waits for Hey Claude' ($c -match '^#FFD97757' -and $c -match 'Hey Claude') $c
 Hear 'Mic' 'dictation|run the tests and fix what fails'
-Start-Sleep -Milliseconds 600
-$r = RigJson '@{ box = $ui.MessageInput.Text; sent = $script:rigSent.Count } | ConvertTo-Json -Compress'
-$c = (Rig '& $handsShowState; "$($script:handsButton.Tag.Stroke)"').Trim()
-Check 'buttons: Hands-free turns red while on' ($c -eq '#FFC74E39') $c
-Check 'hands-free: heard words show in the message box at once, not sent yet' ($r.box -eq 'run the tests and fix what fails' -and $r.sent -eq 0) "$r"
+Start-Sleep -Milliseconds 2300
+Check 'hands-free: talk WITHOUT "Hey Claude" is ignored (nothing in the box, nothing sent)' ((Sent).Count -eq 0 -and -not (Rig '$ui.MessageInput.Text').Trim()) ((Sent) -join ' | ')
+Hear 'Mic' 'wakeSend|hey claude run the tests and fix what fails'
+Start-Sleep -Milliseconds 400
+$r = RigJson '@{ box = $ui.MessageInput.Text; sent = $script:rigSent.Count; colour = "$($script:handsButton.Tag.Stroke)" } | ConvertTo-Json -Compress'
+Check 'hands-free: "Hey Claude ..." shows the message in the box at once, not sent yet' ($r.box -eq 'run the tests and fix what fails' -and $r.sent -eq 0) "$r"
+Check 'buttons: red while it takes your message' ($r.colour -eq '#FFC74E39') "$r"
 $ok = Wait-Rig '$script:rigSent.Count -ge 1' 4000
 $s = Sent
 Check 'hands-free: sent by itself after the pause' ($ok -and $s[0] -eq 'run the tests and fix what fails') ($s -join ' | ')
+$c = (Rig '& $handsShowState; "$($script:handsButton.Tag.Stroke)"').Trim()
+Check 'buttons: back to orange (waiting) after sending' ($c -eq '#FFD97757') $c
 ClearSent
+Hear 'Mic' 'wake|hey claude'
+Start-Sleep -Milliseconds 300
 Hear 'Mic' 'dictation|open the readme'
 Start-Sleep -Milliseconds 700
 Hear 'Mic' 'dictation|and explain the setup part'
 [void](Wait-Rig '$script:rigSent.Count -ge 1' 4000)
 $s = Sent
-Check 'hands-free: two sentences with a short gap are one message' ($s.Count -eq 1 -and $s[0] -eq 'open the readme and explain the setup part') ($s -join ' | ')
+Check 'hands-free: "Hey Claude", then two sentences with a short gap are one message' ($s.Count -eq 1 -and $s[0] -eq 'open the readme and explain the setup part') ($s -join ' | ')
 ClearSent
-Hear 'Mic' 'dictation|cancel'
+Hear 'Mic' 'wakeSend|hey claude cancel'
 Start-Sleep -Milliseconds 2300
 $r = RigJson '@{ sent = $script:rigSent.Count; status = $ui.MessageStatus.Text } | ConvertTo-Json -Compress'
-Check 'hands-free: "cancel" sends nothing' ($r.sent -eq 0 -and $r.status -eq 'Dropped.') "$r"
-Hear 'Mic' 'dictation|Claude stop'
+Check 'hands-free: "Hey Claude, cancel" sends nothing' ($r.sent -eq 0 -and $r.status -eq 'Dropped.') "$r"
+Hear 'Mic' 'wakeSend|hey claude stop'
 Start-Sleep -Milliseconds 2300
 $r = RigJson '@{ sent = $script:rigSent.Count; status = $ui.MessageStatus.Text } | ConvertTo-Json -Compress'
-Check 'hands-free: "Claude stop" is a command, not a message' ($r.sent -eq 0 -and $r.status -match 'stop|VS Code is closed') "$r"
+Check 'hands-free: "Hey Claude, stop" is a command, not a message' ($r.sent -eq 0 -and $r.status -match 'stop|VS Code is closed') "$r"
 [void](Rig '$script:handsMuteUntil = (Get-Date).AddSeconds(3); "ok"')
-Hear 'Mic' 'dictation|this is the player speaking'
+Hear 'Mic' 'wakeSend|hey claude this is the player speaking'
 Start-Sleep -Milliseconds 2300
 Check 'hands-free: words heard while the player speaks are dropped' ((Sent).Count -eq 0) ((Sent) -join ' | ')
 [void](Rig '$script:handsMuteUntil = [datetime]::MinValue; $script:handsFreeOn = $false; "ok"')
+
+# 2b. The accurate words, end to end: spoken sentences (Windows' voice into a sound file) go
+#     through the REAL listener (same events, same saved sound) and speech.js (Parakeet); the
+#     message is Parakeet's words, without the wake phrase. Skipped without the speech model.
+$speechOk = (& node (Join-Path $playerRoot 'speech.js') '--nothing' --json 2>$null) -ne $null -and (Test-Path (Join-Path $playerRoot 'tools\whisper\ggml-parakeet-tdt-0.6b-v3-q8_0.bin'))
+if ($speechOk) {
+    Add-Type -AssemblyName System.Speech
+    $mk = { param($text, $f) $sy = New-Object System.Speech.Synthesis.SpeechSynthesizer; $sy.Rate = 0; $fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); $sy.SetOutputToWaveFile($f, $fmt); $sy.Speak($text); $sy.Dispose() }
+    $w1 = Join-Path $tmp 'say_wake_in_one_breath.wav'; & $mk 'Hey Claude, please refactor the authentication middleware and run the tests again.' $w1
+    $w2 = Join-Path $tmp 'say_no_wake.wav'; & $mk 'We should probably refactor the authentication middleware later.' $w2
+    $real = @'
+$script:rigEar = New-Object MiniPlayerHands.Ear
+$script:rigEarOk = $script:rigEar.StartFile('__W__', $true)
+$script:handsMic = $script:rigEar; $script:handsFreeOn = $true; $script:rigT0 = Get-Date
+"$($script:rigEarOk)"
+'@
+    $r = (Rig ($real.Replace('__W__', $w2))).Trim()
+    Start-Sleep -Seconds 9
+    Check 'real words: a real sentence WITHOUT "Hey Claude" through the real listener: nothing sent' ($r -eq 'True' -and (Sent).Count -eq 0 -and -not (Rig '$ui.MessageInput.Text').Trim()) "start $r; sent $((Sent) -join ' | ')"
+    [void](Rig '$script:rigEar.Dispose(); $script:handsMic = $script:rigMic; "ok"')
+    ClearSent
+    $r = (Rig ($real.Replace('__W__', $w1))).Trim()
+    $ok = Wait-Rig '$script:rigSent.Count -ge 1' 25000
+    $s = Sent
+    $ms = [int](Rig '[int]((Get-Date) - $script:rigT0).TotalMilliseconds').Trim()
+    $words = ("$($s[0])".ToLower() -replace '[^a-z ]', '' -split '\s+' | Where-Object { $_ })
+    $want = 'please refactor the authentication middleware and run the tests again' -split ' '
+    $hit = @($want | Where-Object { $words -contains $_ }).Count
+    Check 'real words: "Hey Claude, please refactor ..." -> the message is the accurate words, wake phrase removed' ($ok -and $s.Count -eq 1 -and $hit -ge ($want.Count - 1) -and "$($s[0])" -notmatch '(?i)hey|claude') "sent: $($s -join ' | ') ($hit of $($want.Count) words)"
+    Check "real words: from the start of speaking to sent in $ms ms (speech + pause + Parakeet; under 12000)" ($ms -lt 12000) $ms
+    [void](Rig '$script:rigEar.Dispose(); $script:handsMic = $script:rigMic; $script:handsFreeOn = $false; "ok"')
+    ClearSent
+} else { 'SKIP  real words: no speech model in tools\whisper' }
 
 # 3. Wake word: only "Hey Claude ..." acts.
 [void](Rig '$script:featCfg.wakeWord = $true; $script:handsWakeWas = $true; "ok"')

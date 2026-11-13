@@ -471,17 +471,18 @@ function handsSync() {
 }
 function handsHeard(text) {
   if (!text) return;
+  // Like "Hey Google" (2026-11-13): hands-free and the wake word alike use only "Hey Claude ..."
+  // and what follows within a few seconds; anything else said is ignored.
   const wake = HANDS_WAKE.test(text), rest = text.replace(HANDS_WAKE, '').trim();
-  if (handsOn) handsBuf = (handsBuf + ' ' + rest).trim();
-  else if (wake && rest) { handsBuf = rest; handsArmed = Date.now() + 8000; }
-  else if (wake) { handsArmed = Date.now() + 8000; return toast(t('Listening... say your message.')); }
-  else if (Date.now() < handsArmed) handsBuf = (handsBuf + ' ' + text).trim();
+  if (wake && rest) { handsBuf = (handsBuf + ' ' + rest).trim(); handsArmed = Date.now() + 8000; }
+  else if (wake) { handsArmed = Date.now() + 8000; hfState(); return toast(t('Listening... say your message.')); }
+  else if (Date.now() < handsArmed) { handsBuf = (handsBuf + ' ' + text).trim(); handsArmed = Date.now() + 8000; }
   else return;
-  $('msg').value = handsBuf;
+  $('msg').value = handsBuf; hfState();
   clearTimeout(handsTimer); handsTimer = setTimeout(handsFlush, 1600);
 }
 function handsFlush() {
-  const text = handsBuf.replace(/[.]$/, '').trim(); handsBuf = ''; handsArmed = 0;
+  const text = handsBuf.replace(/[.]$/, '').trim(); handsBuf = ''; handsArmed = 0; hfState();
   if (!text) return;
   $('msg').value = '';
   if (/^((claude|cloud)\s+)?(stop|allow|deny|read the reply|open|hide)[.!]?$/i.test(text)) return voiceDo('Claude ' + text.replace(/^(claude|cloud)\s+/i, ''));
@@ -490,12 +491,15 @@ function handsFlush() {
 }
 function handsToggle() {
   handsOn = !handsOn; handsSync(); hfState();
-  toast(handsOn ? t('Hands-free on: just talk. Your words are sent when you pause.') : t('Hands-free off.'));
+  toast(handsOn ? t('Hands-free on: say "Hey Claude", then your message. It is sent when you pause.') : t('Hands-free off.'));
 }
-// The two buttons left of the microphone: grey = off, red = on, orange = only waiting for "Hey Claude".
+// The two buttons left of the microphone: grey = off, orange = waiting for "Hey Claude",
+// red = taking your message after it (2026-11-13).
 function hfState() {
   const h = $('bHands'), m = $('bMeet'); if (!h || !m) return;
-  h.classList.toggle('on', handsOn && !!handsRec); h.classList.toggle('wait', !handsOn && !!handsRec);
+  const taking = !!handsRec && (Date.now() < handsArmed || !!handsBuf);
+  h.classList.toggle('on', taking); h.classList.toggle('wait', !!handsRec && !taking);
+  clearTimeout(hfState.t); if (Date.now() < handsArmed) hfState.t = setTimeout(hfState, Math.max(50, handsArmed - Date.now() + 20));
   m.classList.toggle('on', typeof meetRun !== 'undefined' && !!meetRun);
 }
 if ($('bHands')) $('bHands').onclick = () => ACT.handsFree();

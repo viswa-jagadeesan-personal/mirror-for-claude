@@ -12,6 +12,19 @@ const path = require('path');
 const os = require('os');
 const { spawn, spawnSync } = require('child_process');
 const whisper = require('./whisper.js');
+const speech = require('./speech.js');
+// The words of each sentence (2026-11-13): Parakeet v3 through speech.js when its model is here
+// (7.7% word errors in noise against Whisper base's 16.7%, as fast); the other side translated
+// into English (Whisper multilingual) when the setting meetingTranslate is on. Stand-in Whisper
+// programs of the tests (a .js file) keep the old path.
+const translateOn = () => { try { return !!require('./catalog.js').view().meetingTranslate; } catch { return false; } };
+const bestHear = (who) => (pcm, cb) => {
+  const w = whisper.find(); const translate = who === 'Them' && translateOn();
+  if (/\.js$/i.test(String(w.bin || '')) || !speech.engine({ translate })) return whisper.transcribe(pcm, cb);
+  const f = require('path').join(require('os').tmpdir(), `mirror_speech_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}.wav`);
+  try { fs.writeFileSync(f, whisper.wav(pcm)); } catch (e) { return cb(e); }
+  speech.hear(f, { translate }).then((r) => { try { fs.unlinkSync(f); } catch {} if (r.ok) cb(null, r.text); else whisper.transcribe(pcm, cb); });
+};
 
 const meetDir = () => process.env.MIRROR_MEETINGS || path.join(__dirname, 'meetings');
 const downloads = () => process.env.MIRROR_DOWNLOADS || path.join(os.homedir(), 'Downloads');
@@ -66,7 +79,7 @@ function start(data, note = () => {}) {
   const file = path.join(meetDir(), `meeting-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.md`);
   fs.writeFileSync(file, `# Meeting ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}\n\n`);
   meet = { file, start: Date.now(), lines: [], you: 0, them: 0, problem: '', segs: {}, helper: null, source: String(data.source || 'tab') };
-  const seg = (who) => (meet.segs[who] = meet.segs[who] || new whisper.Segmenter({ who, onText: (t) => lineOut(who, t), onError: (e) => { meet && (meet.problem = e.message); note('meeting: ' + e.message); } }));
+  const seg = (who) => (meet.segs[who] = meet.segs[who] || new whisper.Segmenter({ who, hear: bestHear(who), onText: (t) => lineOut(who, t), onError: (e) => { meet && (meet.problem = e.message); note('meeting: ' + e.message); } }));
   seg('Them'); seg('You');
   if (meet.source === 'mac') {
     const m = macState();
@@ -138,4 +151,4 @@ function handle(data, note = () => {}) {
   });
 }
 
-module.exports = { handle, isQuestion, noteOf, questionPrompt, macState };
+module.exports = { handle, isQuestion, noteOf, questionPrompt, macState, bestHear };

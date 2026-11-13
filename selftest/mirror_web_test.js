@@ -235,7 +235,7 @@ async function main() {
   // ---- closing the window stops the server after the linger time
   stream.destroy();
   const ended = await new Promise((resolve) => { const t = setTimeout(() => resolve(false), 8000); child.on('exit', () => { clearTimeout(t); resolve(true); }); });
-  check('web: stops by itself after the window closes', ended);
+  check('web: stops by itself after the window closes', ended, (() => { try { return fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8').split('\n').slice(-8).join(' | '); } catch (e) { return e.message; } })());
   check('web: removes its note when it stops', !fs.existsSync(path.join(bridge, 'mirror_web.json')));
   if (!ended) child.kill();
 }
@@ -292,9 +292,13 @@ async function drawnPage(browser, common, url) {
     // The live stream: a fresh EventSource from inside the page must deliver a message.
     out.live = !!(await send('Runtime.evaluate', { expression: `new Promise((r) => { const es = new EventSource('/events?t=' + encodeURIComponent(key)); const t = setTimeout(() => { es.close(); r(false); }, 8000); es.onmessage = () => { clearTimeout(t); es.close(); r(true); }; })`, awaitPromise: true, returnByValue: true }, s)).result.value;
     out.dom = (await evalIn('document.documentElement.outerHTML')) || '';
+    // Chrome itself closes ALL its processes (2026-11-13: since Chrome 157 the started process is
+    // not the browser's root, so killing its tree left the page connected and the player never
+    // saw its window close).
+    await Promise.race([send('Browser.close').catch(() => {}), sleep(2000)]);
   } catch (e) { out.error = e.message; }
   try { ws && ws.close(); } catch {}
-  try { chrome.kill(); } catch {}
+  try { process.platform === 'win32' ? require('child_process').spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }) : chrome.kill(); } catch {}   // the whole tree: Chrome's helpers kept the page's stream open
   await new Promise((r) => { if (chrome.exitCode !== null) return r(); chrome.once('exit', r); setTimeout(r, 3000); });
   return out;
 }

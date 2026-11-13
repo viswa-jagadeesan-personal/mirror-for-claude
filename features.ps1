@@ -65,7 +65,7 @@ $featDefaults = [ordered]@{
     dangerGuard = $true; secretGuard = $true; guardPush = $true; undoSnapshots = $true; phoneAnswers = $false
     smartLine = $true; smartAlerts = $true; taskSummary = $true; stuckMinutes = 5; contextWarn = 0.8; blockBudgetUsd = 0
     # Hands-free talking, wake word and meetings (handsfree.ps1).
-    wakeWord = $false; speakAnswers = $false; meetingAnswers = $true
+    wakeWord = $false; speakAnswers = $false; meetingAnswers = $true; meetingTranslate = $false
     prompts = @('Continue', 'Run the tests and fix what fails', 'Explain what you just did in simple words', 'Commit this work')
 }
 $script:featCfg = @{}

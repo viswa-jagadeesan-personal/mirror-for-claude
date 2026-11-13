@@ -971,7 +971,7 @@ async function main() {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
       try { req.socket.setNoDelay(true); } catch {}
       // game: the mini games' own stream; it does not count as an open player (it cannot answer questions).
-      const client = { res, last: '', via, light: u.pathname === '/alerts', game: u.searchParams.get('game') === '1' };
+      const client = { res, last: '', via, ua: String(req.headers['user-agent'] || '').slice(0, 60), light: u.pathname === '/alerts', game: u.searchParams.get('game') === '1' };
       clients.add(client); alive();
       req.on('close', () => { clients.delete(client); if (!clients.size) lastClientLeft = Date.now(); });
       return push(client);
@@ -1203,6 +1203,7 @@ async function main() {
     // While Phone anywhere is on, the server stays for the phone (like a remote).
     // Also while Phone over Wi-Fi is on, and while a window on this computer
     // (the Windows player's phone window) asked something in the last 30 s.
+    if (process.env.MIRROR_LINGER_DEBUG) note(`linger: stay ${stay()} remote ${remote.on} lan ${lan.on} clients ${[...clients].map((c) => c.via + (c.light ? '/light' : '') + ' [' + c.ua + ']').join(',') || 0} quiet ${Date.now() - Math.max(lastClientLeft, lastLocalAsk)} ms`);
     if (!stay() && !remote.on && !lan.on && !clients.size && Date.now() - Math.max(lastClientLeft, lastLocalAsk) > LINGER_MS) leave();
   }, 1000);
 

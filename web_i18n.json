@@ -1273,7 +1273,13 @@
   "Opened: {x}": "Abierto: {x}",
   "/: find   Enter opens   Esc closes": "/: buscar   Enter abre   Esc cierra",
   "A past chat": "Un chat anterior",
-  "Past": "Anterior"
+  "Past": "Anterior",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "Manos libres activado: di \"Hey Claude\" y luego tu mensaje. Se envía cuando haces una pausa.",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "Manos libres activado: di \"Hey Claude\" y luego tu mensaje. Se envía cuando haces una pausa. Di \"cancel\" para descartarlo, \"Claude stop\" para detener a Claude.",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Escuchando tu mensaje: se envía cuando haces una pausa (di \"cancel\" para descartarlo)",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "Esperando \"Hey Claude\" y luego tu mensaje (clic para apagar)",
+  "Hands-free: say \"Hey Claude\", then your message": "Manos libres: di \"Hey Claude\" y luego tu mensaje",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniones: traducir al inglés lo que dicen los demás (cualquier idioma; más lento, unos 9 s por frase)"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2549,7 +2555,13 @@
   "Opened: {x}": "Aberto: {x}",
   "/: find   Enter opens   Esc closes": "/: buscar   Enter abre   Esc fecha",
   "A past chat": "Um chat anterior",
-  "Past": "Anterior"
+  "Past": "Anterior",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "Mãos livres ligado: diga \"Hey Claude\" e depois sua mensagem. Ela é enviada quando você faz uma pausa.",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "Mãos livres ligado: diga \"Hey Claude\" e depois sua mensagem. Ela é enviada na pausa. Diga \"cancel\" para descartar, \"Claude stop\" para parar o Claude.",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Ouvindo sua mensagem: é enviada na pausa (diga \"cancel\" para descartar)",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "Aguardando \"Hey Claude\" e depois sua mensagem (clique para desligar)",
+  "Hands-free: say \"Hey Claude\", then your message": "Mãos livres: diga \"Hey Claude\" e depois sua mensagem",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniões: traduzir para o inglês o que os outros dizem (qualquer idioma; mais lento, cerca de 9 s por frase)"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3825,7 +3837,13 @@
   "Opened: {x}": "Ouverte : {x}",
   "/: find   Enter opens   Esc closes": "/ : chercher   Entrée ouvre   Échap ferme",
   "A past chat": "Une discussion passée",
-  "Past": "Passée"
+  "Past": "Passée",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "Mains libres activé : dites « Hey Claude », puis votre message. Il part quand vous faites une pause.",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "Mains libres activé : dites « Hey Claude », puis votre message. Il part à la pause. Dites « cancel » pour l’annuler, « Claude stop » pour arrêter Claude.",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "J’écoute votre message : il part à la pause (dites « cancel » pour l’annuler)",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "En attente de « Hey Claude », puis de votre message (cliquez pour arrêter)",
+  "Hands-free: say \"Hey Claude\", then your message": "Mains libres : dites « Hey Claude », puis votre message",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Réunions : traduire en anglais ce que disent les autres (toute langue ; plus lent, environ 9 s par phrase)"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5101,7 +5119,13 @@
   "Opened: {x}": "Geöffnet: {x}",
   "/: find   Enter opens   Esc closes": "/: suchen   Enter öffnet   Esc schließt",
   "A past chat": "Ein früherer Chat",
-  "Past": "Früher"
+  "Past": "Früher",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "Freihändig an: Sag \"Hey Claude\", dann deine Nachricht. Sie geht bei einer Pause raus.",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "Freihändig an: Sag \"Hey Claude\", dann deine Nachricht. Sie geht bei einer Pause raus. \"cancel\" verwirft sie, \"Claude stop\" stoppt Claude.",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "Höre deine Nachricht: sie geht bei einer Pause raus (\"cancel\" verwirft sie)",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "Wartet auf \"Hey Claude\", dann deine Nachricht (klicken zum Ausschalten)",
+  "Hands-free: say \"Hey Claude\", then your message": "Freihändig: Sag \"Hey Claude\", dann deine Nachricht",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Meetings: Was andere sagen ins Englische übersetzen (jede Sprache; langsamer, etwa 9 s pro Satz)"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6377,7 +6401,13 @@
   "Opened: {x}": "開きました: {x}",
   "/: find   Enter opens   Esc closes": "/: 検索   Enter で開く   Esc で閉じる",
   "A past chat": "過去のチャット",
-  "Past": "過去"
+  "Past": "過去",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "ハンズフリー オン: 「Hey Claude」と言ってからメッセージを話してください。間を置くと送信されます。",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "ハンズフリー オン: 「Hey Claude」と言ってからメッセージを。間を置くと送信。「cancel」で取り消し、「Claude stop」で Claude を停止。",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "メッセージを聞いています: 間を置くと送信（「cancel」で取り消し）",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "「Hey Claude」とメッセージを待っています（クリックでオフ）",
+  "Hands-free: say \"Hey Claude\", then your message": "ハンズフリー: 「Hey Claude」と言ってからメッセージ",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会議: 相手の発言を英語に翻訳（どの言語でも。遅め、1文約9秒）"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7653,7 +7683,13 @@
   "Opened: {x}": "已打开：{x}",
   "/: find   Enter opens   Esc closes": "/：查找   Enter 打开   Esc 关闭",
   "A past chat": "一个过去的聊天",
-  "Past": "过去"
+  "Past": "过去",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "免提已开启：先说“Hey Claude”，再说你的消息。停顿时发送。",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "免提已开启：先说“Hey Claude”，再说消息，停顿时发送。说“cancel”放弃，说“Claude stop”停止 Claude。",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "正在听你的消息：停顿时发送（说“cancel”放弃）",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "正在等待“Hey Claude”，然后是你的消息（点击关闭）",
+  "Hands-free: say \"Hey Claude\", then your message": "免提：先说“Hey Claude”，再说消息",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会议：把别人说的话翻译成英文（任何语言；较慢，每句约 9 秒）"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8929,7 +8965,13 @@
   "Opened: {x}": "खोली गई: {x}",
   "/: find   Enter opens   Esc closes": "/: खोजें   Enter खोलें   Esc बंद",
   "A past chat": "एक पिछली चैट",
-  "Past": "पिछली"
+  "Past": "पिछली",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "हैंड्स-फ़्री चालू: \"Hey Claude\" कहें, फिर अपना संदेश। रुकने पर भेजा जाता है।",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "हैंड्स-फ़्री चालू: \"Hey Claude\" कहें, फिर संदेश। रुकने पर भेजा जाता है। छोड़ने के लिए \"cancel\", Claude रोकने के लिए \"Claude stop\" कहें।",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "आपका संदेश सुन रहा है: रुकने पर भेजा जाता है (छोड़ने के लिए \"cancel\")",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "\"Hey Claude\" और फिर आपके संदेश का इंतज़ार (बंद करने के लिए क्लिक करें)",
+  "Hands-free: say \"Hey Claude\", then your message": "हैंड्स-फ़्री: \"Hey Claude\" कहें, फिर अपना संदेश",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "मीटिंग: दूसरों की बात अंग्रेज़ी में अनुवाद करें (कोई भी भाषा; धीमा, लगभग 9 सेकंड प्रति वाक्य)"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10205,6 +10247,12 @@
   "Opened: {x}": "تم الفتح: {x}",
   "/: find   Enter opens   Esc closes": "/: بحث   Enter فتح   Esc إغلاق",
   "A past chat": "محادثة سابقة",
-  "Past": "سابقة"
+  "Past": "سابقة",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause.": "التحدث الحر قيد التشغيل: قل \"Hey Claude\" ثم رسالتك. تُرسل عندما تتوقف.",
+  "Hands-free on: say \"Hey Claude\", then your message. It is sent when you pause. Say \"cancel\" to drop it, \"Claude stop\" to stop Claude.": "التحدث الحر قيد التشغيل: قل \"Hey Claude\" ثم رسالتك، وتُرسل عند التوقف. قل \"cancel\" لإلغائها و\"Claude stop\" لإيقاف Claude.",
+  "Listening to your message: it is sent when you pause (say \"cancel\" to drop it)": "أستمع إلى رسالتك: تُرسل عند التوقف (قل \"cancel\" لإلغائها)",
+  "Waiting for \"Hey Claude\", then your message (click to turn off)": "بانتظار \"Hey Claude\" ثم رسالتك (انقر للإيقاف)",
+  "Hands-free: say \"Hey Claude\", then your message": "التحدث الحر: قل \"Hey Claude\" ثم رسالتك",
+  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "الاجتماعات: ترجمة ما يقوله الآخرون إلى الإنجليزية (أي لغة؛ أبطأ، نحو 9 ثوانٍ للجملة)"
  }
 }

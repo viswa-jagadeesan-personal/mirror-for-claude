@@ -224,6 +224,27 @@ namespace MiniPlayerHands {
             var ws = new GrammarBuilder(w); ws.AppendDictation();
             e.LoadGrammar(new Grammar(ws) { Name = "wakeSend", Priority = 126 });
         }
+        // Each kept sentence's own sound, for the accurate words (speech.js: Parakeet, 2026-11-13).
+        // "Hey Claude, run the tests" in one breath: only the words after the wake phrase are kept
+        // (by the engine's own word positions), so the better words never start with a misheard
+        // "Hey Claude". Old files are removed as new ones come.
+        public static string AudioDir = Path.Combine(Path.GetTempPath(), "mirror_voice");
+        static int saved = 0;
+        static string Save(RecognitionResult r) {
+            try {
+                if (r == null || r.Audio == null) return "";
+                Directory.CreateDirectory(AudioDir);
+                if (Interlocked.Increment(ref saved) % 20 == 1) {
+                    foreach (var old in Directory.GetFiles(AudioDir, "*.wav")) { try { if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddMinutes(-10)) File.Delete(old); } catch { } }
+                }
+                RecognizedAudio a = r.Audio;
+                string g = r.Grammar == null ? "" : r.Grammar.Name;
+                if (g == "wakeSend" && r.Words.Count > 2) a = r.GetAudioForWordRange(r.Words[2], r.Words[r.Words.Count - 1]);
+                string f = Path.Combine(AudioDir, DateTime.UtcNow.Ticks + "_" + saved + ".wav");
+                using (var fs = new FileStream(f, FileMode.Create)) a.WriteToWaveStream(fs);
+                return f;
+            } catch { return ""; }
+        }
         static bool Keep(RecognitionResult r) {
             if (r == null || r.Text == null || r.Text.Trim() == "") return false;
             string g = r.Grammar == null ? "" : r.Grammar.Name;
@@ -238,8 +259,23 @@ namespace MiniPlayerHands {
                     engine.SetInputToAudioStream(loop.Out, new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
                 } else engine.SetInputToDefaultAudioDevice();
                 engine.SpeechHypothesized += (s, e) => { Partial = e.Result == null ? "" : e.Result.Text; };
-                engine.SpeechRecognized += (s, e) => { Partial = ""; if (Keep(e.Result)) Heard.Enqueue(e.Result.Grammar.Name + "|" + e.Result.Text); };
+                engine.SpeechRecognized += (s, e) => { Partial = ""; if (Keep(e.Result)) Heard.Enqueue(e.Result.Grammar.Name + "|" + e.Result.Text + "|" + Save(e.Result)); };
                 engine.SpeechRecognitionRejected += (s, e) => { Partial = ""; };
+                engine.RecognizeAsync(RecognizeMode.Multiple);
+                return true;
+            } catch (Exception ex) { problem = ex.Message; Dispose(); return false; }
+        }
+        // Tests: the live listener (same events, same saved sound) fed from a sound file instead of
+        // the microphone, as if it was said into it.
+        public bool StartFile(string wav, bool wake) {
+            try {
+                engine = new SpeechRecognitionEngine();
+                Load(engine, wake);
+                engine.SetInputToWaveFile(wav);
+                engine.SpeechHypothesized += (s, e) => { Partial = e.Result == null ? "" : e.Result.Text; };
+                engine.SpeechRecognized += (s, e) => { Partial = ""; if (Keep(e.Result)) Heard.Enqueue(e.Result.Grammar.Name + "|" + e.Result.Text + "|" + Save(e.Result)); };
+                engine.SpeechRecognitionRejected += (s, e) => { Partial = ""; };
+                engine.RecognizeCompleted += (s, e) => { Partial = ""; };
                 engine.RecognizeAsync(RecognizeMode.Multiple);
                 return true;
             } catch (Exception ex) { problem = ex.Message; Dispose(); return false; }
@@ -335,13 +371,13 @@ $handsSync = {
         if ($e.Start($false)) { $script:handsMic = $e; & $featNote 'hands: microphone listening' }
         else { & $featNote "hands: microphone could not start: $($e.Problem)"; & $say "The microphone could not start: $($e.Problem)" }
     }
-    elseif (-not $wantMic -and $script:handsMic) { $script:handsMic.Dispose(); $script:handsMic = $null; $script:handsBuf = ''; & $featNote 'hands: microphone off' }
+    elseif (-not $wantMic -and $script:handsMic) { $script:handsMic.Dispose(); $script:handsMic = $null; $script:handsBuf = ''; $script:handsJobs.mic.Clear(); $script:handsJobs.you.Clear(); & $featNote 'hands: microphone off' }
     if ($wantSys -and -not $script:handsSys) {
         $e = New-Object MiniPlayerHands.Ear
         if ($e.Start($true)) { $script:handsSys = $e; & $featNote 'hands: computer sound listening' }
         else { & $featNote "hands: computer sound could not start: $($e.Problem)"; & $say "Listening to the computer's sound could not start: $($e.Problem)" }
     }
-    elseif (-not $wantSys -and $script:handsSys) { $script:handsSys.Dispose(); $script:handsSys = $null; $script:handsSysBuf = ''; & $featNote 'hands: computer sound off' }
+    elseif (-not $wantSys -and $script:handsSys) { $script:handsSys.Dispose(); $script:handsSys = $null; $script:handsSysBuf = ''; $script:handsJobs.sys.Clear(); & $featNote 'hands: computer sound off' }
     try { & $handsShowState } catch { }
 }
 
@@ -367,9 +403,14 @@ $handsShowState = {
     if (-not $script:handsButton) { return }
     $conv = [System.Windows.Media.BrushConverter]::new()
     $grey = '#FF989898'; $red = '#FFC74E39'; $orange = '#FFD97757'
-    $hb = if ($script:handsFreeOn -and $script:handsMic) { $red } elseif ($script:handsMic -and $script:featCfg.wakeWord -and -not $script:meet) { $orange } else { $grey }
+    # Like "Hey Google" (2026-11-13): orange = waiting for "Hey Claude" (nothing else is used),
+    # red = taking your message after it (sent when you pause), grey = off.
+    $taking = (Get-Date) -lt $script:handsArmed -or [bool]$script:handsBuf
+    $waiting = $script:handsMic -and ($script:handsFreeOn -or $script:featCfg.wakeWord) -and -not $script:meet
+    $hb = if ($waiting -and $taking) { $red } elseif ($waiting) { $orange } else { $grey }
     $script:handsButton.Tag.Stroke = $conv.ConvertFrom($hb)
-    $script:handsButton.ToolTip = $(if ($hb -eq $red) { 'Hands-free is on: just talk, your words are sent when you pause (click to stop)' } elseif ($hb -eq $orange) { 'Listening for "Hey Claude" (click for hands-free talking)' } else { 'Hands-free talking: just talk, sent when you pause' })
+    $script:handsButton.ToolTip = $(if ($hb -eq $red) { 'Listening to your message: it is sent when you pause (say "cancel" to drop it)' } elseif ($hb -eq $orange) { 'Waiting for "Hey Claude", then your message (click to turn off)' } else { 'Hands-free: say "Hey Claude", then your message' })
+    $script:handsTakingShown = $taking
     $script:meetButton.Tag.Stroke = $conv.ConvertFrom($(if ($script:meet) { $red } else { $grey }))
     $script:meetButton.ToolTip = $(if ($script:meet) { 'Meeting is on: captions and answers (click to end, Ctrl+Alt+L)' } else { 'Meeting: captions, answers to questions, summary (Ctrl+Alt+L)' })
 }
@@ -387,9 +428,46 @@ catch { & $featNote "hands buttons: $_" }
 $handsToggle = {
     $script:handsFreeOn = -not $script:handsFreeOn
     & $handsSync
-    if ($script:handsFreeOn -and $script:handsMic) { & $say 'Hands-free on: just talk. Your words are sent when you pause. Say "cancel" to drop them, "Claude stop" to stop Claude.' }
+    if ($script:handsFreeOn -and $script:handsMic) { & $say 'Hands-free on: say "Hey Claude", then your message. It is sent when you pause. Say "cancel" to drop it, "Claude stop" to stop Claude.' }
     elseif (-not $script:handsFreeOn) { & $say $(if ($script:featCfg.wakeWord) { 'Hands-free off. Still listening for "Hey Claude".' } else { 'Hands-free off.' }) }
 }
+
+# ---------------------------------------------------------------- the accurate words (2026-11-13)
+# Windows' engine finds where a sentence starts and ends and hears "Hey Claude"; the words
+# themselves come from speech.js (Parakeet v3: 7.7% word errors in noise against Windows' and
+# Whisper base's much higher, measured on this laptop), ~1.3 s a sentence, in the background.
+# Jobs per source: 'mic' (your message), 'you' and 'sys' (meeting captions).
+$script:handsJobs = @{ mic = New-Object System.Collections.ArrayList; you = New-Object System.Collections.ArrayList; sys = New-Object System.Collections.ArrayList }
+$handsJobStart = {
+    param([string]$src, [string]$roughText, [string]$wav, [bool]$translate, [bool]$wake)
+    $job = @{ rough = $roughText; best = $null; done = $false; at = Get-Date; proc = $null; wake = $wake }
+    if ($wav -and (Test-Path $wav) -and $script:smartNode -and -not $env:MIRROR_NO_SPEECH) {
+        try {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $script:smartNode
+            $psi.Arguments = '"' + (Join-Path $dir 'speech.js') + '" "' + $wav + '" --json' + $(if ($translate) { ' --translate' } else { '' })
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
+            $job.proc = [System.Diagnostics.Process]::Start($psi)
+        } catch { $job.best = $roughText; $job.done = $true }
+    } else { $job.best = $roughText; $job.done = $true }
+    [void]$script:handsJobs[$src].Add($job)
+}
+$handsJobPoll = {
+    foreach ($src in 'mic', 'you', 'sys') {
+        foreach ($j in $script:handsJobs[$src]) {
+            if ($j.done) { continue }
+            if ($j.proc.HasExited) {
+                $r = $null; try { $r = $j.proc.StandardOutput.ReadToEnd() | ConvertFrom-Json } catch { }
+                $t = if ($r -and $r.ok -and "$($r.text)".Trim()) { "$($r.text)".Trim() } else { $j.rough }
+                if ($j.wake) { $t = ($t -replace $handsWakeRx, '').Trim() }
+                $j.best = $t; $j.done = $true; $j.ms = if ($r) { $r.ms } else { 0 }
+            }
+            elseif (((Get-Date) - $j.at).TotalSeconds -gt 15) { try { $j.proc.Kill() } catch { }; $j.best = $j.rough; $j.done = $true }
+        }
+    }
+}
+$handsJobText = { param([string]$src) ((@($script:handsJobs[$src]) | ForEach-Object { if ($_.done) { $_.best } else { $_.rough } }) -join ' ').Trim() }
+$handsJobsDone = { param([string]$src) -not (@($script:handsJobs[$src]) | Where-Object { -not $_.done }) }
 
 # A spoken message is ready: run the command, or queue the text to send.
 $handsSendSpoken = {
@@ -477,7 +555,7 @@ $handsMeetOpen = {
             & $handsSync
         })
     $u.StopIt.Add_Click({ $script:meet.win.Close() })
-    $w.Add_Closed({ $script:meet = $null; $script:handsSysBuf = ''; & $handsSync; & $featNote 'hands: meeting ended' })
+    $w.Add_Closed({ $script:meet = $null; $script:handsSysBuf = ''; $script:handsJobs.sys.Clear(); $script:handsJobs.you.Clear(); & $handsSync; & $featNote 'hands: meeting ended' })
     try { $w.Left = [Math]::Max(0, $window.Left - $w.Width - 8); $w.Top = $window.Top } catch { }
     $w.Show()
     & $handsSync
@@ -522,41 +600,45 @@ $handsTick = {
     # Microphone.
     while ($script:handsMic -and $script:handsMic.Heard.TryDequeue([ref]$h)) {
         if ($muted) { continue }
-        $g, $text = $h -split '\|', 2
+        $g, $text, $wav = $h -split '\|', 3
         $wake = $g -in 'wake', 'wakeSend' -or $text -match $handsWakeRx
         $rest = ($text -replace $handsWakeRx, '').Trim()
-        if ($script:meet) {
-            if ($wake -and $rest) { & $handsSendSpoken $rest }
-            elseif ($wake) { $script:handsArmed = $now.AddSeconds($handsWakeWait); & $say 'Listening... say your message.' }
-            elseif ($now -lt $script:handsArmed) { $script:handsBuf = "$($script:handsBuf) $text".Trim(); $script:handsAt = $now }
-            else {
-                $note = & $handsNoteOf $text
-                if ($note) { & $handsCaption 'NOTE' $note } else { & $handsCaption 'You' $text }
-            }
-            continue
-        }
-        if ($script:handsFreeOn) { $script:handsBuf = "$($script:handsBuf) $rest".Trim(); $script:handsAt = $now }
-        elseif ($script:featCfg.wakeWord) {
-            if ($wake -and $rest) { $script:handsBuf = $rest; $script:handsAt = $now; $script:handsArmed = $now.AddSeconds($handsWakeWait) }
-            elseif ($wake) { $script:handsArmed = $now.AddSeconds($handsWakeWait); [System.Media.SystemSounds]::Asterisk.Play(); & $say 'Listening... say your message.' }
-            elseif ($now -lt $script:handsArmed) { $script:handsBuf = "$($script:handsBuf) $text".Trim(); $script:handsAt = $now }
-        }
-        if ($script:handsBuf) { $ui.MessageInput.Text = $script:handsBuf; $ui.MessageInput.CaretIndex = $ui.MessageInput.Text.Length }
+        $armed = $now -lt $script:handsArmed
+        # Like "Hey Google": only "Hey Claude ..." and what follows within a few seconds is used,
+        # in hands-free and with the wake word setting alike; nothing else you say goes anywhere.
+        # (In one breath the saved sound already starts after the wake words.)
+        if ($wake -and $rest) { & $handsJobStart 'mic' $rest $wav $false ($g -ne 'wakeSend'); $script:handsAt = $now; $script:handsArmed = $now.AddSeconds($handsWakeWait) }
+        elseif ($wake) { $script:handsArmed = $now.AddSeconds($handsWakeWait); [System.Media.SystemSounds]::Asterisk.Play(); & $say 'Listening... say your message.' }
+        elseif ($armed) { & $handsJobStart 'mic' $text $wav $false $false; $script:handsAt = $now; $script:handsArmed = $now.AddSeconds($handsWakeWait) }
+        elseif ($script:meet) { & $handsJobStart 'you' $text $wav $false $false }
     }
-    # Computer's sound (meeting).
+    # Computer's sound (meeting): the words of the other side, translated into English when asked.
     while ($script:handsSys -and $script:handsSys.Heard.TryDequeue([ref]$h)) {
         if ($muted) { continue }
-        $script:handsSysBuf = "$($script:handsSysBuf) $(($h -split '\|', 2)[1])".Trim(); $script:handsSysAt = $now
+        $g, $text, $wav = $h -split '\|', 3
+        & $handsJobStart 'sys' $text $wav ([bool]$script:featCfg.meetingTranslate) $false; $script:handsSysAt = $now
     }
+    & $handsJobPoll
+    $script:handsBuf = & $handsJobText 'mic'
+    if ($script:handsBuf -and $ui.MessageInput.Text -ne $script:handsBuf) { $ui.MessageInput.Text = $script:handsBuf; $ui.MessageInput.CaretIndex = $ui.MessageInput.Text.Length }
+    if ([bool]((Get-Date) -lt $script:handsArmed -or $script:handsBuf) -ne [bool]$script:handsTakingShown) { & $handsShowState }
     $micPartial = if ($script:handsMic) { "$($script:handsMic.Partial)" } else { '' }
     $sysPartial = if ($script:handsSys) { "$($script:handsSys.Partial)" } else { '' }
-    # A pause ends the spoken message.
-    if ($script:handsBuf -and -not $micPartial -and ($now - $script:handsAt).TotalSeconds -ge $handsPause) {
-        $text = $script:handsBuf; $script:handsBuf = ''; $script:handsArmed = [datetime]::MinValue
+    # Your own words in a meeting: a caption each, as soon as their accurate words are there.
+    while ($script:handsJobs.you.Count -and $script:handsJobs.you[0].done) {
+        $t = "$($script:handsJobs.you[0].best)"; $script:handsJobs.you.RemoveAt(0)
+        if ($t) { $note = & $handsNoteOf $t; if ($note) { & $handsCaption 'NOTE' $note } else { & $handsCaption 'You' $t } }
+    }
+    # A pause ends the spoken message (once its accurate words are in, or 6 s later at most).
+    $micDone = & $handsJobsDone 'mic'
+    if ($script:handsBuf -and -not $micPartial -and ($now - $script:handsAt).TotalSeconds -ge $handsPause -and ($micDone -or ($now - $script:handsAt).TotalSeconds -ge $handsPause + 6)) {
+        $text = $script:handsBuf; $script:handsBuf = ''; $script:handsJobs.mic.Clear(); $script:handsArmed = [datetime]::MinValue
+        & $handsShowState
         & $handsSendSpoken $text
     }
-    if ($script:handsSysBuf -and -not $sysPartial -and ($now - $script:handsSysAt).TotalSeconds -ge $handsSysPause) {
-        $text = $script:handsSysBuf; $script:handsSysBuf = ''
+    $sysBuf = & $handsJobText 'sys'
+    if ($sysBuf -and -not $sysPartial -and ($now - $script:handsSysAt).TotalSeconds -ge $handsSysPause -and ((& $handsJobsDone 'sys') -or ($now - $script:handsSysAt).TotalSeconds -ge $handsSysPause + 12)) {
+        $text = $sysBuf; $script:handsJobs.sys.Clear()
         & $handsCaption 'Them' $text
         if ($script:meet -and $script:featCfg.meetingAnswers -and (& $handsIsQuestion $text)) { & $featNote "hands: question heard '$text'"; & $handsAsk (& $handsQuestionPrompt $text) }
     }

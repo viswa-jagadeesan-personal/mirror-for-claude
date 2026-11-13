@@ -87,10 +87,16 @@ function addonAlive() {
     });
   } catch { return false; }
 }
-function state() {
+// The live chat list, read again when older than 0.4 s. Every action uses it fresh (2026-11-13:
+// with no page connected it was never read, so Delete took a WORKING chat for a past one).
+function freshChats() {
   if (Date.now() - lastScan > 400) { try { chats = scanner.scan(); } catch { chats = []; } lastScan = Date.now(); }
   // A past chat opened from Past chats (older than the live list): kept beside it while followed.
   if (pastOpen && pinned === pastOpen.path && !chats.some((c) => c.path === pastOpen.path)) chats = [...chats, pastOpen];
+  return chats;
+}
+function state() {
+  freshChats();
   let mine = pinned ? chats.find((c) => c.path === pinned) : null;
   if (pinned && !mine) pinned = '';
   if (!mine) mine = chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0] || null;
@@ -979,6 +985,7 @@ async function main() {
     if (req.method === 'POST') {
       // A header of our own: other web pages cannot send it without asking first.
       if (!req.headers['x-mirror-key']) return sendJson(403, { error: 'missing header' });
+      freshChats();   // every action works on the chats as they are now, also with no page open
       let body = '';
       // A picture or file sent with a message may be big; everything else is small.
       const most = u.pathname === '/attach' ? 28e6 : 200000;

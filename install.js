@@ -28,7 +28,24 @@ const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
 const folder = __dirname;
-const configDir = path.resolve(opt('--config', process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')));
+// --hook-runs: the check's helper. Runs every hook at the same time and prints how each ended
+// (one after another they took ~480 ms of every check, 2026-11-13).
+if (args[0] === '--hook-runs') {
+  let inp = ''; process.stdin.on('data', (d) => { inp += d; }).on('end', () => {
+    const jobs = JSON.parse(inp || '[]'); const out = new Array(jobs.length); let left = jobs.length;
+    if (!left) return process.stdout.write('[]');
+    jobs.forEach((j, i) => {
+      const p = require('child_process').spawn(process.execPath, [j.file], { windowsHide: true, env: process.env });
+      let so = ''; let se = ''; const t = setTimeout(() => p.kill(), 10000);
+      p.stdout.on('data', (d) => { so += d; }); p.stderr.on('data', (d) => { se += d; });
+      const fin = (status, err) => { if (out[i]) return; clearTimeout(t); out[i] = { status, stdout: so, stderr: se || (err ? err.message : '') }; if (--left === 0) process.stdout.write(JSON.stringify(out)); };
+      p.on('error', (e) => fin(null, e)); p.on('close', (c) => fin(c));
+      p.stdin.on('error', () => {}); p.stdin.end(JSON.stringify(j.input));
+    });
+  });
+  return;
+}
+const configDir =path.resolve(opt('--config', process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')));
 const settingsFile = path.join(configDir, 'settings.json');
 const noteFile = path.join(configDir, 'mirror-for-claude.json');
 const dryRun = has('--dry-run');
@@ -66,8 +83,7 @@ const OUR_FILES = HOOKS.map((h) => h.file);
 const isOurs = (command) => OUR_FILES.some((f) => new RegExp(`[\\\\/"']${f.replace('.', '\\.')}"?\\s*$`).test(String(command || '')));
 // "node" when it is on the PATH Claude Code will see; else the full path.
 function nodeCommand() {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0 && r.stdout.trim() ? 'node' : `"${slash(process.execPath)}"`;
+  return require('./which.js')('node').length ? 'node' : `"${slash(process.execPath)}"`;
 }
 const hookCommand = (file, node) => `${node} "${slash(path.join(folder, file))}"`;
 
@@ -200,9 +216,7 @@ function editors() {
 }
 function findCli(cli) {
   if (!cli) return '';
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cli], { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) return '';
-  return r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  return require('./which.js')(cli)
     .sort((a, b) => Number(/\.cmd$/i.test(b)) - Number(/\.cmd$/i.test(a)))[0] || '';
 }
 function runCli(cli, cliArgs) {
@@ -299,8 +313,17 @@ function check() {
   if (!process.env.MIRROR_NO_UPDATE_CHECK) {
     const repo = String((product.repository && product.repository.url) || '').replace(/^git\+/, '').replace(/\.git$/, '');
     const raw = repo.replace('https://github.com/', 'https://raw.githubusercontent.com/') + '/main/package.json';
-    const r = repo ? spawnSync(process.execPath, ['-e', `fetch(${JSON.stringify(raw)}, { signal: AbortSignal.timeout(5000) }).then((x) => x.ok ? x.json() : null).then((p) => console.log(p && p.version || '')).catch(() => console.log(''))`], { encoding: 'utf8', timeout: 8000, windowsHide: true }) : { stdout: '' };
-    const latest = String(r.stdout || '').trim();
+    // The answer is kept for 6 h (1 h when GitHub could not be asked): asking took ~450 ms of
+    // every check (the Tools' Check button took 1 s, 2026-11-13).
+    const memo = path.join(folder, 'bridge', 'update_check.json');
+    let kept = null; try { kept = JSON.parse(fs.readFileSync(memo, 'utf8')); } catch {}
+    let latest;
+    if (kept && kept.repo === raw && Date.now() - kept.at < (kept.latest ? 6 : 1) * 3600e3 && Date.now() >= kept.at) latest = kept.latest;
+    else {
+      const r = repo ? spawnSync(process.execPath, ['-e', `fetch(${JSON.stringify(raw)}, { signal: AbortSignal.timeout(5000) }).then((x) => x.ok ? x.json() : null).then((p) => console.log(p && p.version || '')).catch(() => console.log(''))`], { encoding: 'utf8', timeout: 8000, windowsHide: true }) : { stdout: '' };
+      latest = String(r.stdout || '').trim();
+      try { fs.mkdirSync(path.dirname(memo), { recursive: true }); fs.writeFileSync(memo, JSON.stringify({ repo: raw, at: Date.now(), latest })); } catch {}
+    }
     const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
     if (!latest) line('warn', 'could not check for a newer version (offline, or the repository is private)');
     else if (newer(latest, product.version || '0.0.0')) line('warn', `a newer version ${latest} is out (this is ${product.version})`, 'git pull, then node install.js');
@@ -329,9 +352,11 @@ function check() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-check-'));
   try {
     const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' }, StopFailure: { session_id: 'check', hook_event_name: 'StopFailure', error: 'unknown' }, PreToolUse: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PreToolUse' }, UserPromptSubmit: { session_id: 'check', hook_event_name: 'UserPromptSubmit', prompt: 'check', cwd: '' } };
-    for (const h of HOOKS) {
-      const input = h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event];
-      const r = spawnSync(process.execPath, [path.join(folder, h.file)], { input: JSON.stringify(input), encoding: 'utf8', timeout: 10000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
+    const jobs = HOOKS.map((h) => ({ file: path.join(folder, h.file), input: h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event] }));
+    const all = spawnSync(process.execPath, [__filename, '--hook-runs'], { input: JSON.stringify(jobs), encoding: 'utf8', timeout: 20000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
+    let ran = []; try { ran = JSON.parse(all.stdout); } catch {}
+    for (const [i, h] of HOOKS.entries()) {
+      const r = ran[i] || { status: null, stdout: '', stderr: String(all.stderr || all.error || 'the hooks could not be started') };
       line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
     }
   } finally {

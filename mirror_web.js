@@ -988,6 +988,9 @@ async function main() {
       // A header of our own: other web pages cannot send it without asking first.
       if (!req.headers['x-mirror-key']) return sendJson(403, { error: 'missing header' });
       freshChats();   // every action works on the chats as they are now, also with no page open
+      // When the action is answered, every page gets the new picture at once (following a chat,
+      // a setting, a deleted chat ...), not at the next quarter second.
+      res.once('finish', () => { lastScan = 0; if (kickAll) kickAll(); });
       let body = '';
       // A picture or file sent with a message may be big; everything else is small.
       const most = u.pathname === '/attach' ? 28e6 : 200000;

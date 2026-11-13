@@ -35,8 +35,7 @@ const dim = (s) => paint('2', s);
 
 // ---------------------------------------------------------------- what is there
 function onPath(cmd) {
-  const r = spawnSync(win ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0 ? String(r.stdout).split(/\r?\n/)[0].trim() : '';
+  return require('./which.js')(cmd)[0] || '';   // the PATH itself: ~1-15 ms (where / which took ~70 ms)
 }
 function editorFound() {
   const homes = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.vscode-oss'].map((d) => path.join(os.homedir(), d, 'extensions'));

@@ -403,6 +403,21 @@ $chatsRow = {
     $g
 }
 
+# A row is reused while nothing it shows has changed: building one costs ~30 ms of PowerShell
+# work, so opening the list or following a chat rebuilt every row (150-300 ms, 2026-11-13).
+$script:chatsRowCache = @{}
+$chatsRowCached = {
+    param($chat, $mine)
+    $helpers = (@($chat.helpers | Where-Object { $_ }) | ForEach-Object { "$($_.kind):$($_.text)" }) -join ';'
+    $key = "$($chat.path)|$($chat.title)|$($chat.project)|$($chat.agent)|$($chat.activity)|$($chat.state)|$($chat.tag)|$($chat.cwd)|$([bool]$mine)|$([bool]$live.pinned)|$([bool]$chat.sample)|$($script:featCfg.language)|$helpers"
+    $row = $script:chatsRowCache[$key]
+    if ($row) { if ($row.Parent) { try { $row.Parent.Children.Remove($row) } catch { } }; return $row }
+    $row = & $chatsRow $chat $mine
+    if ($script:chatsRowCache.Count -gt 200) { $script:chatsRowCache.Clear() }
+    $script:chatsRowCache[$key] = $row
+    $row
+}
+
 $chatsHeader = {
     param($text, $buttons)
     $d = New-Object System.Windows.Controls.DockPanel
@@ -501,7 +516,7 @@ $chatsRender = {
             $g = if ($c.pinned) { Tr 'Pinned' } else { "$($c.project)" }
             if ($g -ne $lastGroup) { $gh = & $featText "$g".ToUpper() 10.5 '#FF777777'; $gh.Margin = '20,6,0,1'; [void]$chatsStack.Children.Add($gh); $lastGroup = $g }
         }
-        [void]$chatsStack.Children.Add((& $chatsRow $c (& $chatsIsMine $c)))
+        [void]$chatsStack.Children.Add((& $chatsRowCached $c (& $chatsIsMine $c)))
         # Your colour mark, note and pin (chat_names.js, Phase 9).
         if ($c.note -or $c.colorHex -or $c.pinned) {
             $ln = New-Object System.Windows.Controls.StackPanel; $ln.Orientation = 'Horizontal'; $ln.Margin = '20,0,0,3'

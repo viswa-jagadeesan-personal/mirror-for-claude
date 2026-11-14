@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
         tryingOthers = true;
         final String failed = shown;
         new Thread(() -> {
-            String other = Store.firstWorking(this, 4000);
+            String other = Store.firstWorking(this, 1500);
             runOnUiThread(() -> {
                 tryingOthers = false;
                 if (isFinishing() || web == null || onSetup) return;
@@ -272,18 +272,14 @@ public class MainActivity extends Activity {
             + "<p>The player opens here by itself as soon as your computer answers (" + (host == null ? "" : host.replace("<", "")) + ").</p>"
             + "<p>If it does not: wake the computer, check this phone is on the same Wi-Fi, and keep the player running there. Tip: in the player's phone window tick <b>Start when this computer starts</b>, then it is always ready.</p>"
             + (games ? "<button class=main id=games onclick='ClaudeRemoteApp.games()'>Play a game while you wait</button><br>" : "")
-            + "<button" + (games ? "" : " class=main") + " onclick='location.href=\"" + shown.replace("\"", "") + "\"'>Try now</button>"
+            + "<button" + (games ? "" : " class=main") + " id=trynow onclick='this.textContent=\"Checking…\";ClaudeRemoteApp.tryNow()'>Try now</button>"
             + "<button onclick='ClaudeRemoteApp.setup()'>Change link</button>"
             + "<button onclick='ClaudeRemoteApp.logout()'>Log out</button></body>", "text/html", "utf-8", null);
         if (waiting) return;
         waiting = true;
+        // Checked every 0.4 s, every address at once (2026-11-15; was one by one every ~4.5 s).
         new Thread(() -> {
-            String back = null;
-            while (waiting && !isFinishing() && back == null) {
-                back = Store.firstWorking(this, 2500);
-                if (back == null) sleep(2000);
-            }
-            final String link = back;
+            final String link = Store.waitWorking(this, () -> waiting && !isFinishing());
             runOnUiThread(() -> {
                 waiting = false;
                 // Playing: the game itself offers the way back (no jump out of a round).
@@ -340,6 +336,18 @@ public class MainActivity extends Activity {
                 catch (Exception e) { return; }
                 if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
             }, "claude-remote-games").start();
+        }
+        /** "Try now" on the waiting screen: one quick look at every address; opens the player the
+         *  moment one answers (before, it reloaded the page, which waited for the network's time-out). */
+        @JavascriptInterface public void tryNow() {
+            new Thread(() -> {
+                String ok = Store.firstWorking(MainActivity.this, 1500);
+                runOnUiThread(() -> {
+                    if (isFinishing() || web == null || onSetup) return;
+                    if (ok != null) { waiting = false; if (!ok.equals(Store.link(MainActivity.this))) Store.setLink(MainActivity.this, ok); AlertService.restart(MainActivity.this); open(ok); }
+                    else { web.evaluateJavascript("(function(b){if(b)b.textContent='Try now'})(document.getElementById('trynow'))", null); Toast.makeText(MainActivity.this, "Your computer is not answering yet. This opens by itself the moment it does.", Toast.LENGTH_SHORT).show(); }
+                });
+            }, "claude-remote-try").start();
         }
         @JavascriptInterface public boolean hasGames() { return gamesFile().length() > 1000; }
         @JavascriptInterface public void games() { runOnUiThread(MainActivity.this::playGames); }
@@ -405,7 +413,7 @@ public class MainActivity extends Activity {
         say(null);
         if (again != null) { again.setEnabled(false); again.setText("Connecting…"); }
         new Thread(() -> {
-            String ok = Store.firstWorking(this, 6000);
+            String ok = Store.firstWorking(this, 3000);
             runOnUiThread(() -> {
                 if (again != null) { again.setEnabled(true); again.setText(againLabel()); }
                 if (ok == null) {

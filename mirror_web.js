@@ -980,6 +980,9 @@ async function main() {
       try { req.socket.setNoDelay(true); } catch {}
       // game: the mini games' own stream; it does not count as an open player (it cannot answer questions).
       const client = { res, last: '', via, ua: String(req.headers['user-agent'] || '').slice(0, 60), light: u.pathname === '/alerts', game: u.searchParams.get('game') === '1' };
+      // retry: after a drop the browser tries again every 0.3 s (its own default is ~3 s), so a
+      // restarted player is back on the phone within a fraction of a second (2026-11-15).
+      res.write('retry: 300\n\n');
       clients.add(client); alive();
       req.on('close', () => { clients.delete(client); if (!clients.size) lastClientLeft = Date.now(); });
       return push(client);
@@ -1190,7 +1193,8 @@ async function main() {
   // invisible to the page), so a phone notices a dead link (Wi-Fi slept, computer gone)
   // within ~15 s and opens it again by itself. The app's light /alerts stream keeps the ping.
   let beats = 0;
-  setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 3 === 0) c.res.write(': ping\n\n'); } }, 5000);
+  // A beat every 2 s (was 5): the page notices a link that died without closing within ~5 s.
+  setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 7 === 0) c.res.write(': ping\n\n'); } }, 2000);
   setInterval(alive, 1000);
   // Has this computer got the internet (Claude needs it)? One short connection to Claude's
   // servers every 15 s while a window is open; the players show "No internet - play a game".

@@ -50,7 +50,9 @@
   --track: #6F6F6F; --usage: #F38518; --failed: #FF8A80; --pill-failed: #000; --listedge: #6FC3DF;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+/* touch-action: manipulation = no double-tap zoom, so a tap is a click at once (2026-11-15: every
+   tap on the phone waited 300 ms for a possible second tap; pinch zoom still works). */
+html, body { margin: 0; height: 100%; touch-action: manipulation; }
 body { background: var(--bg); color: var(--text); font: 13px/normal -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
@@ -467,8 +469,13 @@ function toast(text) { const t = $('toast'); t.textContent = text; t.classList.a
 async function post(path, body) {
   try {
     const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}) });
-    return await r.json();
-  } catch (e) { return { ok: false, error: 'The player has stopped. Start it again.' }; }
+    const j = await r.json();
+    // The live link is down or stale (phone woke, Wi-Fi changed, player restarted): the tap must
+    // still show at once (2026-11-15: a chat tap "did nothing" until the link came back, so people
+    // tapped again). The new picture is read right away and the link opened again.
+    if (typeof linkHealthy === 'function' && !linkHealthy()) { refreshNow(); wake(); }
+    return j;
+  } catch (e) { if (typeof wake === 'function') wake(); return { ok: false, error: 'The player has stopped. Start it again.' }; }
 }
 
 // ------------------------------------------------ small, safe Markdown (text is escaped first)
@@ -1077,22 +1084,47 @@ function connect() {
 let es = null, lastBeat = Date.now();
 function openStream() {
   try { if (es) es.close(); } catch {}
-  lastBeat = Date.now();
+  lastBeat = Date.now(); openStream.at = Date.now();
   es = new EventSource('/events?t=' + encodeURIComponent(key));
   // Fixes itself quietly, with one line when the link came back after a real drop (Phase 4).
   const on = () => { lastBeat = Date.now(); if ($('conn').classList.contains('off') && openStream.lost && Date.now() - openStream.lost > 5000) toast(t('Connected again: everything is up to date.')); openStream.lost = 0; $('conn').classList.remove('off'); $('conn').title = t('Connected'); };
   es.onopen = on;
   es.addEventListener('beat', on);
   es.onmessage = (e) => { on(); try { apply(JSON.parse(e.data)); } catch (err) { console.error('mirror apply failed: ' + (err && err.stack || err)); } };
-  es.onerror = () => { if (!openStream.lost) openStream.lost = Date.now(); $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
+  es.onerror = () => { if (!openStream.lost) openStream.lost = Date.now(); probe(); $('conn').classList.add('off'); $('conn').title = t('Not connected: the player has stopped'); };
 }
+// The server beats every 2 s; quiet for 5.5 s = the link is dead even if it looks open.
+function linkHealthy() { return !!(es && es.readyState === 1 && Date.now() - lastBeat < 5500); }
+function refreshNow() { return fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.ok ? r.json() : null).then((s) => { if (s) apply(s); }).catch(() => {}); }
 function wake() {
-  if (es && es.readyState === 1 && Date.now() - lastBeat < 8000) return;
-  fetch('/state?t=' + encodeURIComponent(key)).then((r) => r.ok ? r.json() : null).then((s) => { if (s) apply(s); }).catch(() => {});
+  if (linkHealthy()) return;
+  refreshNow();
   openStream();
+  probe();
+}
+// While the link is down: a short "are you there?" every 0.25 s (every 2 s after 30 s), each with its
+// own 0.7 s limit, and the live link opened again the moment one is answered. On a home Wi-Fi the
+// computer's firewall DROPS calls to a stopped player, so the browser's own retry hung for seconds
+// after the player was back (2026-11-15: "it takes several clicks to connect again").
+function probe() {
+  if (probe.on) return;
+  probe.on = true;
+  const since = Date.now();
+  const tick = () => {
+    if (linkHealthy()) { probe.on = false; return; }
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = setTimeout(() => { if (ac) ac.abort(); }, 700);
+    fetch('/ping?t=' + encodeURIComponent(key), { cache: 'no-store', signal: ac ? ac.signal : undefined }).then((r) => {
+      clearTimeout(tm);
+      // A link opened a moment ago may still be on its way: not cut off and opened again.
+      if (r.ok && !linkHealthy() && !(es && es.readyState === 0 && Date.now() - (openStream.at || 0) < 1500)) { refreshNow(); openStream(); }
+    }).catch(() => clearTimeout(tm));
+    setTimeout(tick, Date.now() - since > 30000 ? 2000 : 250);
+  };
+  tick();
 }
 window.mirrorWake = wake;
-setInterval(() => { if (!es || es.readyState === 2 || Date.now() - lastBeat > 15000) wake(); }, 3000);
+setInterval(() => { if (!es || es.readyState === 2 || Date.now() - lastBeat > 5500) wake(); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 window.addEventListener('online', wake);
 window.addEventListener('pageshow', wake);

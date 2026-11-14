@@ -107,18 +107,59 @@ final class Store {
         finally { if (h != null) h.disconnect(); }
     }
 
-    /** The first kept address that answers (the current one first), or null. Not on the main thread. */
-    static String firstWorking(Context c, int timeoutMs) {
+    /** Every kept address, the one in use first. */
+    static java.util.ArrayList<String> order(Context c) {
         String cur = link(c);
         java.util.ArrayList<String> order = new java.util.ArrayList<>();
         if (valid(cur)) order.add(cur);
         for (String l : links(c)) if (!order.contains(l)) order.add(l);
-        for (String l : order) if (ping(l, timeoutMs) == 200) return l;
+        return order;
+    }
+
+    // Asked side by side (2026-11-15): one by one, every address that was gone (an old Wi-Fi
+    // address, a closed tunnel; Windows' firewall drops such calls, so each waits its full time)
+    // held up the one that answers; reconnecting took several taps and seconds.
+    private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newCachedThreadPool();
+
+    /** The kept address that answers first, or null after timeoutMs. All asked at once. Not on the main thread. */
+    static String firstWorking(Context c, int timeoutMs) {
+        java.util.ArrayList<String> order = order(c);
+        if (!order.isEmpty()) {
+            java.util.concurrent.CompletionService<String> cs = new java.util.concurrent.ExecutorCompletionService<>(POOL);
+            for (String l : order) cs.submit(() -> ping(l, timeoutMs) == 200 ? l : null);
+            long end = System.currentTimeMillis() + timeoutMs + 300;
+            try {
+                for (int i = 0; i < order.size(); i++) {
+                    java.util.concurrent.Future<String> f = cs.poll(Math.max(1, end - System.currentTimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (f == null) break;
+                    String r = f.get();
+                    if (r != null) return r;
+                }
+            } catch (Exception ignored) {}
+        }
         // The computer's Wi-Fi address may have changed (the router gave it a new one): look for
         // the same player (same door, same key) on this Wi-Fi. Kept, so no new QR scan is needed.
         String found = findOnWifi(c, 700);
         if (found != null) { setLink(c, found); return found; }
         return null;
+    }
+
+    interface Go { boolean go(); }
+
+    /** Waits for the computer: every address asked again every 0.4 s, the calls overlapping (one
+     *  waiting for its time-out holds nothing up). The first that answers, or null once go() is false. */
+    static String waitWorking(Context c, Go go) {
+        final java.util.concurrent.atomic.AtomicReference<String> found = new java.util.concurrent.atomic.AtomicReference<>();
+        long wifi = 0;
+        while (go.go() && found.get() == null) {
+            for (String l : order(c)) POOL.execute(() -> { if (found.get() == null && ping(l, 1500) == 200) found.compareAndSet(null, l); });
+            if (System.currentTimeMillis() - wifi > 15000) {
+                wifi = System.currentTimeMillis();
+                POOL.execute(() -> { String w = findOnWifi(c, 700); if (w != null) { setLink(c, w); found.compareAndSet(null, w); } });
+            }
+            for (int i = 0; i < 8 && found.get() == null && go.go(); i++) { try { Thread.sleep(50); } catch (InterruptedException e) { return found.get(); } }
+        }
+        return found.get();
     }
 
     private static final java.util.regex.Pattern PRIVATE = java.util.regex.Pattern.compile("^(10\\.\\d+|172\\.(1[6-9]|2\\d|3[01])|192\\.168)\\.\\d+\\.\\d+$");

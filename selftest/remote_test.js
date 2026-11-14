@@ -304,7 +304,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     await waitFor(async () => (await L4('/remote')).json.reach === 'yes', 20000);
     check('crash: the left-over tunnel was ended on the next start', !pidAlive(orphan) && /ended a left-over tunnel/.test(logText()), `orphan ${orphan} alive ${pidAlive(orphan)}; log: ${logText().split('\n').filter((l) => /remote/.test(l)).slice(-6).join(' | ')}`);
     // a different program with that number is never ended
-    const other = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 20000)'], { windowsHide: true });
+    const other = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 120000)'], { windowsHide: true });
     const cur = readJson(path.join(bridge, 'remote.json'));
     await L4('/remote', { method: 'POST', body: { on: false } });
     fs.writeFileSync(path.join(bridge, 'remote.json'), JSON.stringify({ ...cur, pid: other.pid }));

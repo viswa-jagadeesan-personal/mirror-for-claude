@@ -411,7 +411,17 @@ $chatsRowCached = {
     $helpers = (@($chat.helpers | Where-Object { $_ }) | ForEach-Object { "$($_.kind):$($_.text)" }) -join ';'
     $key = "$($chat.path)|$($chat.title)|$($chat.project)|$($chat.agent)|$($chat.activity)|$($chat.state)|$($chat.tag)|$($chat.cwd)|$([bool]$mine)|$([bool]$live.pinned)|$([bool]$chat.sample)|$($script:featCfg.language)|$helpers"
     $row = $script:chatsRowCache[$key]
-    if ($row) { if ($row.Parent) { try { $row.Parent.Children.Remove($row) } catch { } }; return $row }
+    if ($row) {
+        if ($row.Parent) { try { $row.Parent.Children.Remove($row) } catch { } }
+        # Its spinner was let go by the timer while the list was hidden (2026-11-14: a reused row's spinner stood still): signed up again.
+        $stack = New-Object System.Collections.Stack; $stack.Push($row)
+        while ($stack.Count) {
+            $n = $stack.Pop()
+            if ($n -is [System.Windows.Controls.TextBlock] -and $n.Tag -is [datetime] -and "$($n.FontFamily)" -eq 'Segoe UI Symbol') { $n.Tag = Get-Date; if (-not $script:chatsSpinners.Contains($n)) { [void]$script:chatsSpinners.Add($n) }; if (-not $chatsSpinTimer.IsEnabled) { $script:chatsSpinStart = Get-Date; $chatsSpinTimer.Start() } }
+            foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($n)) { if ($c -is [System.Windows.DependencyObject]) { $stack.Push($c) } }
+        }
+        return $row
+    }
     $row = & $chatsRow $chat $mine
     if ($script:chatsRowCache.Count -gt 200) { $script:chatsRowCache.Clear() }
     $script:chatsRowCache[$key] = $row
@@ -823,7 +833,7 @@ $chatsPastOpen = {
             $when = ''; try { $when = ([datetime]$it.changed).ToLocalTime().ToString('d MMM yyyy HH:mm') } catch { }
             $st = New-Object System.Windows.Controls.TextBlock; $st.Text = "$($it.project)  -  $when"; $st.FontSize = 11; $st.Foreground = & $featBrush '#FF8A8A8A'; $st.Name = 'LangSkip'
             [void]$sp.Children.Add($tt); [void]$sp.Children.Add($st)
-            $row.Content = $sp; $row.Tag = $it; $row.ToolTip = "$($it.first)"
+            $row.Content = $sp; $row.Tag = $it; $tip = New-Object System.Windows.Controls.TextBlock; $tip.Text = "$($it.first)"; $tip.Name = 'LangSkip'; $row.ToolTip = $tip   # the chat's own words (tooltip too) are never translated
             $menu = New-Object System.Windows.Controls.ContextMenu
             $mi = New-Object System.Windows.Controls.MenuItem; $mi.Header = Tr 'Delete this chat for good'; $mi.Tag = $it
             $mi.Add_Click({ param($s, $e) $c = $s.Tag; & $chatsDelete ([pscustomobject]@{ path = "$($c.path)"; title = "$($c.title)"; state = 'idle' }); & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text })

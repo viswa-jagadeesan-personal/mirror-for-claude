@@ -252,7 +252,7 @@ $langLoad = {
     # A status message from before the switch would stay in the old language: cleared.
     try { & $langSayEnglish '' } catch { }
     # Parts that build their own words draw again (button names, chat list, weekly bar, info line).
-    try { if ($featApplyLabels) { & $featApplyLabels }; if ($chatsRender) { & $chatsRender }; if ($usageApply) { $script:usageKey = ''; & $usageApply }; if ($phaseRender) { $script:phaseShown = $null; & $phaseRender }; if ($smartShow) { & $smartShow }; if ($sendRefresh) { & $sendRefresh } } catch { & $featNote "languages: redraw: $_" }
+    try { if ($featApplyLabels) { & $featApplyLabels }; if ($chatsRender) { & $chatsRender }; if ($usageApply) { $script:usageKey = ''; & $usageApply }; if ($phaseRender) { $script:phaseShown = $null; & $phaseRender }; if ($smartShow) { & $smartShow }; if ($sendRefresh) { & $sendRefresh }; if ($script:chatsPastWin -and $script:chatsPastWin.IsVisible -and $script:chatsPastFill) { & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text } } catch { & $featNote "languages: redraw: $_" }
     # Arabic: the window keeps its layout; each Arabic label runs right to left by itself.
     [void][MiniPlayerLang.Words]::Tick($true)
 }

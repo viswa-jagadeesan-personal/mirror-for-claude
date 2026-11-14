@@ -643,6 +643,7 @@
  "Changes {file} on your computer. Undo can put it back.",
  "Only looks; nothing is changed.",
  "Working: {what} · {n} min",
+ "{what} · {n} min",
  "Working · {n} min",
  "Working: {what}",
  "Tidying up the chat's memory",

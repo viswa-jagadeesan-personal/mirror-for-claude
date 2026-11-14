@@ -61,7 +61,8 @@ function statusLine(chat) {
     case 'working': {
       // No minute count known (the terminal): the words alone.
       const timed = c.minutes !== undefined && c.minutes !== null && min > 0;   // under a minute: no "0 min"
-      if (c.activity) return { kind: 'working', icon: '⏳', key: timed ? 'Working: {what} · {n} min' : 'Working: {what}', vars: { what: short(c.activity, 60), n: min } };
+      // The step's words already say what it does ("Running: ...", "Reading x.js"): no "Working:" before them (2026-11-14: "Working: Running: ...").
+      if (c.activity) return { kind: 'working', icon: '⏳', key: timed ? '{what} · {n} min' : '{what}', vars: { what: short(c.activity, 60), n: min } };
       return { kind: 'working', icon: '⏳', key: timed ? 'Working · {n} min' : 'Working', vars: { n: min } };
     }
     case 'compacting': return { kind: 'working', icon: '⏳', key: 'Tidying up the chat\'s memory', vars: {} };

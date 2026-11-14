@@ -123,7 +123,7 @@ $plainRender = {
     $what = if ($lastTool) { & $plainStep $lastTool } elseif ($chat) { "$($chat.activity)" } else { '' }
     $kind = ''; $words = ''
     switch ($state) {
-        'working' { $kind = 'working'; $words = if ($what) { if ($min -gt 0) { & $plainFill ('Working: {what} ' + [char]0x00B7 + ' {n} min') @{ what = (& $plainShort $what 60); n = $min } } else { & $plainFill 'Working: {what}' @{ what = (& $plainShort $what 60) } } } elseif ($min -gt 0) { & $plainFill ('Working ' + [char]0x00B7 + ' {n} min') @{ n = $min } } else { Tr 'Working' } }
+        'working' { $kind = 'working'; $words = if ($what) { if ($min -gt 0) { & $plainFill ('{what} ' + [char]0x00B7 + ' {n} min') @{ what = (& $plainShort $what 60); n = $min } } else { & $plainShort $what 60 } } elseif ($min -gt 0) { & $plainFill ('Working ' + [char]0x00B7 + ' {n} min') @{ n = $min } } else { Tr 'Working' } }
         'compacting' { $kind = 'working'; $words = Tr "Tidying up the chat's memory" }
         'approval' { $kind = 'needs'; $words = Tr 'Claude needs you' }
         'failed' { $kind = 'failed'; $words = & $plainFill 'Failed: {why}' @{ why = (& $plainShort $(if ("$($chat.error)") { $chat.error } else { 'see why' }) 70) } }

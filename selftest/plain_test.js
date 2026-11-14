@@ -30,8 +30,8 @@ check('impact: read / change / command / internet', imp('Read', {}) === 'read' &
 const risky = plain.impact('Bash', { command: 'rm -rf build' });
 check('impact: risky uses the danger check, with why', risky && risky.kind === 'risky' && /rm -rf/.test(risky.vars.what), JSON.stringify(risky));
 check('impact: every kind has one sentence of why', ['Read', 'Edit', 'Bash', 'WebFetch'].every((n) => { const x = plain.impact(n, { file_path: 'a', command: 'x', url: 'https://a' }); return x && /^[A-Z].*\.$/.test(say({ key: x.why, vars: x.vars })); }));
-check('status: working with step and minutes', say(plain.statusLine({ state: 'working', activity: 'Changing app.js', minutes: 2 })) === 'Working: Changing app.js · 2 min');
-check('status: under a minute says no "0 min"', say(plain.statusLine({ state: 'working', activity: 'x', minutes: 0 })) === 'Working: x');
+check('status: working with step and minutes', say(plain.statusLine({ state: 'working', activity: 'Changing app.js', minutes: 2 })) === 'Changing app.js · 2 min');
+check('status: under a minute says no "0 min"', say(plain.statusLine({ state: 'working', activity: 'x', minutes: 0 })) === 'x');
 check('status: needs you / failed / done / your turn', say(plain.statusLine({ state: 'approval' })) === 'Claude needs you' && say(plain.statusLine({ state: 'failed', error: 'Usage limit reached' })) === 'Failed: Usage limit reached' && say(plain.statusLine({ state: 'done', minutes: 4 })) === 'Done in 4 min' && say(plain.statusLine({ state: 'waiting' })) === 'Your turn');
 const fin = plain.finishedCard({ done: true, minutes: 4, changed: ['a', 'b'], created: ['c'], tests: [{ passed: true }] });
 check('finished card: Done · 3 files changed · 4 min · tests passed, three buttons', fin.bits.map(say).join(' · ') === 'Done · 3 files changed · 4 min · tests passed' && fin.actions.join() === 'changes,undo,copy', JSON.stringify(fin));
@@ -111,7 +111,7 @@ function connect(url) {
   check('page loads without errors', errors().length === 0, errors().map((e) => (JSON.parse(e.length > 290 ? '{}' : e), e)).join(' ') + ' ' + JSON.stringify(cdp.events.filter((x) => x.method === 'Runtime.exceptionThrown').map((x) => x.params.exceptionDetails.exception && x.params.exceptionDetails.exception.description)));
   // A working chat: the record was written just now.
   fs.appendFileSync(rec, '');
-  check('status line: shown while working, with the step in plain words', await waitFor(`document.getElementById('plainBar').classList.contains('on') && /^Working: Reading the web page docs\\.example\\.com/.test(document.querySelector('#plainBar .w').textContent)`), await run(`document.getElementById('plainBar').textContent`));
+  check('status line: shown while working, with the step in plain words', await waitFor(`document.getElementById('plainBar').classList.contains('on') && /^Reading the web page docs\\.example\\.com/.test(document.querySelector('#plainBar .w').textContent)`), await run(`document.getElementById('plainBar').textContent`));
   check('status line: a status for screen readers', await run(`document.getElementById('plainBar').getAttribute('role') === 'status'`));
   await waitFor(`!!document.querySelector('#conv .head .imp')`);
   const heads = await run(`[...document.querySelectorAll('#conv .head')].map((h) => h.textContent.trim())`);

@@ -143,7 +143,7 @@ $r = RigJson '& $trayRender; @{ items = @($trayMenu.Items | ForEach-Object { $_.
 Check 'tray: "Welcome tour" in its menu' (@($r.items) -contains 'Welcome tour') "$($r.items -join ' | ')"
 # Plain words (plain.ps1): status line, friendly steps, finished bar, money, forecast.
 $r = RigJson '$keep = $script:chatsList; $p = "$($live.path)"; $out = @{}; foreach ($st in "working", "approval", "failed", "done", "waiting") { $script:chatsList = @(@{ path = $p; state = $st; activity = "x"; error = "Usage limit reached" }); $script:plainShown = ""; & $plainRender; $out[$st] = @{ words = $plainBarWords.Text; icon = $plainBarIcon.Text; vis = "$($plainBar.Visibility)"; kind = $script:plainKind } }; $script:chatsList = $keep; $script:plainShown = ""; & $plainRender; $out | ConvertTo-Json -Compress -Depth 4'
-Check 'status line: working says what (minutes once there are any)' ($r.working.vis -eq 'Visible' -and $r.working.words -match '^Working: .+') "$($r.working | ConvertTo-Json -Compress)"
+Check 'status line: working says what (minutes once there are any)' ($r.working.vis -eq 'Visible' -and $r.working.words -match '.+' -and $r.working.words -notmatch '^Working: ') "$($r.working | ConvertTo-Json -Compress)"
 Check 'status line: Claude needs you (approval)' ($r.approval.words -eq 'Claude needs you' -and $r.approval.kind -eq 'needs') "$($r.approval | ConvertTo-Json -Compress)"
 Check 'status line: Failed says why' ($r.failed.words -eq 'Failed: Usage limit reached') "$($r.failed | ConvertTo-Json -Compress)"
 Check 'status line: done and your turn' ($r.done.words -like 'Done*' -and $r.waiting.words -eq 'Your turn') "$($r.done.words) / $($r.waiting.words)"

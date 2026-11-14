@@ -219,6 +219,8 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
     const head = fs.readFileSync(pdf).subarray(0, 5).toString();
     check('export: PDF saved in Downloads and is a real PDF', pdf.endsWith('.pdf') && head === '%PDF-', head);
   } else console.log('SKIP  export: PDF (no Chrome or Edge here)');
+  // The weekly task is dated an hour before "now" (a fixed 2026-11-06 date fell out of the last 7 days on 2026-11-14).
+  clock = (process.env.MINI_PLAYER_NOW ? Date.parse(process.env.MINI_PLAYER_NOW) : Date.now()) - 3600000;
   writeRecord('week', [user('weekly thing'), tool('w', 'Bash', { command: 'git commit -m w' }), result('w', '[main abc1234] w'), say('done')], 'C--week');
   const page = fs.readFileSync(smart.weekly(path.join(tmp, 'reports')), 'utf8');
   check('weekly: a page with tasks, time, commits and costs', /the last 7 days/.test(page) && /weekly thing/.test(page) && /commits/.test(page) && /API-price estimate/.test(page), page.slice(0, 200));

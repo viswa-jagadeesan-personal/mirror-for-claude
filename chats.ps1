@@ -818,7 +818,6 @@ $chatsPastOpen = {
     $find = $w.FindName('PastFind'); $info = $w.FindName('PastInfo'); $list = $w.FindName('PastList')
     $fill = {
         param($q)
-        $t0 = Get-Date
         $r = & $chatsPastQuery $q
         # Looked up from the window each time: handlers run later in another scope (2026-11-13: the
         # window's own $list / $info did not exist there, so search and Enter failed).
@@ -840,7 +839,7 @@ $chatsPastOpen = {
             [void]$menu.Items.Add($mi); $row.ContextMenu = $menu
             [void]$list.Items.Add($row)
         }
-        $info.Text = ((Tr '{n} of {all} chats') -replace '\{n\}', "$($r.found)" -replace '\{all\}', "$($r.total)") + "   ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"
+        $info.Text = ((Tr '{n} of {all} chats') -replace '\{n\}', "$($r.found)" -replace '\{all\}', "$($r.total)")
     }
     $script:chatsPastFill = $fill
     $script:chatsPastOpenSel = {   # what Enter and a double-click do (tests call it too)

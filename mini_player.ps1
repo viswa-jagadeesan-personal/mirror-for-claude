@@ -4849,7 +4849,17 @@ namespace MiniPlayerLive {
                             # A real key press arriving at the window, with
                             # the cursor in the named place: the message box,
                             # the question box, or the text box under Other.
+                            # A hidden player cannot take the keyboard (the cursor was
+                            # "nowhere" in a night run): for this step it is shown fully
+                            # see-through, with no taskbar button, then hidden again and the
+                            # keyboard given back to the window that had it.
+                            if (-not $window.IsVisible -and -not $script:selftestShown) {
+                                $script:selftestShown = @{ o = $window.Opacity; t = $window.ShowInTaskbar; front = [MiniPlayer.Finder]::FrontOther() }
+                                $window.Opacity = 0; $window.ShowInTaskbar = $false; $window.Show()
+                                $window.Dispatcher.Invoke([action] { }, [System.Windows.Threading.DispatcherPriority]::Loaded)
+                            }
                             [void]$window.Activate()
+                            if (-not $window.IsActive) { [void][MiniPlayer.Finder]::ForceFront((New-Object System.Windows.Interop.WindowInteropHelper $window).Handle) }
                             switch ("$($step.focus)") {
                                 'message' { [void]$ui.MessageInput.Focus(); [void][System.Windows.Input.Keyboard]::Focus($ui.MessageInput) }
                                 'other' { if (-not $script:qOtherBox) { throw 'the text box under Other is not on screen' }; [void][System.Windows.Input.Keyboard]::Focus($script:qOtherBox) }
@@ -4897,6 +4907,10 @@ namespace MiniPlayerLive {
                 [System.IO.File]::WriteAllText((Join-Path (Join-Path $dir 'bridge') 'selftest_result.json'), ($report | ConvertTo-Json -Depth 6 -Compress))
             }
             catch { & $noteQuestion "self-check report failed: $($_.Exception.Message)" }
+            if ($script:selftestShown) {
+                $was = $script:selftestShown; $script:selftestShown = $null
+                try { $window.Hide(); $window.Opacity = $was.o; $window.ShowInTaskbar = $was.t; if ($was.front -ne [IntPtr]::Zero) { [void][MiniPlayer.Finder]::ForceFront($was.front) } } catch { }
+            }
         }
         # An answer was sent but Claude's record still shows the question
         # after a few seconds: it did not arrive, so the box comes back.

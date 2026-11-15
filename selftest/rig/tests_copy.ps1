@@ -42,7 +42,8 @@ $r = RigJson ($fake.Replace('SOURCE', "`$(& { $src })").Replace('POINT', 'New-Ob
 Check 'copy: hovering a command shows the copy button' ($r.kind -eq 'command' -and $r.vis -eq 'Visible') "$r"
 Check 'copy: command button looks like VS Code (24 px, 4 px corners, editor back, input edge)' ($r.w -eq 24 -and $r.r -eq 4 -and $r.back -eq '#FF1E1E1E' -and $r.edge -eq '#FF474747' -and $r.tip -eq 'Copy command') "$r"
 $clip = (Rig ($press + '; Start-Sleep -Milliseconds 100; [System.Windows.Clipboard]::GetText()'))
-Check 'copy: the WHOLE command is copied (all 6 lines, not the 4 shown)' ($clip.Trim() -eq $cmd.Trim() -or ($clip -replace "`r", '').Trim() -eq $cmd.Trim()) "got: $($clip.Substring(0, [Math]::Min(80, $clip.Length)))"
+$why = @(Get-Content (Join-Path $script:rigHome 'features.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'copy: ' } | Select-Object -Last 1) -join ''
+Check 'copy: the WHOLE command is copied (all 6 lines, not the 4 shown)' ($clip.Trim() -eq $cmd.Trim() -or ($clip -replace "`r", '').Trim() -eq $cmd.Trim()) "got: $($clip.Substring(0, [Math]::Min(80, $clip.Length))) | player's note: $why"
 $tick = (Rig '"$([object]::ReferenceEquals($copyIcon.Data, $tickGeo))"').Trim()
 Check 'copy: the icon turns into Claude''s tick after copying' ($tick -eq 'True') $tick
 Start-Sleep -Milliseconds 2300

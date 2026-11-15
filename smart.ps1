@@ -549,7 +549,19 @@ namespace MiniPlayerVoice {
                 return true;
             } catch (Exception ex) { Problem = ex.Message; return false; }
         }
-        public void Dispose() { try { if (engine != null) { engine.RecognizeAsyncCancel(); engine.Dispose(); } } catch { } engine = null; }
+        // Loading the speech engine takes ~300 ms: it starts on another thread so the
+        // button answers at once. State: 0 starting, 1 listening, 2 failed (Problem says why).
+        public volatile int State;
+        volatile bool closed;
+        readonly object gate = new object();
+        public void BeginStart() {
+            System.Threading.Tasks.Task.Run(() => {
+                bool ok = Start();
+                lock (gate) { if (closed) { Stop(); return; } State = ok ? 1 : 2; }
+            });
+        }
+        void Stop() { try { if (engine != null) { engine.RecognizeAsyncCancel(); engine.Dispose(); } } catch { } engine = null; }
+        public void Dispose() { lock (gate) { closed = true; Stop(); } }
     }
 }
 '@ -ErrorAction SilentlyContinue
@@ -558,10 +570,19 @@ $smartVoiceToggle = {
     if ($script:smartVoice) { $script:smartVoice.Dispose(); $script:smartVoice = $null; & $say 'Voice commands off.'; return }
     try {
         $v = New-Object MiniPlayerVoice.Listener
-        if ($v.Start()) { $script:smartVoice = $v; & $say 'Voice commands on: say "Claude stop", "Claude allow", "Claude deny", "Claude read the reply" or "Claude send" and your message.' }
-        else { & $say "Voice commands could not start: $($v.Problem)" }
+        $script:smartVoice = $v; $script:smartVoiceSaid = 0
+        $v.BeginStart()
+        & $say 'Starting voice commands...'
     }
-    catch { & $say "Voice commands could not start: $_" }
+    catch { $script:smartVoice = $null; & $say "Voice commands could not start: $_" }
+}
+# Called by the feature timer: says once when the engine is listening, or why it could not start.
+$smartVoiceReady = {
+    $v = $script:smartVoice
+    if (-not $v -or $v.State -eq $script:smartVoiceSaid) { return }
+    $script:smartVoiceSaid = $v.State
+    if ($v.State -eq 1) { & $say 'Voice commands on: say "Claude stop", "Claude allow", "Claude deny", "Claude read the reply" or "Claude send" and your message.' }
+    elseif ($v.State -eq 2) { $script:smartVoice = $null; $v.Dispose(); & $say "Voice commands could not start: $($v.Problem)" }
 }
 $smartVoiceDo = {
     param([string]$heard)
@@ -667,6 +688,7 @@ $smartTick = {
     try { & $smartRoomTick; & $smartRoomDraw } catch { & $featNote "control room: $_" }
     try { & $smartPreviewTick } catch { & $featNote "preview: $_" }
     try {
+        & $smartVoiceReady
         $h = ''
         while ($script:smartVoice -and $script:smartVoice.Heard.TryDequeue([ref]$h)) { & $smartVoiceDo $h }
     }

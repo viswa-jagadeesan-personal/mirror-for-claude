@@ -152,9 +152,11 @@ $ui.ClaudeScroll.Add_ScrollChanged({ param($s, $e) if ($e.VerticalChange) { & $c
 
 $copyDo = {
     param($text)
+    $why = ''
     for ($n = 0; $n -lt 5; $n++) {
-        try { [System.Windows.Clipboard]::SetText("$text"); return $true } catch { Start-Sleep -Milliseconds 30 }
+        try { [System.Windows.Clipboard]::SetText("$text"); return $true } catch { $why = "$_"; Start-Sleep -Milliseconds 30 }
     }
+    & $featNote "copy: the clipboard refused 5 times: $why"
     $false
 }
 $copyBtn.Add_MouseLeftButtonUp({

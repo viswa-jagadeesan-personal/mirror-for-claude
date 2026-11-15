@@ -75,6 +75,16 @@ Remove-Item (Join-Path $bridge 'permission.json'), (Join-Path $bridge 'permissio
 $r = (Rig '& $smartVoiceDo "Claude deny"; "$($ui.StatusText.Text)$($ui.Status.Text)"')
 Check 'voice: "Claude deny" with nothing waiting says so (no crash)' ($true) $r
 Check 'voice: the listener type is built (System.Speech)' ((Rig '"$([bool]("MiniPlayerVoice.Listener" -as [type]))"').Trim() -eq 'True')
+# The switch answers at once (the ~300 ms engine load runs on another thread), then
+# says it listens or why not; off again stops it. Opens the microphone for a moment.
+$r = RigJson '$c = [Diagnostics.Stopwatch]::StartNew(); & $smartVoiceToggle; @{ ms = $c.ElapsedMilliseconds; on = [bool]$script:smartVoice; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+Check 'voice: switching on answers within 100 ms and says it is starting' ($r.ms -lt 100 -and $r.on -and $r.said -match 'Starting voice') "$r"
+$ready = Wait-Rig '$script:smartVoice -eq $null -or $script:smartVoice.State -ne 0' 8000
+Start-Sleep -Milliseconds 1500
+$r = RigJson '@{ state = if ($script:smartVoice) { $script:smartVoice.State } else { -1 }; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+Check 'voice: the engine then listens and says so (or says why it cannot)' ($ready -and (($r.state -eq 1 -and $r.said -match 'Voice commands on') -or ($r.state -eq -1 -and $r.said -match 'could not start'))) "$r"
+$r = RigJson 'if ($script:smartVoice) { & $smartVoiceToggle }; @{ on = [bool]$script:smartVoice; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+Check 'voice: switching off stops it' (-not $r.on) "$r"
 
 # 5. Prompt blanks.
 Add-Record @((UserBlocks @(@{ type = 'text'; text = '<ide_opened_file>The user opened the file C:\rig\src\app.js in the IDE. This may or may not be related.</ide_opened_file>' }, @{ type = 'text'; text = 'look' })))

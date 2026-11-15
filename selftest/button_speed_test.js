@@ -123,6 +123,8 @@ function connect(url) {
     let ready = false;
     for (let i = 0; i < 200 && !ready; i++) { try { ready = await run('typeof S !== "undefined" && !!S && !!S.chats && S.chats.length > 0 && !!CAT && !!document.querySelector("#conv .step, #conv .msg, #conv [data-act]")'); } catch {} if (!ready) await sleep(20); }
     const ms = Date.now() - t0;
+    // Not ready in time: say which part was missing, so a rare failure can be traced.
+    if (!ready) { try { console.log('  not ready: ' + await run('JSON.stringify({ S: typeof S !== "undefined" && !!S, chats: typeof S !== "undefined" && S && S.chats ? S.chats.length : null, followed: typeof S !== "undefined" && S ? S.followed || S.path || null : null, cat: typeof CAT !== "undefined" && !!CAT, conv: (document.querySelector("#conv") || {}).innerText ? document.querySelector("#conv").innerText.slice(0, 200) : "" })') + ' errors: ' + errors().slice(0, 2).join(' | ')); } catch (e) { console.log('  not ready (could not read the page): ' + e.message); } }
     await sleep(600);
     await run(`(${TIMER})(); true`);
     return ms;

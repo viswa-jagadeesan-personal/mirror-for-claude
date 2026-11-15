@@ -11,7 +11,9 @@ const attached = [];       // { name, path } of files going with the next messag
 let browseWeb = false;
 
 async function loadCatalog() {
-  try { CAT = await (await fetch('/settings?t=' + encodeURIComponent(key))).json(); } catch { CAT = null; }
+  // A failed or odd answer (flaky phone link, player restarting) keeps the list already known:
+  // before 2026-11-15 one failed refresh emptied the Smart menu and the Settings sheet.
+  try { const r = await fetch('/settings?t=' + encodeURIComponent(key)); const j = r.ok ? await r.json() : null; if (j && Array.isArray(j.actions)) CAT = j; } catch {}
   return CAT;
 }
 const label = (id) => { const a = CAT && CAT.actions.find((x) => x.id === id); return a ? t(a.label) : id; };
@@ -827,7 +829,9 @@ window.addEventListener('online', drawOffline);
 for (const a of ['frictionShow', 'doctor', 'doctorFix', 'openBrowserPlayer', 'openGames', 'openWindowsPlayer', 'openTerminalPlayer', 'autostart', 'installCheck', 'installRepair', 'installReport', 'installUninstall', 'smartStatus', 'snapshots', 'dangerCheck', 'shot', 'scanNow', 'buildApk', 'runTests']) ACT[a] = () => runTool(a);
 
 // The Smart menu: every catalog entry of the menu, in its order, plus the last task line.
-smartMenu = function (anchor) {
+smartMenu = async function (anchor) {
+  // Pressed before the list arrived (page just opened, slow link): fetch it first, never an empty menu.
+  if (!CAT) await loadCatalog();
   const items = CAT ? CAT.actions.filter((a) => a.place === 'smart').map((a) => {
     if (a.only === 'phoneApp' && !inApp) return { id: a.id, label: t(a.elsewhere), run: ACT[a.id] };
     const on = (a.id === 'voice' && voiceRec) || (a.id === 'shareMode' && prefs.share) || (a.id === 'handsFree' && handsOn) || (a.id === 'meeting' && meetRun);
@@ -912,6 +916,9 @@ function nameButtons() {
 buildTop(); buildMessageBox(); drawAttached();
 (async () => {
   await loadCatalog();
+  // The first try can fail on a phone whose link is still waking: try again in the background
+  // (1 s, 2 s, ... then every 5 s) and name the buttons once it comes.
+  if (!CAT) (async () => { for (let i = 1; !CAT && i <= 30; i++) { await new Promise((r) => setTimeout(r, Math.min(5000, i * 1000))); if (await loadCatalog()) { nameButtons(); applyView(); } } })();
   nameButtons(); applyView(); hotkeysChanged();
   // A link may open a sheet straight away (#sheet=push from the Windows player's menu).
   const want = /(?:^|[#&])sheet=(\w+)/.exec(location.hash);

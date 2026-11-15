@@ -116,7 +116,7 @@ if (fs.existsSync(realProjects)) {
       const run = async (expr) => { const x = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }, sessionId); return x.result && x.result.result ? x.result.result.value : undefined; };
       await send('Page.navigate', { url: url.href }, sessionId);
       for (let i = 0; i < 60; i++) { await sleep(200); if (await run('typeof S !== "undefined" && !!S && !!S.chats')) break; }
-      const items = await run('(smartMenu(document.querySelector("header [data-act=smart]")), [...document.querySelectorAll(".menu [data-menu]")].map((b) => b.textContent.trim()))');
+      const items = await run('(async () => { await smartMenu(document.querySelector("header [data-act=smart]")); return [...document.querySelectorAll(".menu [data-menu]")].map((b) => b.textContent.trim()); })()');
       check('page: the Smart menu has "Past chats"', Array.isArray(items) && items.some((x) => /^Past chats/.test(x)), items);
       await run('document.querySelector(".menu") && document.querySelector(".menu").remove(), ACT.pastChats(), 1');
       let rows = 0; t0 = Date.now(); for (let i = 0; i < 40 && !rows; i++) { await sleep(50); rows = await run('document.querySelectorAll("#pcList [data-past]").length'); }

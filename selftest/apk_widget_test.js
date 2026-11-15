@@ -208,8 +208,8 @@ function relay(target) {
       const ws = new WebSocket(pg.webSocketDebuggerUrl); let n = 0; const waitIds = new Map();
       await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
       ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waitIds.has(m.id)) { waitIds.get(m.id)(m); waitIds.delete(m.id); } };
-      const ev = (expr) => new Promise((res) => { const i = ++n; waitIds.set(i, (m) => res(m.result && m.result.result ? m.result.result.value : undefined)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
-      const items = await ev('(smartMenu(document.querySelector("header [data-act=smart]")), [...document.querySelectorAll(".menu [data-menu]")].map((b) => b.textContent.trim()))');
+      const ev = (expr) => new Promise((res) => { const i = ++n; waitIds.set(i, (m) => res(m.result && m.result.result ? m.result.result.value : undefined)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
+      const items = await ev('(async () => { await smartMenu(document.querySelector("header [data-act=smart]")); return [...document.querySelectorAll(".menu [data-menu]")].map((b) => b.textContent.trim()); })()');
       check('app: the Smart menu has "Add the widget to the home screen..."', Array.isArray(items) && items.some((x) => /^Add the widget to the home screen/.test(x)), items);
       await ev('document.querySelector(".menu") && document.querySelector(".menu").remove(), 1');
       if (xiaomi) {

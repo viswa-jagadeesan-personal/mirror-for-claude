@@ -430,8 +430,10 @@ function appBar() {
 }
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installAsk = e; });
 addEventListener('appinstalled', () => { installAsk = null; toast(t('Installed: open Mirror for Claude from the home screen')); });
+// A failed first try (busy computer, link still waking) is tried again after 2, 5 and 10 s:
+// before 2026-11-15 one failure left the page without offline games and push until a reload.
 const swReady = (isSecureContext && 'serviceWorker' in navigator)
-  ? navigator.serviceWorker.register('/sw.js?t=' + encodeURIComponent(key || ''), { scope: '/' }).catch(() => null)
+  ? (function reg(wait) { return navigator.serviceWorker.register('/sw.js?t=' + encodeURIComponent(key || ''), { scope: '/' }).catch(() => wait.length ? new Promise((r) => setTimeout(r, wait[0])).then(() => reg(wait.slice(1))) : null); })([2000, 5000, 10000])
   : Promise.resolve(null);
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];

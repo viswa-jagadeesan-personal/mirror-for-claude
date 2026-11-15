@@ -399,6 +399,8 @@ async function main() {
   await run(`document.querySelector('#gamesPanel iframe').contentDocument.getElementById('closeBtn').click()`);
   check('player: the stored copy\'s ✕ closes the panel too', await until(`!document.getElementById('gamesPanel')`, 2000));
   // The phone's service worker copy (127.0.0.1 is a secure address, so it runs here too).
+  // The page tries again after a failed first registration (2, 5, 10 s): wait for that too.
+  await until(`navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((r) => r.length > 0)`, 20000);
   const sw = await run(`navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((r) => r.length)`);
   if (sw) {
     const hasCopy = await run(`caches.open('mirror-games').then((c) => c.match('/games')).then((r) => !!r)`);

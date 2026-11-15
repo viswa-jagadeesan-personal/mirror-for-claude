@@ -430,7 +430,22 @@ function openPlayer() {
   }
 }
 
+// VS Code opening starts a closed window player HIDDEN (user's choice 2026-11-15: "it should
+// open in milliseconds at the first click"), so the first click only shows it. Nothing appears
+// on its own. Only for the Windows window player; several VS Code windows start one copy
+// (start.ps1 checks the running process).
+function warmPlayer() {
+  try {
+    if (chosenPlayer() !== 'window' || !fs.existsSync(path.join(playerDir, 'start.ps1')) || windowPlayerIsOpen()) return;
+    if (settings().get('startHidden') === false) return;
+    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(playerDir, 'start.ps1'), '-Background'], { stdio: 'ignore', windowsHide: true });
+    child.on('error', () => {}); child.unref();
+    log('start: VS Code opened, window player started hidden in the background');
+  } catch (error) { log(`start: background start failed (${errText(error)})`); }
+}
+
 function activate(context) {
+  const warmP = setTimeout(warmPlayer, 1500); if (warmP.unref) warmP.unref();
   // The key helper is ready before the first message from a phone or window player.
   const warm = setTimeout(startKeyHelper, 3000); if (warm.unref) warm.unref();
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));

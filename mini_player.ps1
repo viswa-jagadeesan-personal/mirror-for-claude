@@ -4609,6 +4609,7 @@ namespace MiniPlayerLive {
         $asked = $null
         if ([System.IO.File]::Exists($signal)) { try { $asked = [System.IO.File]::GetLastWriteTimeUtc($signal) } catch { } }
         if ($asked -and (& $takeSignal $signal)) {
+            $script:shownByClick = $true
             $wasHidden = -not $window.IsVisible
             if ($wasHidden) { $window.Show() }
             try { Add-Content -Path (Join-Path $bridgeDir 'log.txt') -Value "$((Get-Date).ToUniversalTime().ToString('o')) [player] show: on screen $([int]([datetime]::UtcNow - $asked).TotalMilliseconds) ms after it was asked for (was hidden: $wasHidden)" } catch { }
@@ -5169,7 +5170,12 @@ namespace MiniPlayerLive {
     # the extras took 5 to 9 s on a busy laptop and the window used to wait for all of them,
     # so the VS Code button seemed dead. $startPump lets the window draw and answer between
     # the extras' files.
-    if (-not $window.IsVisible) { $window.Show() }
+    # Started in the background by VS Code (start.ps1 -Background): stays hidden until the Mirror
+    # button asks (show.signal, taken by the refresh above, already showed it if it came first).
+    $hiddenSignal = Join-Path $dir 'start_hidden.signal'
+    $script:startHidden = $false
+    if ([System.IO.File]::Exists($hiddenSignal)) { $script:startHidden = $true; try { [System.IO.File]::Delete($hiddenSignal) } catch { } }
+    if (-not $window.IsVisible -and -not $script:startHidden) { $window.Show() }
     $startPump = { try { $window.Dispatcher.Invoke([action] { }, [System.Windows.Threading.DispatcherPriority]::Background) } catch { } }
     & $startPump
     & $startMark 'shown'
@@ -5185,7 +5191,23 @@ namespace MiniPlayerLive {
     & $startMark 'extras'
     $script:extrasDone = $true
     if ($script:startNoted) { & $writeStartLog }
-    if (-not $window.IsVisible -and -not $script:tinyOn) { $window.Show() }
+    if (-not $window.IsVisible -and -not $script:tinyOn -and -not $script:startHidden) { $window.Show() }
+    # Started hidden: drawn once, invisible (opacity 0, not in the taskbar, not activated), then
+    # hidden again. A window that was never shown took 1.2 to 2.8 s to appear at the first click
+    # (Windows builds and draws it then); one already drawn comes back in milliseconds.
+    if ($script:startHidden -and -not $window.IsVisible) {
+        $was = @{ o = $window.Opacity; a = $window.ShowActivated; t = $window.ShowInTaskbar }
+        try {
+            $script:shownByClick = $false
+            $window.Opacity = 0; $window.ShowActivated = $false; $window.ShowInTaskbar = $false
+            $window.Show()
+            $window.Dispatcher.Invoke([action] { }, [System.Windows.Threading.DispatcherPriority]::ContextIdle)
+            if (-not $script:shownByClick) { $window.Hide() }
+        }
+        catch { }
+        finally { $window.Opacity = $was.o; $window.ShowActivated = $was.a; $window.ShowInTaskbar = $was.t }
+        & $startMark 'warmed'
+    }
     [System.Windows.Threading.Dispatcher]::Run()
 }
 catch {

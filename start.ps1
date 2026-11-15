@@ -1,6 +1,8 @@
 # Opens Mirror for Claude if it is not already open, then returns at once.
 # With -Show, a player that is already open is brought back into view.
-param([switch]$Show)
+# With -Background (VS Code opening, user's choice 2026-11-15): a closed player is started
+# HIDDEN, so the first Mirror click only has to show it (milliseconds); an open one is left alone.
+param([switch]$Show, [switch]$Background)
 
 $player = Join-Path $PSScriptRoot 'mini_player.ps1'
 $log = Join-Path $PSScriptRoot 'start_log.txt'
@@ -18,7 +20,7 @@ function Note($text) {
 # (Not with -Show: that comes from the VS Code button, which passes nothing
 # in but leaves the input open, so reading it would wait for ever.)
 try {
-    if (-not $Show -and [Console]::IsInputRedirected) {
+    if (-not $Show -and -not $Background -and [Console]::IsInputRedirected) {
         # PowerShell hands what was passed in to the script as $input.
         $given = @($input) -join "`n"
         if ($given.Trim()) {
@@ -41,6 +43,9 @@ try {
     $running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
         Where-Object { $_.CommandLine -match 'mini_player\.ps1' -and $_.CommandLine -notmatch 'mini_player_rig' }
     if (-not $running) {
+        # Stays hidden after starting (the player takes this file at its start); a click in the
+        # meantime leaves show.signal, which wins.
+        if ($Background -and -not (Test-Path (Join-Path $PSScriptRoot 'show.signal'))) { Set-Content -Path (Join-Path $PSScriptRoot 'start_hidden.signal') -Value 'hidden' -Encoding ascii }
         # Started through Windows itself, so the player stays open even when
         # the program that asked for it (VS Code, a hook) goes away.
         $command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$player`""
@@ -55,6 +60,7 @@ try {
         }
         Note "show=$Show  player was closed, started it (result $($result.ReturnValue))"
     }
+    elseif ($Background) { Note 'background: player already open, nothing to do' }
     elseif ($Show) {
         # The player checks for this file once a second.
         Set-Content -Path (Join-Path $PSScriptRoot 'show.signal') -Value 'show' -Encoding ascii

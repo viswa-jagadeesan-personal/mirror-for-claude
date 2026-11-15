@@ -35,6 +35,11 @@
           "default": "auto",
           "description": "Which player the Mirror button opens."
         },
+        "claudeMiniPlayer.startHidden": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the Windows window player hidden when VS Code opens, so the first Mirror click shows it in milliseconds. Nothing appears until you click."
+        },
         "claudeMiniPlayer.folder": {
           "type": "string",
           "default": "",

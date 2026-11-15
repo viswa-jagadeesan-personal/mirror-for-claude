@@ -28,7 +28,7 @@ const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', 
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0, fails = 0;
-const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) : ''}`); return !!ok; };
+const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 1500) : ''}`); return !!ok; };
 const waitFor = async (fn, ms = 15000, every = 20) => { const end = Date.now() + ms; for (;;) { let v = null; try { v = await fn(); } catch {} if (v || Date.now() > end) return v; await sleep(every); } };
 
 const stats = (a) => { const s = a.slice().sort((x, y) => x - y); return `median ${s[s.length >> 1]} ms, slowest ${s[s.length - 1]} ms  [${a.join(', ')}]`; };
@@ -259,7 +259,7 @@ async function waitingPage(ms = 25000) {
     const I = [];
     // What the page did on a failed send: the clicks and requests it made, its box and its message.
     await ev(`(() => { window.__log = []; const f0 = window.fetch; window.fetch = function (u, o) { __log.push("fetch " + String(u).split("?")[0]); return f0.apply(this, arguments); }; addEventListener("click", (e) => __log.push("click " + (e.target.id || e.target.tagName)), true); return 1; })()`);
-    const what = () => ev(`JSON.stringify({ log: __log.slice(-8), value: document.getElementById("msg").value, toast: document.getElementById("toast").textContent, sendHidden: document.getElementById("bSend").hidden, disabled: document.getElementById("bSend").disabled })`).catch((e) => e.message);
+    const what = () => ev(`JSON.stringify({ toast: document.getElementById("toast").textContent, fresh: !!S.fresh, canSend: S.canSend, waitingNew: typeof freshWait !== "undefined" && !!freshWait, log: __log.slice(-8), value: document.getElementById("msg").value, toast: document.getElementById("toast").textContent, sendHidden: document.getElementById("bSend").hidden, disabled: document.getElementById("bSend").disabled })`).catch((e) => e.message);
     for (let i = 0; i < R('I'); i++) {
       const c = chats[i % 3]; await follow(c);
       const text = `Phone message ${i + 1} ${Date.now()}`;

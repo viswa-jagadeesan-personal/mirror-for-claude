@@ -485,15 +485,21 @@ async function post(path, body) {
   // the followed chat changed meanwhile (another device, a held message sent later), or into the
   // new chat started with +. Before, it went to whatever chat the server followed at that moment.
   if (path === '/send' && S && !(body && ('path' in body || 'fresh' in body))) body = { ...(body || {}), ...(S.fresh ? { fresh: true } : { path: S.followed || '' }) };
+  // A time limit (2026-11-15): on a phone a connection can look open while dead, and a request on it
+  // waited for ever (a tap that did nothing, a Send that never went). 20 s covers the slowest answer
+  // (a first message waits up to 15 s for VS Code); then it counts as "not reachable" and the link is opened again.
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const limit = setTimeout(() => { if (ac) ac.abort(); }, /^\/(tool|remote|smart|hear|attach|dashboard|preview|lan|past|step|changes|speech|outbox|settings)/.test(path) ? 180000 : 20000);   // slow actions (tunnel, tools, exports, speech): 3 min
   try {
-    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}) });
+    const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}), signal: ac ? ac.signal : undefined });
     const j = await r.json();
+    clearTimeout(limit);
     // The live link is down or stale (phone woke, Wi-Fi changed, player restarted): the tap must
     // still show at once (2026-11-15: a chat tap "did nothing" until the link came back, so people
     // tapped again). The new picture is read right away and the link opened again.
     if (typeof linkHealthy === 'function' && !linkHealthy()) { refreshNow(); wake(); }
     return j;
-  } catch (e) { if (typeof wake === 'function') wake(); return { ok: false, offline: true, error: 'The player has stopped. Start it again.' }; }
+  } catch (e) { clearTimeout(limit); if (typeof wake === 'function') wake(); return { ok: false, offline: true, error: 'The player has stopped. Start it again.' }; }
 }
 
 // ------------------------------------------------ small, safe Markdown (text is escaped first)

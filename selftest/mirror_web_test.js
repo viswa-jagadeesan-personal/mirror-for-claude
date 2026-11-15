@@ -228,6 +228,13 @@ async function main() {
   check('web: a message naming its chat goes to that chat even while another is followed', r.json.ok && taken && taken.text === 'for the first chat' && !taken.newChat && taken.cwd === '/Users/anna/site', r.body + ' ' + JSON.stringify(taken));
   taken = null; r = await post('/send', { text: 'into a closed new chat', fresh: true });
   check('web: a message for a new chat that was closed meanwhile is refused, nothing typed', !r.json.ok && /new chat was closed/.test(r.json.error) && !taken, r.body);
+  // The + itself never reached the player (a phone's dead connection, 2026-11-15): the first message
+  // names the new chat's folder and opens the new chat there; a folder no listed chat has is refused.
+  taken = null; r = await post('/send', { text: 'first words, + was lost', fresh: true, cwd: '/Users/anna/site' });
+  check('web: a first message whose + was lost still opens the new chat in its folder', r.json && r.json.ok && taken && taken.newChat === true && taken.text === 'first words, + was lost' && taken.cwd === '/Users/anna/site', r.body + ' ' + JSON.stringify(taken));
+  await post('/follow', { path: born }); taken = null;
+  r = await post('/send', { text: 'into a strange folder', fresh: true, cwd: 'C:/Windows/System32' });
+  check('web: a first message naming a folder of no listed chat is refused, nothing typed', !r.json.ok && !taken, r.body);
   taken = null; r = await post('/send', { text: 'to a gone chat', path: path.join(projects, 'gone', 'x.jsonl') });
   check('web: a message naming a chat that is gone is refused, nothing typed', !r.json.ok && /not on this computer/.test(r.json.error) && !taken, r.body);
   fs.unlinkSync(born); await post('/follow', { path: '' }); await sleep(500);

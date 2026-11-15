@@ -60,8 +60,11 @@
     const fresh = !!S.fresh;
     $('bSend').disabled = true;
     if (typed && window.mirrorRemember) window.mirrorRemember(typed);   // Up brings it back (message history)
-    if (fresh && typeof freshWait !== 'undefined' && freshWait) await freshWait;   // + still on its way to the player
-    const r = await post('/send', fresh ? { text, fresh: true } : { text, path: chat });
+    // + still on its way to the player: waited for, but at most 1.5 s (2026-11-15: its answer was lost
+    // on a phone's dead connection and Send waited for ever, nothing sent). The message names the new
+    // chat's folder, so the player starts that new chat itself if the + never reached it.
+    if (fresh && typeof freshWait !== 'undefined' && freshWait) await Promise.race([freshWait, new Promise((r) => setTimeout(r, 1500))]);
+    const r = await post('/send', fresh ? { text, fresh: true, cwd: (S.fresh && S.fresh.cwd) || '' } : { text, path: chat });
     $('bSend').disabled = false;
     const sent = () => { if (typeof messageSent === 'function') messageSent(); };
     if (r && r.ok) { const box = $('msg'); box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); sent(); return toast(t('Sent to Claude')); }

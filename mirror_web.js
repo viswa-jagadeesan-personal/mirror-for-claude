@@ -360,6 +360,9 @@ async function send(text, to) {
   if (!text) return { ok: false, error: 'Nothing to send.' };
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
   to = to || {};
+  // The "+" itself may not have arrived (a phone's dead connection, 2026-11-15): the first message
+  // names the new chat's folder, and it is started here, but only in the folder of a chat we list.
+  if (to.fresh && !fresh && to.cwd) { freshChats(); const c = chats.find((x) => x.cwd && sameDir(x.cwd, to.cwd)); if (c) startFresh(c); }
   if (to.fresh && !fresh) return { ok: false, error: 'That new chat was closed (another chat was picked). Press + to start a new one.' };
   if (to.fresh || (fresh && !to.path)) return sendFresh(text);
   const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -402,9 +405,9 @@ function openPast(file) {
 // not there before). Before, "+" opened an empty tab in VS Code and the phone stayed on the old chat.
 let fresh = null;   // { cwd, project, at, known: Set of chat paths at that moment }
 const sameDir = (a, b) => { const n = (p) => { let x = path.resolve(String(p || '')); try { x = fs.realpathSync.native(x); } catch {} x = x.replace(/[\\/]+$/, ''); return process.platform === 'linux' ? x : x.toLowerCase(); }; return !!a && !!b && n(a) === n(b); };
-function startFresh() {
+function startFresh(inChat) {
   freshChats();
-  const chat = (fresh && { cwd: fresh.cwd, project: fresh.project }) || chats.find((c) => c.path === (pinned || (viewCache.path || '')));
+  const chat = inChat || (fresh && { cwd: fresh.cwd, project: fresh.project }) || chats.find((c) => c.path === (pinned || (viewCache.path || '')));
   if (!chat || !chat.cwd) return { ok: false, error: 'No project to open it in: pick a chat in the chat list first.' };
   fresh = { cwd: chat.cwd, project: chat.project || path.basename(chat.cwd), at: Date.now(), known: new Set(chats.map((c) => c.path)) };
   pastOpen = null; pinned = '';
@@ -1079,7 +1082,7 @@ async function main() {
       if (u.pathname === '/follow') { pastOpen = null; pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
-      if (u.pathname === '/send') return sendJson(200, await send(data.text, { path: data.path ? String(data.path) : '', fresh: data.fresh === true }));
+      if (u.pathname === '/send') return sendJson(200, await send(data.text, { path: data.path ? String(data.path) : '', fresh: data.fresh === true, cwd: data.cwd ? String(data.cwd) : '' }));
       // Stop (Escape) or the next mode (Shift+Tab) in Claude's box, through the add-on.
       if (u.pathname === '/key') return sendJson(200, await sendKey(String(data.key || '')));
       if (u.pathname === '/newchat') return sendJson(200, addonAlive() ? startFresh() : { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' });

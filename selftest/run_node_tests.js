@@ -65,6 +65,12 @@ for (const t of (only.length ? only : tests)) {
   const newLinks = [...adbLinks()].filter((l) => !linksBefore.has(l));
   for (const l of newLinks) dropLink(l);
   const left = [...running.map((p) => `program ${p.pid} (${p.cmd.slice(0, 90)})`), ...added.map((f) => `folder ${f}${stuck.includes(f) ? ' (could not be deleted)' : ''}`), ...newLinks.map((l) => `phone link ${l}`)];
+  // A phone app test must leave the app on the person's REAL player (2026-11-15: a failed
+  // reconnect only printed NOTE, and the app sat on a test server's 127.0.0.1 for hours).
+  if (adb && /^(apk_|phone_|app_games|computers_test)/.test(t)) {
+    const back = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(here, 'phone_restore.js'))}).restore(${JSON.stringify(adb)}).then((r) => { console.log(r.how); process.exit(r.ok || /not installed/.test(r.how) ? 0 : 1); })`], { encoding: 'utf8', timeout: 180000, windowsHide: true });
+    if (back.status !== 0) left.push(`the phone app not connected to your real player (${String(back.stdout || back.stderr || 'no answer').trim().slice(0, 160)})`);
+  }
   if (left.length) { console.log(`  FAIL  ${t} left behind: ${left.join('; ')}`); summary += `  + left ${left.length} thing(s) behind (now cleaned)`; }
   const ok = r.status === 0 && !left.length;
   // The whole output of a failed test is kept (selftest/logs, git-ignored) so it can be read afterwards.

@@ -13,9 +13,9 @@ const { spawnSync } = require('child_process');
 const PKG = 'com.mirrorforclaude.remote';
 const realBridge = path.join(__dirname, '..', 'bridge');
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const get = (url, key) => new Promise((done) => {
+const get = (url, key, timeout = 5000) => new Promise((done) => {
   const u = new URL(url);
-  const req = http.get({ host: u.hostname, port: u.port, path: `${u.pathname}?t=${key}`, timeout: 5000 }, (res) => { let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => { try { done(JSON.parse(b)); } catch { done(null); } }); });
+  const req = http.get({ host: u.hostname, port: u.port, path: `${u.pathname}?t=${key}`, timeout },(res) => { let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => { try { done(JSON.parse(b)); } catch { done(null); } }); });
   req.on('error', () => done(null)); req.on('timeout', () => { req.destroy(); done(null); });
 });
 
@@ -25,12 +25,23 @@ async function realLink() {
   if (!inst || !inst.url) return '';
   try { process.kill(inst.pid, 0); } catch { return ''; }
   const u = new URL(inst.url); const key = u.searchParams.get('t');
-  const lan = await get(`${u.origin}/lan`, key);
+  // A laptop at 100% (a long test run) answered late: 5 s once gave "no link" and left the
+  // app on a test server's 127.0.0.1 for good (2026-11-15). Asked up to 3 times, 10 s each.
+  let lan = null;
+  for (let i = 0; i < 3 && !(lan && lan.on); i++) lan = await get(`${u.origin}/lan`, key, 10000);
   const urls = (lan && lan.on && lan.urls) || [];
   return urls.find((x) => !/\/\/127\.0\.0\.1[:/]/.test(x)) || '';
 }
 
+// Tried twice: one failure used to leave the app on a dead 127.0.0.1 link (a test server's,
+// reached through the USB cable) with no way back short of a QR scan.
 async function restore(adb) {
+  let r = await restoreOnce(adb);
+  if (!r.ok && !/not installed/.test(r.how)) r = await restoreOnce(adb, 30000);
+  return r;
+}
+
+async function restoreOnce(adb, waitMs = 10000) {
   const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 30000, windowsHide: true });
   if (!/package:/.test(run(['shell', `pm path ${PKG}`]).stdout || '')) return { ok: false, how: 'the app is not installed' };
   const link = await realLink();
@@ -48,11 +59,11 @@ async function restore(adb) {
   // player's Wi-Fi door (2026-11-15: reading the screen with uiautomator was slow, said "not
   // shown" while it was, and wedged adb). Elsewhere: the screen as before.
   if (phoneLinks() >= 0) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < waitMs / 250; i++) {
       if (phoneLinks() > 0) { run(['shell', 'input keyevent KEYCODE_HOME']); return { ok: true, how: `connected again to your real player (${new URL(link).host})` }; }
       await new Promise((r) => setTimeout(r, 250));
     }
-    return { ok: false, how: 'the app did not connect to your real player within 10 s (is the phone on the same Wi-Fi as this computer?)' };
+    return { ok: false, how: `the app did not connect to your real player within ${waitMs / 1000} s (is the phone on the same Wi-Fi as this computer?)` };
   }
   // Wait until the app shows the player (it checks the link before keeping it).
   for (let i = 0; i < 30; i++) {

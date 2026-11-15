@@ -225,7 +225,9 @@ async function waitingPage(ms = 25000) {
       try { const r = JSON.parse(fs.readFileSync(f, 'utf8')); fs.unlinkSync(f); asked.push({ ...r, at: Date.now() }); fs.writeFileSync(path.join(bridge, 'ack.json'), JSON.stringify({ id: r.id, ok: true })); } catch {}
     }, 10);
     await waitFor(() => ev('S.canSend === true'), 5000, 30);
-    const tapEl = async (sel) => { const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`); if (!at) return false; await touch(at[0], at[1]); return true; };
+    // Where the element is, read until it stays put (2026-11-15: the phone's keyboard opened just after
+    // + and moved Send up; the tap landed on its old place and nothing was sent). A person sees it move.
+    const tapEl = async (sel) => { const where = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), innerHeight] : null; })()`); let at = await where(); for (let i = 0; i < 10 && at; i++) { await sleep(60); const again = await where(); if (again && again.join() === at.join()) break; at = again; } if (!at) return false; await touch(at[0], at[1]); return true; };
     const follow = async (c) => { if (await ev(`S.followed === ${JSON.stringify(c.path)}`)) return; await tapChat(c); };
 
     // ---- G. live sync: a new line in the followed chat's record shows on the phone

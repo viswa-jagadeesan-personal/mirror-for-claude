@@ -801,7 +801,7 @@ $chatsPastQuery = {
     try { return ("$out" | ConvertFrom-Json) } catch { return $null }
 }
 $chatsPastOpen = {
-    if ($script:chatsPastWin -and $script:chatsPastWin.IsVisible) { $script:chatsPastWin.Activate(); return }
+    if ($script:chatsPastWin -and $script:chatsPastWin.IsVisible) { [void]$script:chatsPastWin.Activate(); return }
     [xml]$px = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Past chats - Mirror for Claude" Width="460" Height="560" Background="#FF252526" WindowStartupLocation="CenterScreen" ShowInTaskbar="True">

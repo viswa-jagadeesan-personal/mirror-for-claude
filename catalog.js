@@ -244,7 +244,11 @@ if (require.main === module) {
           if (!line) continue;
           if (stamp() !== started) { print({ ok: false, restart: true }); process.exit(0); }
           let q; try { q = JSON.parse(line); } catch (e) { print({ ok: false, error: e.message }); continue; }
-          try { print(save(q.patch || {})); } catch (e) { print({ ok: false, error: e.message }); }
+          try {
+            // { whyAll: true }: why each tool cannot run here ('' = it can), for the Tools window.
+            if (q.whyAll) { const whys = {}; for (const id of tools.keys()) whys[id] = why(id); print({ ok: true, whys }); }
+            else print(save(q.patch || {}));
+          } catch (e) { print({ ok: false, error: e.message }); }
         }
       });
       process.stdin.on('end', () => process.exit(0));

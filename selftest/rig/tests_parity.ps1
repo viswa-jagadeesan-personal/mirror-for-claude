@@ -202,6 +202,7 @@ $heavy = 'installRepair', 'installUninstall', 'buildApk', 'runTests', 'openBrows
 $gamesOpen = { [void]$said.Add('games window (recorded)') }
 $parRunTool = { param($id) [void]$said.Add("tool $id (recorded)"); if ($script:parToolsOut) { $script:parToolsOut.Text = "recorded $id" } }
 $result = [ordered]@{}
+$pressMs = [ordered]@{}
 foreach ($a in @($script:parCatalog.actions)) {
     $id = "$($a.id)"
     if ($id -eq 'mic') { $result[$id] = if ($ui.MicButton) { 'wired (Windows voice typing, not pressed)' } else { '' }; continue }
@@ -217,7 +218,11 @@ foreach ($a in @($script:parCatalog.actions)) {
     if ($id -eq 'send') { $ui.MessageInput.Text = 'Hello from the button test' }
     $chatsWas = $script:chatsOpen
     if ($script:featSetWin -and $script:featSetWin.IsVisible) { $script:featSetWin.Hide() }
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try { & $catalogAct[$id] } catch { $err = "$_" }
+    # Time until drawn: the press, then the window's own layout and drawing pass.
+    try { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, [System.Windows.Threading.DispatcherPriority]::Loaded) } catch { }
+    $clock.Stop(); $pressMs[$id] = [int]$clock.Elapsed.TotalMilliseconds
     for ($i = 0; $i -lt 6; $i++) { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, [System.Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 50 }
     $script:rigVisN = 0; $wa = & $visible
     $did = New-Object System.Collections.ArrayList
@@ -230,7 +235,7 @@ foreach ($a in @($script:parCatalog.actions)) {
     $result[$id] = if ($err) { "ERROR $err" } else { ($did -join '; ') }
     # Back as before: windows closed, view, text, voice, tiny bar, hidden player shown.
     # Closed, not only hidden (no leftovers: a hidden window kept its words when the language changed).
-    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview, $script:palWin, $script:helpWin, $script:helpNewWin, $script:helpGlossWin, $script:tlWin, $script:sendLibWin, $script:orgWin)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
+    foreach ($w in @($script:featDash.win, $script:featSetWin, $script:parToolsWin, $script:smartRoom, $script:parChangesWin, $script:parWholeWin, $script:phone.win, $script:smartSearchWin, $script:smartPreview, $script:palWin, $script:helpWin, $script:helpNewWin, $script:helpGlossWin, $script:tlWin, $script:sendLibWin, $script:orgWin, $script:chatsPastWin)) { try { if ($w -and $w.IsVisible) { $w.Close() } } catch { } }
     foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin', 'palWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
     if ($script:phone -and $script:phone.win -and -not $script:phone.win.IsVisible) { try { $script:phone.win.Close() } catch { }; $script:phone.win = $null }
     if ($script:smartVoice) { try { & $smartVoiceToggle } catch { } }
@@ -241,7 +246,7 @@ foreach ($a in @($script:parCatalog.actions)) {
     if (-not $window.IsVisible) { & $featShowPlayer }
 }
 $say = $realSay; $smartConfirm = $realConfirm; $smartConfirmInfo = $realInfo; $featSnip = $realSnip; $smartExport = $realExport; $smartWeekly = $realWeekly; $openVsCode = $realVs; $parRunTool = $realTool; $gamesOpen = $realGames
-($result.Keys | ForEach-Object { "$_=$($result[$_])" }) -join "`n"
+($result.Keys | ForEach-Object { "$_=$($result[$_])$(if ($pressMs.Contains($_)) { " @@" + $pressMs[$_] })" }) -join "`n"
 '@
 $phoneBefore = Test-Path (Join-Path $script:rigHome 'bridge\mirror_web.json')
 $pressed = RigT $press 240000
@@ -252,12 +257,20 @@ if (-not $phoneBefore) {
     if (Test-Path $inst) { try { $sp = (Get-Content $inst -Raw | ConvertFrom-Json).pid; if ($sp) { Stop-Process -Id $sp -Force -ErrorAction SilentlyContinue } } catch { }; Remove-Item $inst -ErrorAction SilentlyContinue }
     RigT '$script:phone.base = ""; $script:phone.token = ""; "ok"' | Out-Null
 }
+$speed = New-Object System.Collections.ArrayList
 foreach ($line in ($pressed -split "`n")) {
     $id, $what = $line -split '=', 2
     if (-not $id) { continue }
+    if ($what -match '^(.*) @@(\d+)$') { $what = $Matches[1]; [void]$speed.Add([pscustomobject]@{ id = $id; ms = [int]$Matches[2] }) }
     Check "parity: press `"$id`": $(if ($what) { $what.Substring(0, [Math]::Min(90, $what.Length)) } else { 'nothing happened' })" ($what -and $what -notmatch '^ERROR') $what
 }
-Check 'parity: every catalog button was pressed' (@($pressed -split "`n" | Where-Object { $_ -match '=' }).Count -eq $cat.actions.Count) "$(@($pressed -split "`n").Count) of $($cat.actions.Count)"
+$bySpeed = @($speed | Sort-Object ms)
+$medMs = if ($bySpeed.Count) { $bySpeed[[int]($bySpeed.Count / 2)].ms } else { -1 }
+$slowList = (@($bySpeed | Sort-Object ms -Descending | Select-Object -First 8) | ForEach-Object { "$($_.id) $($_.ms) ms" }) -join ', '
+"      button speed: $($bySpeed.Count) buttons, median $medMs ms; slowest: $slowList"
+$tooSlow = @($bySpeed | Where-Object { $_.ms -ge 300 })
+Check "parity: every button is drawn within 300 ms of the press (median $medMs ms)" ($bySpeed.Count -gt 0 -and $tooSlow.Count -eq 0) "too slow: $(($tooSlow | ForEach-Object { "$($_.id) $($_.ms) ms" }) -join ', ')"
+Check 'parity: every catalog button was pressed'(@($pressed -split "`n" | Where-Object { $_ -match '=' }).Count -eq $cat.actions.Count) "$(@($pressed -split "`n").Count) of $($cat.actions.Count)"
 
 # ---- put the test copy's settings back as they were (other tests expect the defaults)
 if ($before) { [System.IO.File]::WriteAllText($sf, $before, $script:utf8); RigT '& $featLoad; "ok"' | Out-Null }

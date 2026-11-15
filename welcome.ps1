@@ -135,7 +135,7 @@ $welcomeDraw = {
 }
 $welcomeClose = { if ($script:tourWin) { $script:tourWin.Close(); $script:tourWin = $null }; & $welcomeRemember }
 $welcomeOpen = {
-    if ($script:tourWin) { $script:tourWin.Activate(); return }
+    if ($script:tourWin) { [void]$script:tourWin.Activate(); return }
     $w = [Windows.Markup.XamlReader]::Parse($welcomeXaml)
     $script:tourWin = $w; $script:tourStep = 0
     try { $pic = New-Object System.Windows.Media.Imaging.BitmapImage; $pic.BeginInit(); $pic.UriSource = [Uri](Join-Path $dir 'web_assets\logo-256.png'); $pic.CacheOption = 'OnLoad'; $pic.EndInit(); $w.FindName('TourLogo').Source = $pic } catch { }

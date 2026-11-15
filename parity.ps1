@@ -328,9 +328,10 @@ $parServeStart = {
     }
     catch { & $featNote "settings saver: $_"; $null }
 }
-$parSavePatch = {
-    param($patch)
-    $line = $jsonReader.Serialize(@{ patch = $patch })
+# One request to the kept-running saver; $null when it cannot answer (callers then use the old way).
+$parServeAsk = {
+    param($request)
+    $line = $jsonReader.Serialize($request)
     for ($try = 0; $try -lt 2; $try++) {
         $p = & $parServeStart; if (-not $p) { break }
         try {
@@ -344,6 +345,12 @@ $parSavePatch = {
         }
         catch { try { $p.Kill() } catch { }; $script:parServe = $null; & $featNote "settings saver: $_" }
     }
+    $null
+}
+$parSavePatch = {
+    param($patch)
+    $r = & $parServeAsk @{ patch = $patch }
+    if ($r) { return $r }
     $tmp = Join-Path $env:TEMP "mini_player_settings_$PID.json"
     [System.IO.File]::WriteAllText($tmp, $jsonReader.Serialize($patch), (New-Object System.Text.UTF8Encoding $false))
     $r = & $parNode @('save', $tmp)
@@ -559,10 +566,14 @@ $parOpenTools = {
     $st = New-Object System.Windows.Controls.StackPanel; $st.Margin = '12'
     $script:parToolsOut = New-Object System.Windows.Controls.TextBox
     $script:parToolsArgs = @{}
+    # Why a tool cannot run here: one answer for all rows from the kept-running helper
+    # (a Node start per row made this window take 1.5 s).
+    $whyAll = & $parServeAsk @{ whyAll = $true }
+    $whys = if ($whyAll -and $whyAll.whys) { $whyAll.whys } else { $null }
     foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) {
         $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
         $b = & $smartButtonStyle (New-Object System.Windows.Controls.Button); $b.Content = Tr "$($a.label)"; $b.Tag = "$($a.id)"; $b.Name = "Tool_$($a.id)"; $b.HorizontalContentAlignment = 'Left'
-        $why = & $parNode @('why', "$($a.id)") 8000
+        $why = if ($whys) { @{ why = "$($whys["$($a.id)"])" } } else { & $parNode @('why', "$($a.id)") 8000 }
         if ($why -and "$($why.why)") { $b.IsEnabled = $false; $b.ToolTip = Tr "$($why.why)" }
         $b.Add_Click({ param($s, $e) & $parRunTool "$($s.Tag)" })
         [System.Windows.Controls.DockPanel]::SetDock($b, 'Left'); [void]$row.Children.Add($b)

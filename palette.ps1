@@ -15,15 +15,49 @@
 $palPlace = @{ top = 'Bar'; message = 'Message box'; smart = 'Smart menu'; tools = 'Tools' }
 # Only the player's own Tr function (lang.ps1): a plain "Get-Command Tr" also finds Git's tr.exe on the
 # PATH and started it once per label (wrong words, and hundreds of programs; 2026-11-15).
-$palTr = { param($s) if (Get-Command Tr -CommandType Function -ErrorAction SilentlyContinue) { Tr $s } else { $s } }
+# Looked up until found, then remembered (one Get-Command per label made the palette take ~300 ms).
+$script:palHasTr = $false
+$palTr = { param($s) if (-not $script:palHasTr) { $script:palHasTr = [bool](Get-Command Tr -CommandType Function -ErrorAction SilentlyContinue) }; if ($script:palHasTr) { Tr $s } else { $s } }
 
+# \p{Mn} = the NonSpacingMark letters (accents after FormD), removed in one pass.
 $palNorm = {
     param($s)
     $d = "$s".ToLowerInvariant().Normalize([System.Text.NormalizationForm]::FormD)
-    $b = New-Object System.Text.StringBuilder
-    foreach ($ch in $d.ToCharArray()) { if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne 'NonSpacingMark') { [void]$b.Append($ch) } }
-    ([regex]::Replace($b.ToString(), '\s+', ' ')).Trim()
+    ([regex]::Replace([regex]::Replace($d, '\p{Mn}', ''), '\s+', ' ')).Trim()
 }
+# The same word score in C# (a script call per entry and word made each key press cost ~50 ms).
+# $palWordScore below stays the reference; $palRank uses this when it compiled.
+$palCs = @'
+namespace MiniPlayerPalette {
+    public static class Score {
+        public static int Word(string w, string text) {
+            if (text.StartsWith(w, System.StringComparison.Ordinal)) return 30;
+            if ((" " + text).Contains(" " + w)) return 20;
+            if (text.Contains(w)) return 10;
+            foreach (string tw in text.Split(' ')) {
+                if (tw.Length == 0 || tw[0] != w[0]) continue;
+                int i = 0;
+                foreach (char ch in tw) { if (ch == w[i]) i++; if (i == w.Length) return 2; }
+            }
+            return -1;
+        }
+        // Every word must be found; -1 when one is missing, else the sum.
+        public static int All(string[] words, string text) {
+            int total = 0;
+            foreach (string w in words) { int s = Word(w, text); if (s < 0) return -1; total += s; }
+            return total;
+        }
+    }
+}
+'@
+$script:palFast = $false
+try {
+    if (-not ('MiniPlayerPalette.Score' -as [type])) {
+        if (Get-Command Add-TypeCached -CommandType Function -ErrorAction SilentlyContinue) { Add-TypeCached 'palette' -TypeDefinition $palCs } else { Add-Type -TypeDefinition $palCs }
+    }
+    $script:palFast = [bool]('MiniPlayerPalette.Score' -as [type])
+}
+catch { $script:palFast = $false }
 $palWordScore = {
     param([string]$w, [string]$text)
     if ($text.StartsWith($w, [StringComparison]::Ordinal)) { return 30 }
@@ -79,8 +113,12 @@ $palRank = {
     $q = & $palNorm $query
     $rows = New-Object System.Collections.Generic.List[object]
     $i = 0
+    # The typed words, normalised once (same rule as $palScore).
+    $words = [string[]]@($q -split ' ' | Where-Object { $_ })
     foreach ($e in $list) {
-        $s = if ($q) { & $palScore $query $e.hay } else { 0 }
+        $s = 0
+        if ($script:palFast) { $s = [MiniPlayerPalette.Score]::All($words, "$($e.hay)") }
+        else { foreach ($w in $words) { $ws = & $palWordScore $w $e.hay; if ($ws -lt 0) { $s = -1; break }; $s += $ws } }
         if ($s -ge 0) {
             $r = [array]::IndexOf([object[]]$recent, "$($e.kind):$($e.id)")
             if ($r -ge 0) { $s += 5 - $r }
@@ -95,9 +133,16 @@ $palUsed = { param($recent, $e) $k = "$($e.kind):$($e.id)"; @(@($k) + @($recent 
 # ---------------------------------------------------------------- the box
 $script:palRecent = @()
 $script:palWin = $null
+# Built again only when what it shows changed (language, on/off states, chats), not per key press.
+$script:palCache = $null; $script:palCacheKey = ''
 $palAll = {
     $chats = if ($script:chatsList) { @($script:chatsList) } else { @() }
-    & $palEntries $script:parCatalog $script:featCfg $chats
+    $cfg = $script:featCfg
+    $key = "$($script:langNow)|" + ((@($script:parCatalog.settings | Where-Object { "$($_.type)" -eq 'bool' }) | ForEach-Object { if ($cfg -and $cfg.Contains("$($_.key)")) { [int][bool]$cfg["$($_.key)"] } else { 'd' } }) -join '') + '|' + ((@($chats) | Where-Object { $_ } | ForEach-Object { "$($_.path)>$($_.title)>$($_.project)" }) -join '<')
+    if ($script:palCache -and $key -eq $script:palCacheKey) { return $script:palCache }
+    $script:palCache = & $palEntries $script:parCatalog $cfg $chats
+    $script:palCacheKey = $key
+    $script:palCache
 }
 $palRun = {
     param($e)
@@ -125,22 +170,34 @@ $palDraw = {
     $found = @(& $palRank (& $palAll) $box.Text $script:palRecent | Select-Object -First 60)
     $w.Tag.found = $found
     $list.Items.Clear()
-    foreach ($e in $found) {
+    # The rows you see come at once; the rest just after (a newer key press drops them).
+    $script:palGen = 1 + [int]$script:palGen
+    if (-not $script:palDim) { $script:palDim = & $featBrush '#FF9A9A9A'; $script:palText = & $featBrush '#FFCCCCCC' }
+    & $palRows $list $found 0 15
+    if ($found.Count -gt 15) {
+        # The draw's number goes in as an argument (GetNewClosure would lose the player's variables).
+        [void]$w.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action[int]] { param($g) if ($script:palGen -eq $g -and $script:palWin) { & $palRows $script:palWin.Tag.list @($script:palWin.Tag.found) 15 60 } }, $script:palGen)
+    }
+    if (-not $found.Count) { $n = New-Object System.Windows.Controls.ListBoxItem; $n.Content = (& $palTr 'No match'); $n.Foreground = & $featBrush '#FF9A9A9A'; $n.IsEnabled = $false; [void]$list.Items.Add($n) }
+    else { $list.SelectedIndex = 0 }
+}
+$palRows = {
+    param($list, $found, [int]$from, [int]$to)
+    for ($k = $from; $k -lt [Math]::Min($to, $found.Count); $k++) {
+        $e = $found[$k]
         $row = New-Object System.Windows.Controls.DockPanel; $row.LastChildFill = $true
-        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = "$($e.hint)"; $h.Foreground = & $featBrush '#FF9A9A9A'; $h.FontSize = 11; $h.Margin = '8,0,0,0'; $h.VerticalAlignment = 'Center'
+        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = "$($e.hint)"; $h.Foreground = $script:palDim; $h.FontSize = 11; $h.Margin = '8,0,0,0'; $h.VerticalAlignment = 'Center'
         [System.Windows.Controls.DockPanel]::SetDock($h, 'Right'); [void]$row.Children.Add($h)
         if ("$($e.kind)" -eq 'setting' -and "$($e.type)" -eq 'bool') {
-            $st = New-Object System.Windows.Controls.TextBlock; $st.Text = (& $palTr $(if ($e.state) { 'on' } else { 'off' })); $st.Foreground = & $featBrush '#FF9A9A9A'; $st.FontSize = 11; $st.Margin = '8,0,0,0'; $st.VerticalAlignment = 'Center'
+            $st = New-Object System.Windows.Controls.TextBlock; $st.Text = (& $palTr $(if ($e.state) { 'on' } else { 'off' })); $st.Foreground = $script:palDim; $st.FontSize = 11; $st.Margin = '8,0,0,0'; $st.VerticalAlignment = 'Center'
             [System.Windows.Controls.DockPanel]::SetDock($st, 'Right'); [void]$row.Children.Add($st)
         }
-        $l = New-Object System.Windows.Controls.TextBlock; $l.Text = "$($e.label)"; $l.TextTrimming = 'CharacterEllipsis'; $l.Foreground = & $featBrush '#FFCCCCCC'; $l.VerticalAlignment = 'Center'
+        $l = New-Object System.Windows.Controls.TextBlock; $l.Text = "$($e.label)"; $l.TextTrimming = 'CharacterEllipsis'; $l.Foreground = $script:palText; $l.VerticalAlignment = 'Center'
         [void]$row.Children.Add($l)
         $it = New-Object System.Windows.Controls.ListBoxItem; $it.Content = $row; $it.Padding = '6,4,6,4'
         [System.Windows.Automation.AutomationProperties]::SetName($it, "$($e.label), $($e.hint)")
         [void]$list.Items.Add($it)
     }
-    if (-not $found.Count) { $n = New-Object System.Windows.Controls.ListBoxItem; $n.Content = (& $palTr 'No match'); $n.Foreground = & $featBrush '#FF9A9A9A'; $n.IsEnabled = $false; [void]$list.Items.Add($n) }
-    else { $list.SelectedIndex = 0 }
 }
 $palOpen = {
     if ($script:palWin -and $script:palWin.IsVisible) { $script:palWin.Hide(); return }

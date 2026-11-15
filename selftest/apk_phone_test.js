@@ -39,6 +39,9 @@ const waitFor = async (fn, ms, step = 150) => { const end = Date.now() + ms; for
 // Only this app's notifications: { id, title, text } from `dumpsys notification`.
 function notes() {
   const out = sh('dumpsys notification --noredact');
+  // A read the phone did not answer (adb slow or lost) is counted, so an empty list from a failed
+  // read is not mistaken for "no notifications" (2026-11-15: 'drop' failed twice with []).
+  if (!/NotificationRecord|Notification List|mNotificationList/i.test(out)) notes.failedReads = (notes.failedReads || 0) + 1;
   const list = [];
   for (const block of out.split(/\n\s*NotificationRecord\(/).slice(1)) {
     if (!block.includes(`pkg=${PKG}`)) continue;
@@ -252,7 +255,7 @@ function relay(target) {
     // ---- the connection drops and comes back
     rl.cut();
     const lost = await waitFor(() => noteWith(/Connecting|not reachable/), 20000, 400);
-    check('drop: the status line says it is reconnecting', !!lost, JSON.stringify(notes()));
+    check('drop: the status line says it is reconnecting', !!lost, JSON.stringify(notes()) + (notes.failedReads ? ` (the phone did not answer the notification list ${notes.failedReads} times)` : ''));
     await sleep(3000);
     await rl.open();
     t = Date.now();

@@ -156,7 +156,7 @@ async function startServer(quiet) {
 
   // ---- languages: the tour's words are translated
   for (const lang of ['de', 'ja', 'ar']) {
-    const r = await run(`(() => { const tab = I18N[${JSON.stringify(lang)}] || {}; return ['Welcome to Mirror for Claude', 'Sample chat', 'Try it', 'Welcome tour', 'Next', 'Skip'].every((k) => tab[k] && tab[k] !== '' ); })()`).catch(() => null);
+    const r = await run(`(async () => { await useLanguage(${JSON.stringify(lang)}); const tab = I18N[${JSON.stringify(lang)}] || {}; return ['Welcome to Mirror for Claude', 'Sample chat', 'Try it', 'Welcome tour', 'Next', 'Skip'].every((k) => tab[k] && tab[k] !== '' ); })()`).catch(() => null);
     check(`words in ${lang}: tour and sample chat translated`, r === true, r);
   }
 

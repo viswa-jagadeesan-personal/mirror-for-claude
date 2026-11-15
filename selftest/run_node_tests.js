@@ -33,6 +33,7 @@ const endProgram = (pid) => { try { if (process.platform === 'win32') spawnSync(
 // Folders the tests (and the player parts they run) make: other programs' Temp folders are not judged.
 const ours = /^(apk-|auto-test-|caps-test-|catalog-|changes-test-|codex-test-|mirror-|extra-roots-|failure-test-|hook-wait-|jump-test-|lan-test-|limits-test-|notify-test-|outbox-test-|parity-|perm-hook-|phone-|push-test-|remote-test-|report-test-|scanner-single-|smart-test-|term-|tunnel-test-|usage-scan-|web-visual-|window-shot-|wsl-test-|mini_player_|mp_)/;
 // Folders that are results on purpose (pictures to look at), kept between runs.
+const phoneFolder = /^(apk-|app-games-|computers-test-|phone-)/;
 const keep = /^(web_visual|phone_web|phone_wifi|phone_push|remote_test|usage_shots|apk_phone|claude)$/;
 
 // The phone's port links (adb reverse / forward) a test made and did not remove.
@@ -53,7 +54,7 @@ for (const t of (only.length ? only : tests)) {
   const phoneTest = !!adb && /^(apk_|phone_|app_games|computers_test)/.test(t);
   if (phoneTest) phoneLocks.phoneLock();
   const before = tempFolders();
-  const linksBefore = adbLinks();
+  const linksBefore = phoneTest ? adbLinks() : new Set();
   // The long ones (every width x view x button, real phone runs) get 15 minutes, the rest 5.
   const long = /^(parity_test|phone_|apk_|remote_test|web_visual|button_speed_test|smart_test|palette_test)/.test(t);   // button speed: slow buttons get extra tries; smart: PDFs and git snapshots; palette: a PowerShell run
   const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1', MIRROR_PHONE_LOCK_OWNER: String(process.pid) } });
@@ -63,11 +64,15 @@ for (const t of (only.length ? only : tests)) {
   const tooLong = r.error && r.error.code === 'ETIMEDOUT' ? `(stopped: took longer than ${long ? 15 : 5} minutes) ` : '';
   let summary = tooLong + (out.slice().reverse().find((l) => /^\S.*(checks?,|passed|failed)/.test(l) && !/^(ok|FAIL|PASS|NOTE)\s/.test(l)) || (tooLong ? '' : '(no summary)'));
   // Leftovers of this test: new folders in Temp, programs still running from them.
-  const added = [...tempFolders()].filter((f) => !before.has(f) && !keep.test(f) && ours.test(f));
+  // A phone test's folders are judged only after a phone test (it holds the phone lock): a test without
+  // the phone took a phone test's folder and player beside it for its own leftovers (2026-11-15).
+  const added = [...tempFolders()].filter((f) => !before.has(f) && !keep.test(f) && ours.test(f) && phoneFolder.test(f) === phoneTest);
   const running = strays(added);
   for (const p of running) endProgram(p.pid);
   const stuck = added.filter((f) => !remove(path.join(tmp, f)));
-  const newLinks = [...adbLinks()].filter((l) => !linksBefore.has(l));
+  // Only a phone test (it holds the phone lock) makes phone links; a test without the phone must not
+  // take away the links of a phone test running beside it (2026-11-15: it broke one that way).
+  const newLinks = phoneTest ? [...adbLinks()].filter((l) => !linksBefore.has(l)) : [];
   for (const l of newLinks) dropLink(l);
   const left = [...running.map((p) => `program ${p.pid} (${p.cmd.slice(0, 90)})`), ...added.map((f) => `folder ${f}${stuck.includes(f) ? ' (could not be deleted)' : ''}`), ...newLinks.map((l) => `phone link ${l}`)];
   // A phone app test must leave the app on the person's REAL player (2026-11-15: a failed

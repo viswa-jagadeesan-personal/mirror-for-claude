@@ -31,7 +31,7 @@ function devGet(k) {
   return store.get('set.' + k, d);
 }
 function devSet(k, v) {
-  if (k === 'language') { store.set('lang', v); LANG = pickLang(v); applyLanguage(); return; }
+  if (k === 'language') { store.set('lang', v); useLanguage(v); return; }
   if (k === 'chatList') { store.set('chatList', v); prefs.list = v !== 'off'; store.set('list', prefs.list); return; }
   if (DEVICE_MAP[k]) { prefs[DEVICE_MAP[k]] = v; store.set(DEVICE_MAP[k], v); return; }
   store.set('set.' + k, v);

@@ -17,6 +17,9 @@
 // the same bridge files as the hooks (permission_hook.js, question_hook.js).
 // It counts as an open player only while its window is connected, so the
 // hooks never wait for a window nobody can see.
+// Speed (2026-11-15): Node keeps the compiled code of this file and its helpers in cache/ (Node 22.1
+// or newer; older ones skip it), ~50 ms less on each start of the player.
+try { const m = require('module'); if (typeof m.enableCompileCache === 'function') m.enableCompileCache(require('path').join(__dirname, 'cache', 'node')); } catch {}
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -568,6 +571,8 @@ async function main() {
   }
 
   const token = crypto.randomBytes(18).toString('hex');
+  let pageWords = {};   // web_i18n.json, read while the page is built; served one language at a time (/words)
+  const wordsCache = new Map();
   // The design's icons (web_assets/) go into the page as data addresses,
   // byte for byte, so they need no address of their own.
   const page = fs.readFileSync(path.join(__dirname, 'mirror_web.html'), 'utf8').replace(/\{\{asset:([\w.-]+)\}\}/g, (all, name) => {
@@ -578,9 +583,12 @@ async function main() {
   }).replace('{{more}}', () => {
     // The buttons and settings from the shared list (catalog.json).
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_more.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
-  }).replace('{{i18n}}', () => {
-    // The page's words in other languages (web_i18n.json; English is the key).
-    try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8'))).replace(/</g, '\\u003c'); } catch { return '{}'; }
+  }).replace('{{i18nhave}}', () => {
+    // The page's words in other languages (web_i18n.json; English is the key). Speed (2026-11-15):
+    // all 9 were 874 KB of the 1.1 MB page, read by the phone on every open; the page now gets only
+    // the list of languages and loads the ONE it shows from /words (English needs none).
+    try { pageWords = JSON.parse(fs.readFileSync(path.join(__dirname, 'web_i18n.json'), 'utf8')); } catch { pageWords = {}; }
+    return JSON.stringify(Object.keys(pageWords).filter((k) => /^[a-z]{2}$/.test(k)));
   }).replace('{{welcome}}', () => {
     // First-run tour and the sample chat; tests turn both off (MIRROR_TEST_QUIET=1) unless they test them.
     const quiet = process.env.MIRROR_TEST_QUIET === '1';
@@ -622,8 +630,17 @@ async function main() {
     for (const part of String(req.headers['accept-language'] || '').split(',')) { const l = part.trim().slice(0, 2).toLowerCase(); if (l === 'en' || gamesCache.words[l]) return l; }
     return 'en';
   };
-  const pageGz = require('zlib').gzipSync(Buffer.from(page), { level: 9 });
-  const pageTag = `"${crypto.createHash('sha1').update(page).digest('hex').slice(0, 20)}"`;
+  const pageHash = crypto.createHash('sha1').update(page).digest('hex').slice(0, 20);
+  const pageTag = `"${pageHash}"`;
+  // Speed (2026-11-15): squeezing the 1.1 MB page took ~95 ms of every start, the phone waiting
+  // after a restart. It is kept in cache/ under its fingerprint; only a changed page is squeezed.
+  const pageGz = (() => {
+    const dir = path.join(__dirname, 'cache'); const f = path.join(dir, `page-${pageHash}.gz`);
+    try { const b = fs.readFileSync(f); if (require('zlib').gunzipSync(b).length === Buffer.byteLength(page)) return b; } catch {}
+    const gz = require('zlib').gzipSync(Buffer.from(page), { level: 9 });
+    try { fs.mkdirSync(dir, { recursive: true }); for (const o of fs.readdirSync(dir)) if (/^page-[0-9a-f]{20}\.gz$/.test(o) && o !== path.basename(f)) fs.rmSync(path.join(dir, o), { force: true }); fs.writeFileSync(f + '.part', gz); fs.renameSync(f + '.part', f); } catch {}
+    return gz;
+  })();
   const clients = new Set();
   const net = { ok: true };   // internet on this computer (netCheck below)
   let lastClientLeft = Date.now();
@@ -993,6 +1010,17 @@ async function main() {
     if (req.method === 'GET' && icon) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' }); return res.end(appIcon.png(Number(icon[1]))); }
     if (req.method === 'GET' && u.pathname === '/push') return sendJson(200, { publicKey: webpush.keys(pushFile).publicKey, count: webpush.list(pushFile).length });
     if (req.method === 'GET' && u.pathname === '/ping') return sendJson(200, { ok: true, pid: process.pid });
+    // One language's words for the page (see {{i18nhave}}): gzipped, and a 304 once the phone has them.
+    if (req.method === 'GET' && u.pathname === '/words') {
+      const lang = String(u.searchParams.get('lang') || '');
+      if (!/^[a-z]{2}$/.test(lang) || !pageWords[lang]) return sendJson(404, { error: 'no such language' });
+      if (!wordsCache.has(lang)) { const body = Buffer.from(JSON.stringify(pageWords[lang])); wordsCache.set(lang, { body, gz: require('zlib').gzipSync(body), tag: `"w${crypto.createHash('sha1').update(body).digest('hex').slice(0, 20)}"` }); }
+      const w = wordsCache.get(lang);
+      const head = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: w.tag, Vary: 'Accept-Encoding' };
+      if (req.headers['if-none-match'] === w.tag) { res.writeHead(304, head); return res.end(); }
+      if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) { res.writeHead(200, { ...head, 'Content-Encoding': 'gzip', 'Content-Length': w.gz.length }); return res.end(w.gz); }
+      res.writeHead(200, { ...head, 'Content-Length': w.body.length }); return res.end(w.body);
+    }
     // What a QR code opens. On Android the scanner hands it to the browser, which
     // follows this redirect into the Mirror for Claude app with the link filled in and
     // connects (no paste); without the app, or on any other phone, the player page.

@@ -155,7 +155,7 @@ function connect(url) {
   }
   await run(`prefs.theme = 'dark'; setTheme()`);
   // Languages
-  await run(`store.set('lang', 'de'); LANG = pickLang('de'); applyLanguage(); convKey = ''; apply(S)`); await sleep(500);
+  await run(`(async () => { store.set('lang', 'de'); await useLanguage('de'); convKey = ''; apply(S); })()`); await sleep(500);
   check('German: the status and the card in German', await waitFor(`/Fertig|Du bist dran/.test(document.getElementById('plainBar').textContent) && /Datei geändert/.test(document.querySelector('.fin').textContent)`), await run(`document.getElementById('plainBar').textContent + ' | ' + (document.querySelector('.fin') || {}).textContent`));
   await run(`store.set('lang', 'en'); LANG = 'en'; applyLanguage(); convKey = ''; apply(S)`);
   check('no page errors', errors().length === 0, errors());

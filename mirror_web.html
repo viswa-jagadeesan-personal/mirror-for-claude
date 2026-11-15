@@ -440,7 +440,22 @@ const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: 
 // Languages: the page's words in the browser's language, or the one picked in
 // the gear menu. web_i18n.json (put in by the server) holds the translations,
 // with the English words as keys; anything missing stays English.
-const I18N = {{i18n}};
+// Speed (2026-11-15): only the languages' names come with the page; the words of the ONE in use are
+// loaded from /words (kept by the browser, a 304 next time). English needs none.
+const I18N = {};
+const I18N_HAVE = {{i18nhave}};
+function wordsUrl(l) { return '/words?lang=' + l + '&t=' + encodeURIComponent(new URLSearchParams(location.search).get('t') || ''); }
+// At start, before anything is drawn: waits for the words (a few ms from the browser's copy).
+function loadWordsNow(l) {
+  if (l === 'en' || I18N[l] || !I18N_HAVE.includes(l)) return;
+  try { const x = new XMLHttpRequest(); x.open('GET', wordsUrl(l), false); x.send(); if (x.status === 200) I18N[l] = JSON.parse(x.responseText); } catch {}
+}
+// A language picked later: its words first, then the page redrawn in it.
+async function useLanguage(choice) {
+  const l = pickLang(choice);
+  if (l !== 'en' && !I18N[l] && I18N_HAVE.includes(l)) { try { const r = await fetch(wordsUrl(l)); if (r.ok) I18N[l] = await r.json(); } catch {} }
+  LANG = l; applyLanguage();
+}
 let LANG = 'en';
 // Simple English (Phase 7): plainer labels from simple_en.json when the language is English and the setting is on.
 const t = (s) => (LANG !== 'en' && I18N[LANG] && I18N[LANG][s]) || (LANG === 'en' && window.SIMPLE_ON && window.SIMPLE && window.SIMPLE[s]) || s;
@@ -449,7 +464,7 @@ const t = (s) => (LANG !== 'en' && I18N[LANG] && I18N[LANG][s]) || (LANG === 'en
 const tAct = (s) => { s = String(s || ''); if (LANG === 'en' || !I18N[LANG]) return s; if (I18N[LANG][s]) return I18N[LANG][s]; const m = /^(Allow\?|Reading|Editing|Writing|Searching for|Helper agent:|Using|Running:)\s(.*)$/.exec(s); return m && I18N[LANG][m[1]] ? I18N[LANG][m[1]] + ' ' + m[2] : s; };
 const LANGS = { en: 'English', es: 'Español', pt: 'Português', fr: 'Français', de: 'Deutsch', ja: '日本語', zh: '中文', hi: 'हिन्दी', ar: 'العربية' };
 function pickLang(chosen) {
-  const have = new Set(['en', ...Object.keys(I18N)]);
+  const have = new Set(['en', ...I18N_HAVE]);
   if (chosen && chosen !== 'auto' && have.has(chosen)) return chosen;
   for (const l of (navigator.languages || [navigator.language || 'en'])) { const b = String(l).toLowerCase().split('-')[0]; if (have.has(b)) return b; }
   return 'en';
@@ -966,7 +981,7 @@ async function installApp() {
 // Language: Automatic (the browser's) or one of the page's languages.
 function langSheet() {
   const cur = store.get('lang', 'auto');
-  sheet('<h3>' + t('Language') + '</h3><div class="list">' + [['auto', t('Automatic') + ' (' + LANGS[pickLang('auto')] + ')'], ...Object.entries(LANGS).filter(([k]) => k === 'en' || I18N[k])].map(([k, n]) => '<button class="btn' + (cur === k ? ' main' : '') + '" data-lang="' + k + '" style="text-align:start">' + esc(n) + '</button>').join('') + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
+  sheet('<h3>' + t('Language') + '</h3><div class="list">' + [['auto', t('Automatic') + ' (' + LANGS[pickLang('auto')] + ')'], ...Object.entries(LANGS).filter(([k]) => k === 'en' || I18N_HAVE.includes(k))].map(([k, n]) => '<button class="btn' + (cur === k ? ' main' : '') + '" data-lang="' + k + '" style="text-align:start">' + esc(n) + '</button>').join('') + '</div><div class="row"><button class="btn" data-sheet="close">' + t('Close') + '</button></div>');
 }
 function sheet(html) { $('sheetPanel').innerHTML = html; $('sheet').classList.add('on'); maskAll(); }
 function closeSheet() { $('sheet').classList.remove('on'); $('sheetPanel').innerHTML = ''; }
@@ -1196,7 +1211,7 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('.menu')) closeMenus();
   if (e.target.closest('#bFold')) { toggle('folded'); return; }
   const lg = e.target.closest('[data-lang]');
-  if (lg) { store.set('lang', lg.dataset.lang); LANG = pickLang(lg.dataset.lang); applyLanguage(); closeSheet(); setPrefs(); toast(LANGS[LANG]); return; }
+  if (lg) { store.set('lang', lg.dataset.lang); closeSheet(); useLanguage(lg.dataset.lang).then(() => { setPrefs(); toast(LANGS[LANG]); }); return; }
   const unq = e.target.closest('[data-unqueue]');
   if (unq) { const r = await post('/outbox', { cancel: unq.dataset.unqueue }); toast(r.ok ? t('It will not be sent') : r.error); return; }
   // Delete a chat for good (asked first; cannot be undone).
@@ -1337,7 +1352,7 @@ document.addEventListener('keydown', async (e) => {
   else if (e.key === 'm' || e.key === 'M') $('bTiny').click();
   else if (e.key === 'n' || e.key === 'N') { await post('/follow', { path: '' }); toast(t('Following the newest chat')); }
 });
-LANG = pickLang(store.get('lang', 'auto'));
+LANG = pickLang(store.get('lang', 'auto')); loadWordsNow(LANG);
 applyLanguage();
 setPrefs();
 connect();

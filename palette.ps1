@@ -13,7 +13,9 @@
 # - used lately +5 (newest) down to +1; higher first; same score keeps the order.
 
 $palPlace = @{ top = 'Bar'; message = 'Message box'; smart = 'Smart menu'; tools = 'Tools' }
-$palTr = { param($s) if (Get-Command Tr -ErrorAction SilentlyContinue) { Tr $s } else { $s } }
+# Only the player's own Tr function (lang.ps1): a plain "Get-Command Tr" also finds Git's tr.exe on the
+# PATH and started it once per label (wrong words, and hundreds of programs; 2026-11-15).
+$palTr = { param($s) if (Get-Command Tr -CommandType Function -ErrorAction SilentlyContinue) { Tr $s } else { $s } }
 
 $palNorm = {
     param($s)

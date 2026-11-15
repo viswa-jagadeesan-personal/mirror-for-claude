@@ -85,7 +85,27 @@ async function restoreOnce(adb, waitMs = 10000) {
 // test takes this snapshot first and restore() puts them back (2026-11-12: a test run left
 // Home screen shortcuts reset after the user had it allowed).
 const MIUI_OPS = [10017, 10008];
+// One phone test at a time, across every session on this laptop (2026-11-15: two Claude
+// sessions ran the phone app tests at once; each wiped and re-linked the app under the other,
+// and 40 checks failed for nothing). Waits while another living test holds the lock (40 min max).
+const LOCK = path.join(realBridge, 'phone_test.lock');
+function phoneLock() {
+  if (phoneLock.held) return;
+  const end = Date.now() + 40 * 60000; let said = false;
+  for (;;) {
+    try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); break; } catch {}
+    const pid = Number(String((() => { try { return fs.readFileSync(LOCK, 'utf8'); } catch { return ''; } })()).trim());
+    let alive = false; try { if (pid) { process.kill(pid, 0); alive = true; } } catch {}
+    if (!alive || Date.now() > end) { try { fs.unlinkSync(LOCK); } catch {} continue; }
+    if (!said) { console.log(`      waiting: another phone test (program ${pid}) is using the phone`); said = true; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  }
+  phoneLock.held = true;
+  process.on('exit', () => { try { if (fs.readFileSync(LOCK, 'utf8').trim() === String(process.pid)) fs.unlinkSync(LOCK); } catch {} });
+}
+
 function snapshot(adb) {
+  phoneLock();
   const out = {};
   for (const op of MIUI_OPS) {
     const r = spawnSync(adb, ['shell', `appops get ${PKG} ${op}`], { encoding: 'utf8', timeout: 15000, windowsHide: true });

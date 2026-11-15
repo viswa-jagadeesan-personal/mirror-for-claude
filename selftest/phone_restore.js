@@ -96,6 +96,8 @@ function phoneLock() {
   for (;;) {
     try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); break; } catch {}
     const pid = Number(String((() => { try { return fs.readFileSync(LOCK, 'utf8'); } catch { return ''; } })()).trim());
+    // The test runner holds the lock for the whole test (with its clean-up) and names itself here.
+    if (pid && String(pid) === String(process.env.MIRROR_PHONE_LOCK_OWNER || '')) { phoneLock.held = true; return; }
     let alive = false; try { if (pid) { process.kill(pid, 0); alive = true; } } catch {}
     if (!alive || Date.now() > end) { try { fs.unlinkSync(LOCK); } catch {} continue; }
     if (!said) { console.log(`      waiting: another phone test (program ${pid}) is using the phone`); said = true; }
@@ -103,6 +105,11 @@ function phoneLock() {
   }
   phoneLock.held = true;
   process.on('exit', () => { try { if (fs.readFileSync(LOCK, 'utf8').trim() === String(process.pid)) fs.unlinkSync(LOCK); } catch {} });
+}
+
+function phoneUnlock() {
+  try { if (fs.readFileSync(LOCK, 'utf8').trim() === String(process.pid)) fs.unlinkSync(LOCK); } catch {}
+  phoneLock.held = false;
 }
 
 function snapshot(adb) {
@@ -143,7 +150,7 @@ function keepBackgroundOn(adb) {
   spawnSync(adb, ['shell', `appops set ${PKG} 10008 allow`], { timeout: 15000, windowsHide: true });
   spawnSync(adb, ['shell', `dumpsys deviceidle whitelist +${PKG}`], { timeout: 15000, windowsHide: true });
 }
-module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); keepBackgroundOn(adb); return r; }, realLink, snapshot, putBack, upright, keepBackgroundOn };
+module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); keepBackgroundOn(adb); return r; }, realLink, snapshot, phoneLock, phoneUnlock, putBack, upright, keepBackgroundOn };
 if (require.main === module) {
   const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
   restore(adb).then((r) => { keepBackgroundOn(adb); console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });

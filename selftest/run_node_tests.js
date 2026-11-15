@@ -44,14 +44,19 @@ const adbLinks = () => {
 };
 const dropLink = (l) => { const [kind, local] = l.split(' '); spawnSync(adb, [kind, '--remove', local], { timeout: 10000, windowsHide: true }); };
 
+const phoneLocks = require('./phone_restore.js');
 let bad = 0;
 const started = Date.now();
 for (const t of (only.length ? only : tests)) {
+  // A phone test: the phone is ours for the whole test and its clean-up (other sessions' phone
+  // tests wait; before, two runners cleaned away each other's phone links and test players).
+  const phoneTest = !!adb && /^(apk_|phone_|app_games|computers_test)/.test(t);
+  if (phoneTest) phoneLocks.phoneLock();
   const before = tempFolders();
   const linksBefore = adbLinks();
   // The long ones (every width x view x button, real phone runs) get 15 minutes, the rest 5.
   const long = /^(parity_test|phone_|apk_|remote_test|web_visual|button_speed_test|smart_test|palette_test)/.test(t);   // button speed: slow buttons get extra tries; smart: PDFs and git snapshots; palette: a PowerShell run
-  const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
+  const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1', MIRROR_PHONE_LOCK_OWNER: String(process.pid) } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
   // A test that ran out of time says so first (its last lines are only check names, not a summary).
@@ -67,10 +72,11 @@ for (const t of (only.length ? only : tests)) {
   const left = [...running.map((p) => `program ${p.pid} (${p.cmd.slice(0, 90)})`), ...added.map((f) => `folder ${f}${stuck.includes(f) ? ' (could not be deleted)' : ''}`), ...newLinks.map((l) => `phone link ${l}`)];
   // A phone app test must leave the app on the person's REAL player (2026-11-15: a failed
   // reconnect only printed NOTE, and the app sat on a test server's 127.0.0.1 for hours).
-  if (adb && /^(apk_|phone_|app_games|computers_test)/.test(t)) {
-    const back = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(here, 'phone_restore.js'))}).restore(${JSON.stringify(adb)}).then((r) => { console.log(r.how); process.exit(r.ok || /not installed/.test(r.how) ? 0 : 1); })`], { encoding: 'utf8', timeout: 180000, windowsHide: true });
+  if (phoneTest) {
+    const back = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(here, 'phone_restore.js'))}).restore(${JSON.stringify(adb)}).then((r) => { console.log(r.how); process.exit(r.ok || /not installed/.test(r.how) ? 0 : 1); })`], { encoding: 'utf8', timeout: 180000, windowsHide: true, env: { ...process.env, MIRROR_PHONE_LOCK_OWNER: String(process.pid) } });
     if (back.status !== 0) left.push(`the phone app not connected to your real player (${String(back.stdout || back.stderr || 'no answer').trim().slice(0, 160)})`);
   }
+  if (phoneTest) phoneLocks.phoneUnlock();
   if (left.length) { console.log(`  FAIL  ${t} left behind: ${left.join('; ')}`); summary += `  + left ${left.length} thing(s) behind (now cleaned)`; }
   const ok = r.status === 0 && !left.length;
   // The whole output of a failed test is kept (selftest/logs, git-ignored) so it can be read afterwards.

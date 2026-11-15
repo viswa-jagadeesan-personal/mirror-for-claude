@@ -137,7 +137,9 @@ public class MainActivity extends Activity {
         String link = Store.link(this);
         if (Store.loggedOut(this) || !Store.valid(link)) { setup(); return; }
         onSetup = false;
-        askOnce();
+        // Never asks for permissions by itself (user, 2026-11-15: "it should not ask on any device"):
+        // no notification request, no battery popup, no MIUI Autostart dialog. Alerts work as far as
+        // the phone allows; the switches stay in the phone's own settings.
         AlertService.start(this);
         connectFirst();
     }
@@ -262,6 +264,9 @@ public class MainActivity extends Activity {
     private void offlinePage() {
         inGames = false;
         String host = Uri.parse(shown).getHost();
+        // The same rule as open(): only a player on this phone's USB cable may be looked into, now
+        // also while it waits (the speed test reads this screen; without it adb hung, 2026-11-15).
+        WebView.setWebContentsDebuggingEnabled("127.0.0.1".equals(host));
         boolean games = gamesFile().length() > 1000;
         web.loadDataWithBaseURL(null, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<style>body{background:#252526;color:#ccc;font:15px/1.45 system-ui,sans-serif;margin:0;padding:28px 22px}h3{color:#e7e7e7;font-size:19px;margin:0 0 10px}"
@@ -658,47 +663,7 @@ public class MainActivity extends Activity {
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    /** Notifications allowed (Android 13+), and no battery saver cutting the connection. Asked once each. */
-    private void askOnce() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !Store.asked(this, "notify")) {
-            Store.setAsked(this, "notify");
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
-        }
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()) && !Store.asked(this, "battery")) {
-            Store.setAsked(this, "battery");
-            try {
-                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
-            } catch (Exception ignored) {}
-        }
-        // Xiaomi / Redmi / POCO: MIUI's own "Autostart" switch is off for new apps and
-        // blocks starting again after a phone restart or an update (seen on a Redmi 9 Power).
-        // It can be off again later (a phone reset, MIUI cleaning; an update resets only Home screen
-        // shortcuts, measured 2026-11-13), so the real
-        // switch is read: asked again once per app version while it is off. Unreadable: asked once.
-        Integer auto = isXiaomi() ? miuiOp(10008) : null;
-        String askKey = auto == null ? "autostart" : "autostart_" + appVersion();
-        boolean off = auto == null || auto != android.app.AppOpsManager.MODE_ALLOWED;
-        if (isXiaomi() && off && !Store.asked(this, askKey)) {
-            Store.setAsked(this, askKey);
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("One more switch on this phone")
-                .setMessage("Xiaomi phones stop apps from starting by themselves. Turn on Autostart for Mirror for Claude, so alerts keep coming after the phone restarts.")
-                .setPositiveButton("Open the switch", (d, w) -> openAutostart())
-                .setNegativeButton("Later", null)
-                .show();
-        }
-    }
-
     static boolean isXiaomi() { String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(); return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco"); }
-
-    private void openAutostart() {
-        Intent[] tries = {
-            new Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())),
-        };
-        for (Intent i : tries) { try { startActivity(i); return; } catch (Exception ignored) {} }
-    }
 
     @Override protected void onDestroy() {
         waiting = false;

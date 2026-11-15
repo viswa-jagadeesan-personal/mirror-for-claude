@@ -6,7 +6,7 @@
 //   the player serves the APK; first-run screen; a typed link that is not a
 //   player link, one with an old key and one to a computer that is off, each
 //   with its plain-words message; the right link and Connect; Xiaomi's
-//   Autostart prompt and switch; the player page in the app; the service and
+//   no permission popup of its own; the player page in the app; the service and
 //   its status line; each alert (needs your OK, question, finished, stopped)
 //   as a real phone notification, gone once answered, also with the app in
 //   the background; reconnecting after the connection drops; starting again
@@ -200,27 +200,12 @@ function relay(target) {
     // ---- the right link
     let t0 = Date.now();
     await typeAndConnect(url);
-    if (xiaomi) {
-      xml = await waitFor(() => { const x = screen(); return hasText(x, 'One more switch on this phone') ? x : null; }, 15000, 300);
-      check('Xiaomi: the app explains the Autostart switch once', !!xml);
-      if (xml) {
-        tap(find(xml, /text="(Open the switch|OPEN THE SWITCH)"/));
-        const page = await waitFor(() => { const x = screen(); return hasText(x, 'Mirror for Claude') && /securitycenter/.test(front()) ? x : null; }, 8000, 400);
-        check('Xiaomi: "Open the switch" opens the Autostart list with Mirror for Claude in it', !!page, front());
-        if (page) {
-          // Each row is named by its description; its own small switch sits on the right of that row.
-          const rowSwitch = (x) => { const row = find(x, /content-desc="Mirror for Claude"/); return row && nodes(x).find((n) => /checkable="true"/.test(n.raw) && !/content-desc="[^"]+"/.test(n.raw) && n.x1 > row.x && n.y > row.y1 && n.y < row.y2); };
-          const sw = rowSwitch(page);
-          if (sw && /checked="false"/.test(sw.raw)) { tap(sw); await sleep(1000); }
-          const after = rowSwitch(screen());
-          check('Xiaomi: Autostart is on for Mirror for Claude (only its own switch touched)', after && /checked="true"/.test(after.raw), after ? after.raw : 'row not found');
-          sh('input keyevent KEYCODE_BACK'); await sleep(800);
-        }
-      }
-    }
+    // The app never asks for permissions by itself on any phone (user, 2026-11-15): no Autostart
+    // dialog, no battery or notification popup between the link and the player.
     const pageUp = await waitFor(() => resumed() && /Make the phone app ring/.test(screen()), 20000, 400);
     check('connect: the player page shows inside the app with the made-up chats', !!pageUp, front());
-    note(`link typed -> page with chats ${Date.now() - t0} ms (incl. the Autostart switch and reading the screen)`);
+    check('connect: no permission popup of the app on the way (Autostart, battery, notifications)', !/One more switch on this phone|REQUEST_IGNORE_BATTERY|permissioncontroller/.test(screen() + front()), front());
+    note(`link typed -> page with chats ${Date.now() - t0} ms (incl. reading the screen)`);
     check('connect: the background service runs in the foreground', await waitFor(serviceUp, 6000));
     check('connect: status line "Connected to Mirror for Claude"', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 8000)), JSON.stringify(notes()));
     check('connect: the phone counts as an open player (hooks wait for it)', fs.existsSync(path.join(bridge, 'player_alive.txt')));

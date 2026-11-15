@@ -19,7 +19,7 @@
   let typingFor = ''; let warned = false; let chipsKey = ''; let shownTo = null;
   function draw() {
     const p = project();
-    const to = p ? t('Sending to: {x}').replace('{x}', p) : '';
+    const to = S && S.fresh ? t('Sending to: a new chat in {x}').replace('{x}', S.fresh.project || '') : p ? t('Sending to: {x}').replace('{x}', p) : '';
     if (to !== shownTo) { shownTo = to; $('sendTo').textContent = to; }
     const list = (CAT && CAT.values && Array.isArray(CAT.values.quickReplies)) ? CAT.values.quickReplies : ['Yes, continue', 'Explain more', 'Stop and summarise', 'Run the tests'];
     // While Claude waits on its Allow box or question, the answer goes there, not in a quick
@@ -50,12 +50,23 @@
       return toast(t('The chat changed while you were typing: this now goes to {x}. Press Enter again to send.').replace('{x}', p));
     }
     typingFor = ''; warned = false;
-    if (text && !online()) {
-      saveQ([...queued(), { text, chat: S && S.followed, at: Date.now() }].slice(-10));
+    // Sent at once; held on this device only when it could not be sent (2026-11-15: a moment of
+    // "not connected" held messages that would have gone through, and sending them later first
+    // switched the followed chat, which cancelled a new chat and sent the next message wrongly).
+    if (!text || !S || !S.canSend) return plain.apply(this, arguments);
+    const chat = S.fresh ? '' : (S.followed || '');
+    const fresh = !!S.fresh;
+    $('bSend').disabled = true;
+    if (fresh && typeof freshWait !== 'undefined' && freshWait) await freshWait;   // + still on its way to the player
+    const r = await post('/send', fresh ? { text, fresh: true } : { text, path: chat });
+    $('bSend').disabled = false;
+    if (r && r.ok) { const box = $('msg'); box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); return toast(t('Sent to Claude')); }
+    if (r && r.offline && !fresh) {
+      saveQ([...queued(), { text, chat, at: Date.now() }].slice(-10));
       $('msg').value = ''; $('msg').dispatchEvent(new Event('input'));
       return toast(t('Will send when back online'));
     }
-    return plain.apply(this, arguments);
+    return toast(t((r && r.error) || 'Could not do it'));
   };
   let flushing = false;
   async function flush() {
@@ -63,10 +74,11 @@
     const q = queued(); if (!q.length || !S || !S.canSend) return;
     flushing = true;
     try {
-      const one = q[0]; saveQ(q.slice(1));
-      if (one.chat && S.followed !== one.chat) { await post('/follow', { path: one.chat }); await new Promise((r) => setTimeout(r, 400)); }
-      $('msg').value = one.text; await plain();
-      toast(t('Sent the message you wrote while offline'));
+      // Straight to the chat it was written for; the chat on screen is not changed.
+      const one = q[0];
+      const r = await post('/send', { text: one.text, path: one.chat || '' });
+      if (r && r.ok) { saveQ(queued().slice(1)); toast(t('Sent the message you wrote while offline')); }
+      else if (r && !r.offline) { saveQ(queued().slice(1)); toast(t((r && r.error) || 'Could not do it')); }
     } finally { flushing = false; }
   }
   setInterval(flush, 3000);

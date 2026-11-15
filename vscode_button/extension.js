@@ -136,6 +136,21 @@ async function pressEnter() {
   return run('xdotool', ['key', 'Return']);
 }
 
+// Has a chat record been made since `since`? Claude makes it when a chat's first message is sent.
+// Only project folders changed since then are looked into (a new file changes its folder's time).
+function newRecord(since) {
+  const root = path.join(configDir, 'projects');
+  try {
+    for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      const dir = path.join(root, d.name);
+      if (fs.statSync(dir).mtimeMs < since - 1000) continue;
+      for (const f of fs.readdirSync(dir)) if (f.endsWith('.jsonl')) { const st = fs.statSync(path.join(dir, f)); if ((st.birthtimeMs || st.ctimeMs) >= since - 1000) return true; }
+    }
+  } catch {}
+  return false;
+}
+
 // ---------------------------------------------------------------- delivering a message
 async function deliver(request, tools) {
   const t = { raiseWindow, pressEnter, pressKey, ...(tools || {}) };
@@ -149,6 +164,24 @@ async function deliver(request, tools) {
   }
   // "+ New chat" (every player's top bar): Claude's own "Open in New Tab": a fresh chat in a new
   // tab of this project's window; the chat already open (maybe still working) is not touched.
+  // With text (the browser / phone player's first message of a new chat, 2026-11-15): the new tab
+  // opens with that text already in its box (Claude's own starting prompt), then Enter sends it.
+  // The new tab's box needs a moment to load, so the add-on watches Claude's projects folder for
+  // the new chat's record and presses Enter again (at most 3 more times) until it appears.
+  if (request.newChat && request.text) {
+    const since = Date.now();
+    await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, String(request.text));
+    log(`request ${request.id}: new chat tab opened with the first message in its box (${Date.now() - began} ms)`);
+    const born = (t.newRecord || newRecord);
+    await sleep(request.loadDelayMs || 700);
+    for (let i = 0; i < 4; i++) {
+      const r = await t.pressEnter();
+      log(`request ${request.id}: Enter pressed in the new chat (try ${i + 1}): ${r.ok ? 'yes' : `no (${r.err})`}`);
+      const end = Date.now() + (i ? 1500 : 1200);
+      while (Date.now() < end) { if (born(since, request.cwd)) { log(`request ${request.id}: the new chat started (${Date.now() - began} ms)`); return; } await sleep(60); }
+    }
+    throw new Error('The new chat opened in VS Code with your message in its box, but it was not sent. Press Enter in VS Code.');
+  }
   if (request.newChat) {
     await vscode.commands.executeCommand('claude-vscode.editor.open');
     log(`request ${request.id}: new chat opened in a new tab (${Date.now() - began} ms)`);
@@ -416,8 +449,14 @@ function activate(context) {
   // Lets the player know this add-on (and which version) is running.
   const aliveFile = () => path.join(bridgeDir, `alive.${process.pid}.json`);
   const beat = () => {
+    // Written whole (a side file, then renamed): a player reading it mid-write saw an empty file
+    // and said the add-on was not running (2026-11-15). Renaming over a file a reader holds open
+    // can fail on Windows; then it is written in place as before.
+    const text = JSON.stringify({ version: context.extension.packageJSON.version, time: Date.now(), platform: process.platform });
     try {
-      fs.writeFileSync(aliveFile(), JSON.stringify({ version: context.extension.packageJSON.version, time: Date.now(), platform: process.platform }));
+      const tmp = aliveFile() + '.tmp';
+      fs.writeFileSync(tmp, text);
+      try { fs.renameSync(tmp, aliveFile()); } catch { fs.writeFileSync(aliveFile(), text); try { fs.unlinkSync(tmp); } catch {} }
     } catch {
       // not important
     }

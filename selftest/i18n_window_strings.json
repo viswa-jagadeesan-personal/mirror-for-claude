@@ -862,5 +862,10 @@
  "Waiting for \"Hey Claude\", then your message (click to turn off)",
  "Hands-free: say \"Hey Claude\", then your message",
  "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)",
- "Past chats - Mirror for Claude"
+ "Past chats - Mirror for Claude",
+ "New chat",
+ "Type your first message",
+ "New chat in {x}: type your first message",
+ "New chat in {x}. Type your first message: it opens in VS Code and is sent there.",
+ "Sending to: a new chat in {x}"
 ]

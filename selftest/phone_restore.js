@@ -39,7 +39,21 @@ async function restore(adb) {
   // Alerts keep ringing in the background (tests take the app off this list at their end).
   run(['shell', `dumpsys deviceidle whitelist +${PKG}`]);
   if (Number((run(['shell', 'getprop ro.build.version.sdk']).stdout || '0').trim()) >= 33) run(['shell', `pm grant ${PKG} android.permission.POST_NOTIFICATIONS`]);
+  const port = new URL(link).port;
+  const phoneLinks = () => process.platform !== 'win32' ? -1 : String(spawnSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8', timeout: 10000, windowsHide: true }).stdout || '').split(/\r?\n/).filter((l) => new RegExp(`:${port}\\s+(\\d+\\.){3}\\d+:\\d+\\s+ESTABLISHED`).test(l) && !/\s127\.0\.0\.1:\d+\s+ESTABLISHED/.test(l)).length;
+  // The app was stopped above: its old connections close first.
+  for (let i = 0; i < 20 && phoneLinks() > 0; i++) await new Promise((r) => setTimeout(r, 250));
   run(['shell', `am start -W -a android.intent.action.VIEW -d "clauderemote://open?u=${encodeURIComponent(link)}" ${PKG}`]);
+  // Windows: the player is open on the phone once the phone holds a connection to the real
+  // player's Wi-Fi door (2026-11-15: reading the screen with uiautomator was slow, said "not
+  // shown" while it was, and wedged adb). Elsewhere: the screen as before.
+  if (phoneLinks() >= 0) {
+    for (let i = 0; i < 40; i++) {
+      if (phoneLinks() > 0) { run(['shell', 'input keyevent KEYCODE_HOME']); return { ok: true, how: `connected again to your real player (${new URL(link).host})` }; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return { ok: false, how: 'the app did not connect to your real player within 10 s (is the phone on the same Wi-Fi as this computer?)' };
+  }
   // Wait until the app shows the player (it checks the link before keeping it).
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 500));

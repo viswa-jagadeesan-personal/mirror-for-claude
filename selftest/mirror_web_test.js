@@ -199,12 +199,38 @@ async function main() {
   r = await post('/send', { text: '  Run the tests please  ' });
   check('web: the message is sent', r.json && r.json.ok, r.body);
   check('web: the request asks the add-on to press Enter, for the chat\'s folder', taken && taken.text === 'Run the tests please' && taken.submit === true && taken.cwd === '/Users/anna/site', JSON.stringify(taken));
-  // + New chat (2026-11-13): a new-chat request for the followed chat's project, no text.
+  // + New chat (2026-11-15): the page switches at once to an empty new chat of the followed chat's
+  // project (nothing typed in VS Code yet); the first message opens Claude's new tab with that text
+  // and sends it; the new chat's record is followed the moment it appears.
   taken = null; let tn = Date.now();
   r = await post('/newchat', {});
   tn = Date.now() - tn;
-  check('web: + New chat asks the add-on for a new chat in the chat\'s project', r.json && r.json.ok && taken && taken.newChat === true && taken.cwd === '/Users/anna/site' && !taken.text && !taken.submit, r.body + ' ' + JSON.stringify(taken));
-  check(`web: + New chat answers in ${tn} ms (pretend add-on; under 300)`, tn < 300, tn);
+  let fs1 = (await request(`${base}/state?t=${key}`)).json;
+  check('web: + New chat switches to an empty new chat of the same project, nothing sent to VS Code yet', r.json && r.json.ok && r.json.fresh && !taken && fs1.fresh && fs1.fresh.cwd === '/Users/anna/site' && fs1.followed === '' && fs1.items.length === 0, r.body + ' ' + JSON.stringify(taken) + ' ' + JSON.stringify(fs1.fresh));
+  check(`web: + New chat answers in ${tn} ms (under 100)`, tn < 100, tn);
+  r = await post('/send', { text: 'First words of the new chat' });
+  check('web: the first message of a new chat opens a new Claude tab with it and presses Enter, for that folder', r.json && r.json.ok && taken && taken.newChat === true && taken.text === 'First words of the new chat' && taken.submit === true && taken.cwd === '/Users/anna/site', r.body + ' ' + JSON.stringify(taken));
+  const born = path.join(projects, '-Users-anna-site', 'chat-new.jsonl');
+  fs.writeFileSync(born, JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd: '/Users/anna/site', entrypoint: 'claude-vscode', message: { role: 'user', content: 'First words of the new chat' } }) + String.fromCharCode(10));
+  let bornAt = Date.now(); let fs2 = null;
+  for (let i = 0; i < 60; i++) { fs2 = (await request(`${base}/state?t=${key}`)).json; if (fs2.followed === born) break; await sleep(25); }
+  bornAt = Date.now() - bornAt;
+  check(`web: the new chat is followed by itself when its record appears [${bornAt} ms]`, fs2 && fs2.followed === born && fs2.pinned === born && !fs2.fresh, JSON.stringify(fs2 && { f: fs2.followed, fresh: fs2.fresh }));
+  r = await post('/newchat', {}); r = await post('/follow', { path: record });
+  fs1 = (await request(`${base}/state?t=${key}`)).json;
+  check('web: picking a chat in the list ends a new chat that was never sent', !fs1.fresh && fs1.followed === record, JSON.stringify(fs1.fresh));
+  taken = null; r = await post('/send', { text: 'to the old chat' });
+  check('web: after that a message goes to the picked chat again (no new tab)', r.json.ok && taken && !taken.newChat && taken.text === 'to the old chat', JSON.stringify(taken));
+  // A message names its chat (2026-11-15): it goes there whatever is followed; a closed new chat or a
+  // chat that is gone is refused and nothing is typed anywhere.
+  await post('/follow', { path: born }); taken = null;
+  r = await post('/send', { text: 'for the first chat', path: record });
+  check('web: a message naming its chat goes to that chat even while another is followed', r.json.ok && taken && taken.text === 'for the first chat' && !taken.newChat && taken.cwd === '/Users/anna/site', r.body + ' ' + JSON.stringify(taken));
+  taken = null; r = await post('/send', { text: 'into a closed new chat', fresh: true });
+  check('web: a message for a new chat that was closed meanwhile is refused, nothing typed', !r.json.ok && /new chat was closed/.test(r.json.error) && !taken, r.body);
+  taken = null; r = await post('/send', { text: 'to a gone chat', path: path.join(projects, 'gone', 'x.jsonl') });
+  check('web: a message naming a chat that is gone is refused, nothing typed', !r.json.ok && /not on this computer/.test(r.json.error) && !taken, r.body);
+  fs.unlinkSync(born); await post('/follow', { path: '' }); await sleep(500);
   clearInterval(fake);
   r = await post('/send', { text: '' });
   check('web: an empty message is not sent', r.json && !r.json.ok);

@@ -71,6 +71,18 @@ async function main() {
   await t.deliver({ id: 'n2', text: '', newChat: true }, tools);
   check('ext: new chat in a window already in front: not raised again', order.join(' > ') === 'claude-vscode.editor.open', order.join(' > '));
   vscode.window.state.focused = false;
+  // New chat with its first message (browser / phone, 2026-11-15): the new tab opens with the text
+  // in its box (Claude's starting prompt), Enter is pressed, and again while no record appears.
+  const args = [];
+  vscode.commands.executeCommand = async (c, ...a) => { calls.push(c); order.push(c); args.push([c, ...a]); };
+  order.length = 0; args.length = 0; calls.length = 0; let tries = 0;
+  await t.deliver({ id: 'n3', text: 'Fix the login page', newChat: true, submit: true, cwd: projectDir, loadDelayMs: 5 }, { ...tools, newRecord: () => tries >= 2, pressEnter: async () => { tries++; order.push('enter'); return { ok: true }; } });
+  const opened = args.find((x) => x[0] === 'claude-vscode.editor.open');
+  check('ext: new chat with text -> raised, new tab opened WITH the text, nothing pasted, Enter until the chat starts', order.join(' > ') === 'raise > claude-vscode.editor.open > enter > enter' && opened && opened[2] === 'Fix the login page' && !calls.some((c) => /^clip:Fix|Paste|selectAll|claude-vscode\.focus/.test(c)), order.join(' > ') + ' ' + JSON.stringify(opened) + ' calls ' + JSON.stringify(calls));
+  let err = '';
+  try { await t.deliver({ id: 'n4', text: 'Never starts', newChat: true, submit: true, cwd: projectDir, loadDelayMs: 5 }, { ...tools, newRecord: () => false }); } catch (e) { err = e.message; }
+  check('ext: new chat that never starts -> a plain error saying the text waits in VS Code', /was not sent\. Press Enter in VS Code/.test(err), err);
+  vscode.commands.executeCommand = async (c) => { calls.push(c); order.push(c); };
   await sleep(350);
   check('ext: the user\'s clipboard is given back', clip === 'what the user had copied', clip);
 

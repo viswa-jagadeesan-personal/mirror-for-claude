@@ -1281,7 +1281,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Esperando \"Hey Claude\" y luego tu mensaje (clic para apagar)",
   "Hands-free: say \"Hey Claude\", then your message": "Manos libres: di \"Hey Claude\" y luego tu mensaje",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniones: traducir al inglés lo que dicen los demás (cualquier idioma; más lento, unos 9 s por frase)",
-  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude"
+  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude",
+  "New chat": "Chat nuevo",
+  "Type your first message": "Escribe tu primer mensaje",
+  "New chat in {x}: type your first message": "Chat nuevo en {x}: escribe tu primer mensaje",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "Chat nuevo en {x}. Escribe tu primer mensaje: se abre en VS Code y se envía allí.",
+  "Sending to: a new chat in {x}": "Enviando a: un chat nuevo en {x}"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2565,7 +2570,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Aguardando \"Hey Claude\" e depois sua mensagem (clique para desligar)",
   "Hands-free: say \"Hey Claude\", then your message": "Mãos livres: diga \"Hey Claude\" e depois sua mensagem",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Reuniões: traduzir para o inglês o que os outros dizem (qualquer idioma; mais lento, cerca de 9 s por frase)",
-  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude"
+  "Past chats - Mirror for Claude": "Chats anteriores - Mirror for Claude",
+  "New chat": "Novo chat",
+  "Type your first message": "Escreva sua primeira mensagem",
+  "New chat in {x}: type your first message": "Novo chat em {x}: escreva sua primeira mensagem",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "Novo chat em {x}. Escreva sua primeira mensagem: ela abre no VS Code e é enviada lá.",
+  "Sending to: a new chat in {x}": "Enviando para: um novo chat em {x}"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -3849,7 +3859,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "En attente de « Hey Claude », puis de votre message (cliquez pour arrêter)",
   "Hands-free: say \"Hey Claude\", then your message": "Mains libres : dites « Hey Claude », puis votre message",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Réunions : traduire en anglais ce que disent les autres (toute langue ; plus lent, environ 9 s par phrase)",
-  "Past chats - Mirror for Claude": "Discussions passées - Mirror for Claude"
+  "Past chats - Mirror for Claude": "Discussions passées - Mirror for Claude",
+  "New chat": "Nouveau chat",
+  "Type your first message": "Écrivez votre premier message",
+  "New chat in {x}: type your first message": "Nouveau chat dans {x} : écrivez votre premier message",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "Nouveau chat dans {x}. Écrivez votre premier message : il s’ouvre dans VS Code et y est envoyé.",
+  "Sending to: a new chat in {x}": "Envoi vers : un nouveau chat dans {x}"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5133,7 +5148,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "Wartet auf \"Hey Claude\", dann deine Nachricht (klicken zum Ausschalten)",
   "Hands-free: say \"Hey Claude\", then your message": "Freihändig: Sag \"Hey Claude\", dann deine Nachricht",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "Meetings: Was andere sagen ins Englische übersetzen (jede Sprache; langsamer, etwa 9 s pro Satz)",
-  "Past chats - Mirror for Claude": "Frühere Chats - Mirror for Claude"
+  "Past chats - Mirror for Claude": "Frühere Chats - Mirror for Claude",
+  "New chat": "Neuer Chat",
+  "Type your first message": "Schreib deine erste Nachricht",
+  "New chat in {x}: type your first message": "Neuer Chat in {x}: schreib deine erste Nachricht",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "Neuer Chat in {x}. Schreib deine erste Nachricht: Sie öffnet sich in VS Code und wird dort gesendet.",
+  "Sending to: a new chat in {x}": "Senden an: einen neuen Chat in {x}"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6417,7 +6437,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "「Hey Claude」とメッセージを待っています（クリックでオフ）",
   "Hands-free: say \"Hey Claude\", then your message": "ハンズフリー: 「Hey Claude」と言ってからメッセージ",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会議: 相手の発言を英語に翻訳（どの言語でも。遅め、1文約9秒）",
-  "Past chats - Mirror for Claude": "過去のチャット - Mirror for Claude"
+  "Past chats - Mirror for Claude": "過去のチャット - Mirror for Claude",
+  "New chat": "新しいチャット",
+  "Type your first message": "最初のメッセージを入力",
+  "New chat in {x}: type your first message": "{x} の新しいチャット: 最初のメッセージを入力",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "{x} の新しいチャット。最初のメッセージを入力すると、VS Code で開いて送信されます。",
+  "Sending to: a new chat in {x}": "送信先: {x} の新しいチャット"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -7701,7 +7726,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "正在等待“Hey Claude”，然后是你的消息（点击关闭）",
   "Hands-free: say \"Hey Claude\", then your message": "免提：先说“Hey Claude”，再说消息",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "会议：把别人说的话翻译成英文（任何语言；较慢，每句约 9 秒）",
-  "Past chats - Mirror for Claude": "过去的聊天 - Mirror for Claude"
+  "Past chats - Mirror for Claude": "过去的聊天 - Mirror for Claude",
+  "New chat": "新聊天",
+  "Type your first message": "输入你的第一条消息",
+  "New chat in {x}: type your first message": "{x} 中的新聊天：输入你的第一条消息",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "{x} 中的新聊天。输入你的第一条消息：它会在 VS Code 中打开并在那里发送。",
+  "Sending to: a new chat in {x}": "发送到：{x} 中的新聊天"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -8985,7 +9015,12 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "\"Hey Claude\" और फिर आपके संदेश का इंतज़ार (बंद करने के लिए क्लिक करें)",
   "Hands-free: say \"Hey Claude\", then your message": "हैंड्स-फ़्री: \"Hey Claude\" कहें, फिर अपना संदेश",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "मीटिंग: दूसरों की बात अंग्रेज़ी में अनुवाद करें (कोई भी भाषा; धीमा, लगभग 9 सेकंड प्रति वाक्य)",
-  "Past chats - Mirror for Claude": "पिछली चैट - Mirror for Claude"
+  "Past chats - Mirror for Claude": "पिछली चैट - Mirror for Claude",
+  "New chat": "नई चैट",
+  "Type your first message": "अपना पहला संदेश लिखें",
+  "New chat in {x}: type your first message": "{x} में नई चैट: अपना पहला संदेश लिखें",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "{x} में नई चैट। अपना पहला संदेश लिखें: यह VS Code में खुलेगा और वहीं भेजा जाएगा।",
+  "Sending to: a new chat in {x}": "भेज रहे हैं: {x} में एक नई चैट"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10269,6 +10304,11 @@
   "Waiting for \"Hey Claude\", then your message (click to turn off)": "بانتظار \"Hey Claude\" ثم رسالتك (انقر للإيقاف)",
   "Hands-free: say \"Hey Claude\", then your message": "التحدث الحر: قل \"Hey Claude\" ثم رسالتك",
   "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)": "الاجتماعات: ترجمة ما يقوله الآخرون إلى الإنجليزية (أي لغة؛ أبطأ، نحو 9 ثوانٍ للجملة)",
-  "Past chats - Mirror for Claude": "المحادثات السابقة - Mirror for Claude"
+  "Past chats - Mirror for Claude": "المحادثات السابقة - Mirror for Claude",
+  "New chat": "محادثة جديدة",
+  "Type your first message": "اكتب رسالتك الأولى",
+  "New chat in {x}: type your first message": "محادثة جديدة في {x}: اكتب رسالتك الأولى",
+  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.": "محادثة جديدة في {x}. اكتب رسالتك الأولى: ستُفتح في VS Code وتُرسل هناك.",
+  "Sending to: a new chat in {x}": "الإرسال إلى: محادثة جديدة في {x}"
  }
 }

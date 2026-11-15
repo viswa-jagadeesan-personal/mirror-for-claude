@@ -467,8 +467,12 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 const money = (n) => (typeof plainMoney === 'function' ? plainMoney(n) : '$' + Number(n || 0).toFixed(2));
 
-function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+function toast(text) { const t = $('toast'); t.textContent = text; const m = document.getElementById('send'); const top = m && m.offsetParent ? m.getBoundingClientRect().top : innerHeight; t.style.bottom = Math.max(14, Math.round(innerHeight - top + 8)) + 'px'; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
 async function post(path, body) {
+  // A message names the chat it was written for (2026-11-15): the server sends it there even when
+  // the followed chat changed meanwhile (another device, a held message sent later), or into the
+  // new chat started with +. Before, it went to whatever chat the server followed at that moment.
+  if (path === '/send' && S && !(body && ('path' in body || 'fresh' in body))) body = { ...(body || {}), ...(S.fresh ? { fresh: true } : { path: S.followed || '' }) };
   try {
     const r = await fetch(path + '?t=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mirror-Key': key }, body: JSON.stringify(body || {}) });
     const j = await r.json();
@@ -477,7 +481,7 @@ async function post(path, body) {
     // tapped again). The new picture is read right away and the link opened again.
     if (typeof linkHealthy === 'function' && !linkHealthy()) { refreshNow(); wake(); }
     return j;
-  } catch (e) { if (typeof wake === 'function') wake(); return { ok: false, error: 'The player has stopped. Start it again.' }; }
+  } catch (e) { if (typeof wake === 'function') wake(); return { ok: false, offline: true, error: 'The player has stopped. Start it again.' }; }
 }
 
 // ------------------------------------------------ small, safe Markdown (text is escaped first)
@@ -517,7 +521,7 @@ function sig(state) {
 const pill = (state, tag) => '<span class="pill tag st-' + esc(state) + '">' + esc(t(tag || TAG[state] || state)) + '</span>';
 function drawTop() {
   const mine = S && S.chats.find((c) => c.path === S.followed);
-  $('topName').textContent = mine ? mine.title : 'Mirror for Claude';
+  $('topName').textContent = mine ? mine.title : S && S.fresh ? t('New chat') : 'Mirror for Claude';
   $('topName').title = mine ? mine.title + (mine.cwd ? ' — ' + mine.cwd : '') : '';
   const p = $('topPill');
   if (mine) { p.hidden = false; p.className = 'pill st-' + mine.state; p.textContent = t(mine.tag || TAG[mine.state] || mine.state); } else p.hidden = true;
@@ -533,7 +537,8 @@ function drawChats() {
   let h = '<div class="listbar"><span title="' + S.chats.length + ' chats in the last day"><span class="cap">' + t('Chats') + '</span>' + (busy ? ' - ' + busy + ' ' + t('busy') : '') + '</span><span class="grow"></span>' + (S.pinned ? '<button data-follow="" title="Follow the newest chat again">' + t('All') + '</button>' : '') +
     '<button class="fold" id="bFold" aria-expanded="' + !folded + '" aria-label="' + (folded ? t('Show the chats') : t('Minimize the chats')) + '" title="' + (folded ? t('Show the chats') : t('Minimize the chats')) + '"><svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
   if (folded) { el.innerHTML = h; return; }
-  if (!S.chats.length) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
+  if (S.fresh) h += '<div class="chat mine fresh" title="' + esc(S.fresh.cwd || '') + '"><span class="sig st-idle">+</span><span class="txt"><span class="t">' + esc(t('New chat')) + '</span><span class="s">' + esc(S.fresh.project || '') + '  -  ' + esc(t('Type your first message')) + '</span></span></div>';
+  if (!S.chats.length && !S.fresh) h += '<div class="empty">No sessions yet. Run <code>claude</code> in a terminal or your editor.</div>';
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
       '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(tAct(c.activity)) : '') + '</span></span><span class="grow"></span>' +
@@ -564,6 +569,8 @@ function drawConv() {
   const k = JSON.stringify([S.followed, S.items, working, !!(S.plain && S.plain.expert), LANG]);
   if (k === convKey) return;
   convKey = k;
+  // A new chat started here (+): empty until its first message; that message opens it in VS Code.
+  if (!mine && S.fresh) { el.innerHTML = '<div class="empty fresh">' + esc(t('New chat in {x}. Type your first message: it opens in VS Code and is sent there.').replace('{x}', S.fresh.project || '')) + '</div>'; return; }
   if (!mine) { el.innerHTML = '<div class="empty">' + t('Nothing to show yet.') + '</div>'; return; }
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   let h = ''; let tl = '';
@@ -1208,7 +1215,7 @@ document.addEventListener('click', async (e) => {
   const j = e.target.closest('[data-jump]');
   if (j) { e.stopPropagation(); const r = await post('/jump', { path: j.dataset.jump }); toast(r.ok ? 'Brought to the front (' + r.how + ')' : r.error); return; }
   const f =e.target.closest('[data-follow]');
-  if (f) { e.stopPropagation(); await post('/follow', { path: f.dataset.follow }); follow = true; convKey = ''; return; }
+  if (f) { e.stopPropagation(); const p = f.dataset.follow; if (S && p && p !== S.followed) { for (const r of document.querySelectorAll('#chats .chat')) r.classList.toggle('mine', r === f); const c = S.chats.find((x) => x.path === p); if (c) $('topName').textContent = c.title; } await post('/follow', { path: p }); follow = true; convKey = ''; return; }
   const p = e.target.closest('[data-perm]');
   if (p) { const r = await post('/permission', { action: p.dataset.perm }); toast(r.ok ? (r.action === 'deny' ? t('Denied') : r.action === 'always' ? t('Always allowed') : t('Allowed')) : r.error); return; }
   const qt = e.target.closest('[data-qtab]');

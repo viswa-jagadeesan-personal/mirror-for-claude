@@ -245,6 +245,13 @@ function buildMessageBox() {
   document.addEventListener('drop', async (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); for (const f of e.dataTransfer.files) await attachBlob(f, f.name); });
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'msg') drawStop(); });
+// Text put in the box by the page itself (prompt library, hands-free words, a saved draft, history)
+// fires no input event: while Claude worked, Send stayed hidden behind Stop with words in the box
+// (2026-11-15). Every change of the box's text checks Send / Stop again.
+(() => {
+  const box = $('msg'); const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  if (box && d && d.set) Object.defineProperty(box, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); queueMicrotask(() => { try { drawStop(); } catch {} }); } });
+})();
 function drawAttached() {
   const box = $('attached'); if (!box) return;
   setTimeout(drawStop, 0);
@@ -690,10 +697,24 @@ async function runTool(id) {
   out.textContent = (r.ok ? '✓ ' : '✗ ') + (r.out || r.error || (r.ok ? t('Done') : t('Could not do it')));
 }
 
+let freshHold = null; let freshWait = null;
+{ const applyBefore = apply; apply = function (next) { if (freshHold && next && !next.fresh) next = { ...next, followed: '', pinned: '', items: [], fresh: freshHold }; return applyBefore(next); }; }
+
 // ------------------------------------------------ what each catalog button does
 Object.assign(ACT, {
-  // + New chat: Claude's own "Open in New Tab" in the followed chat's project window (the add-on).
-  newChat: async () => { const r = await post('/newchat', {}); toast(r && r.ok ? t('New chat opened in VS Code ({x})').replace('{x}', r.project || '') : t((r && r.error) || 'Could not do it')); },
+  // + New chat (2026-11-15): the page switches at once to an empty new chat of the followed chat's
+  // project; the first message opens it in VS Code (Claude's "Open in New Tab" with the text) and sends it.
+  newChat: async () => {
+    const c = S && S.chats.find((x) => x.path === S.followed);
+    // Until the player has taken the +, a live picture sent before it (still on its way) must not
+    // bring the old chat back: a message typed in that moment went to the old chat (2026-11-15).
+    if (c && c.cwd) { freshHold = { project: c.project || '', cwd: c.cwd }; apply({ ...S, followed: '', pinned: '', items: [], fresh: freshHold }); convKey = ''; }
+    freshWait = post('/newchat', {});
+    const r = await freshWait;
+    freshHold = null; freshWait = null;
+    if (r && r.ok) { toast(t('New chat in {x}: type your first message').replace('{x}', r.project || '')); setTimeout(() => { const box = $('msg'); if (box) box.focus(); }, 0); }
+    else { toast(t((r && r.error) || 'Could not do it')); refreshNow(); }
+  },
   chats: () => toggle('list'), dashboard: () => dashSheet(), prompts: () => promptsMenu($('bMenu')), snip, smart: (b) => smartMenu(b || $('bMenu')),
   phone: () => openMenu($('bMenu'), [{ id: 'lan', label: t('   Phone over Wi-Fi (QR code)…').trim(), run: phoneSheet }, { id: 'rem', label: t('   Phone anywhere (mobile data)…').trim(), run: remoteSheet }]),
   settings: () => settingsSheet(), tiny: () => $('bTiny').click(), close: () => $('bClose').click(),

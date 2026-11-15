@@ -19,6 +19,9 @@ const { connect } = require('./web_visual.js');
 const root = path.join(__dirname, '..');
 const PKG = 'com.mirrorforclaude.remote';
 const ROUNDS = Number(process.argv[2] || 10);
+// ONLY=IJ runs just those parts (letters as below); every part when not set.
+const ONLY = String(process.env.ONLY || '').toUpperCase();
+const R = (part) => (!ONLY || ONLY.includes(part) ? ROUNDS : 0);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'none.apk'));
 const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
@@ -27,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0, fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) : ''}`); return !!ok; };
 const waitFor = async (fn, ms = 15000, every = 20) => { const end = Date.now() + ms; for (;;) { let v = null; try { v = await fn(); } catch {} if (v || Date.now() > end) return v; await sleep(every); } };
-const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })());
+
 const stats = (a) => { const s = a.slice().sort((x, y) => x - y); return `median ${s[s.length >> 1]} ms, slowest ${s[s.length - 1]} ms  [${a.join(', ')}]`; };
 
 if (!adb || !/\tdevice\b/.test(run(['devices']).stdout || '')) { console.log('SKIP  no phone connected over USB'); process.exit(0); }
@@ -59,6 +62,9 @@ const startServer = async () => {
 const endServer = () => { if (!server) return; try { spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true }); } catch {} server = null; };
 
 const devPort = 9300 + Math.floor(Math.random() * 600);
+// Stopping the app while a DevTools link to it ran through adb left the adb server hanging on the
+// Redmi (every phone command waited for ever, 2026-11-15): the link is taken down first.
+const stopApp = async () => { run(['forward', '--remove', `tcp:${devPort}`]); await sleep(300); sh(`am force-stop ${PKG}`); await sleep(400); };
 async function appPage(prefix, ms = 20000) {
   return waitFor(async () => {
     const pid = sh(`pidof ${PKG}`).trim(); if (!pid) return null;
@@ -73,6 +79,28 @@ async function appPage(prefix, ms = 20000) {
     if (!(await ev('typeof S === "object" && !!S && typeof linkHealthy === "function"').catch(() => false))) { c.close(); return null; }
     return { cdp: c, ev };
   }, ms, 150);
+}
+
+// The app's "Waiting for your computer" screen is a page too (no address of the player): read and
+// tapped through the same DevTools link. uiautomator dumps were used before and wedged adb on the
+// Redmi again and again (every phone command hung until adb was restarted, 2026-11-15).
+async function waitingPage(ms = 25000) {
+  return waitFor(async () => {
+    const pid = sh(`pidof ${PKG}`).trim(); if (!pid) return null;
+    run(['forward', `tcp:${devPort}`, `localabstract:webview_devtools_remote_${pid}`]);
+    const list = await new Promise((res) => http.get(`http://127.0.0.1:${devPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch { res([]); } }); }).on('error', () => res([])));
+    for (const p of list.filter((x) => x.type === 'page' && !/^https?:/.test(x.url))) {
+      const raw = await connect(p.webSocketDebuggerUrl).catch(() => null); if (!raw) continue;
+      const c = { send: (m, pa) => Promise.race([raw.send(m, pa), new Promise((_, rej) => setTimeout(() => rej(new Error('no answer')), 5000))]), close: () => { try { raw.close(); } catch {} } };
+      const ev = async (e) => { const r = await c.send('Runtime.evaluate', { expression: e, returnByValue: true }); return r.result && r.result.value; };
+      if (await ev('/Waiting for your computer/.test(document.body.innerText)').catch(() => false)) {
+        const tap = async (sel) => { const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); if (!at) return false; await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] }); await sleep(40); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); return true; };
+        return { cdp: c, ev, tap };
+      }
+      c.close();
+    }
+    return null;
+  }, ms, 250);
 }
 
 (async () => {
@@ -121,7 +149,7 @@ async function appPage(prefix, ms = 20000) {
     const parts = async () => ev('(() => { const t = __t, r = (a, b) => (t[a] && t[b]) ? Math.round(t[b] - t[a]) : "?"; return "touch->click " + r("touch", "click") + ", click->sent " + r("click", "sent") + ", sent->answered " + r("sent", "answered") + ", answered->update " + r("answered", "drawStart") + ", drawing " + r("drawStart", "drawn") + " ms"; })()');
     // ---- A. one tap on another chat shows it
     const A = [];
-    for (let i = 0; i < ROUNDS; i++) {
+    for (let i = 0; i < R('A'); i++) {
       const c = chats[(i + 1) % 3];
       const r = await tapChat(c);
       if (!check(`A${i + 1}. one tap on chat ${n(c)} shows it [${r.ms} ms]`, r.ms >= 0 && r.ms < 1500, r)) break;
@@ -132,7 +160,7 @@ async function appPage(prefix, ms = 20000) {
 
     // ---- B. the same with a dead live link (closed and not yet noticed)
     const B = [];
-    for (let i = 0; i < ROUNDS; i++) {
+    for (let i = 0; i < R('B'); i++) {
       await ev('(() => { es.close(); return true; })()');   // dead, still looks fine for up to 5.5 s
       const c = chats[i % 3];
       const r = await tapChat(c);
@@ -145,7 +173,7 @@ async function appPage(prefix, ms = 20000) {
 
     // ---- C. the player restarts on the computer: connected and in sync again by itself
     const C = [];
-    for (let i = 0; i < ROUNDS; i++) {
+    for (let i = 0; i < R('C'); i++) {
       const followed = await ev('S.followed'); const c = chats.find((x) => x.path === followed) || chats[0];
       endServer();
       await waitFor(() => ev('document.getElementById("conn").classList.contains("off") || !linkHealthy()'), 8000, 50);
@@ -163,7 +191,7 @@ async function appPage(prefix, ms = 20000) {
 
     // ---- F. the app in the background, things happen, the app back in front
     const F = [];
-    for (let i = 0; i < ROUNDS; i++) {
+    for (let i = 0; i < R('F'); i++) {
       sh('input keyevent KEYCODE_HOME'); await sleep(1500);
       const followed = await ev('S.followed').catch(() => ''); const c = chats.find((x) => x.path === followed) || chats[0];
       const words = `While away ${i + 1} ${Date.now()}`;
@@ -177,17 +205,152 @@ async function appPage(prefix, ms = 20000) {
     }
     if (F.length) console.log(`      F. app back in front -> in sync: ${stats(F)}`);
 
-    // ---- D. the app opened while the computer is away; the computer comes back
-    page.cdp.close(); page = null;
-    const D = [];
-    for (let i = 0; i < ROUNDS; i++) {
-      endServer();
-      sh(`am force-stop ${PKG}`); await sleep(400);
-      sh(`am start -n ${PKG}/.MainActivity`);
-      const waitingShown = await waitFor(() => /Waiting for your computer/.test(screen()), 25000, 300);
-      if (!check(`D${i + 1}. computer away: "Waiting for your computer"`, waitingShown)) break;
+    // A stand-in VS Code add-on in the test bridge: alive, takes each request and answers it.
+    const alive = path.join(bridge, 'alive.4242.json');
+    const asked = [];
+    const addon = setInterval(() => {
+      try { fs.writeFileSync(alive, JSON.stringify({ version: 'test', time: Date.now(), platform: 'win32' })); } catch {}
+      const f = path.join(bridge, 'request.json');
+      try { const r = JSON.parse(fs.readFileSync(f, 'utf8')); fs.unlinkSync(f); asked.push({ ...r, at: Date.now() }); fs.writeFileSync(path.join(bridge, 'ack.json'), JSON.stringify({ id: r.id, ok: true })); } catch {}
+    }, 10);
+    await waitFor(() => ev('S.canSend === true'), 5000, 30);
+    const tapEl = async (sel) => { const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`); if (!at) return false; await touch(at[0], at[1]); return true; };
+    const follow = async (c) => { if (await ev(`S.followed === ${JSON.stringify(c.path)}`)) return; await tapChat(c); };
+
+    // ---- G. live sync: a new line in the followed chat's record shows on the phone
+    const G = [];
+    for (let i = 0; i < R('G'); i++) {
+      const c = chats[i % 3]; await follow(c);
+      const words = `Live line ${i + 1} ${Date.now()}`;
+      const t0 = Date.now(); say(n(c), words);
+      const ok = await waitFor(() => ev(`document.getElementById('conv').textContent.includes(${JSON.stringify(words)})`), 8000, 10);
+      const ms = ok ? Date.now() - t0 : -1;
+      if (!check(`G${i + 1}. new line in the followed chat shows on the phone [${ms} ms]`, ms >= 0 && ms < 800, ms)) break;
+      G.push(ms);
+    }
+    if (G.length) console.log(`      G. record line -> on the phone: ${stats(G)}`);
+
+    // ---- H. another chat (not followed) starts working: its row in the list changes
+    const H = [];
+    for (let i = 0; i < R('H'); i++) {
+      const me = chats[i % 3]; const other = chats[(i + 1) % 3]; await follow(me);
       const t0 = Date.now();
-      await startServer();
+      fs.appendFileSync(record(n(other)), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `Other chat ${i + 1}` } }) + '\n');
+      const ok = await waitFor(() => ev(`(S.chats.find((x) => x.path === ${JSON.stringify(other.path)}) || {}).state === 'working' && !!document.querySelector('.chat[data-follow="' + CSS.escape(${JSON.stringify(other.path)}) + '"] .st-working')`), 8000, 10);
+      const ms = ok ? Date.now() - t0 : -1;
+      if (!check(`H${i + 1}. another chat starts working: its row shows it [${ms} ms]`, ms >= 0 && ms < 1000, ms)) break;
+      H.push(ms);
+      say(n(other), `Answer ${i + 1}`);
+    }
+    if (H.length) console.log(`      H. other chat changes -> row on the phone: ${stats(H)}`);
+
+    // ---- I. typing a message and tapping Send: it reaches VS Code (the add-on) for that chat's folder
+    const I = [];
+    // What the page did on a failed send: the clicks and requests it made, its box and its message.
+    await ev(`(() => { window.__log = []; const f0 = window.fetch; window.fetch = function (u, o) { __log.push("fetch " + String(u).split("?")[0]); return f0.apply(this, arguments); }; addEventListener("click", (e) => __log.push("click " + (e.target.id || e.target.tagName)), true); return 1; })()`);
+    const what = () => ev(`JSON.stringify({ log: __log.slice(-8), value: document.getElementById("msg").value, toast: document.getElementById("toast").textContent, sendHidden: document.getElementById("bSend").hidden, disabled: document.getElementById("bSend").disabled })`).catch((e) => e.message);
+    for (let i = 0; i < R('I'); i++) {
+      const c = chats[i % 3]; await follow(c);
+      const text = `Phone message ${i + 1} ${Date.now()}`;
+      // Even rounds: typed (an input event, as from the keyboard). Odd rounds: put in the box by the
+      // page itself (prompt library, voice, a saved draft: no input event); Send must show either way.
+      await ev(`(() => { const b = document.getElementById('msg'); b.value = ${JSON.stringify(text)}; if (${i % 2 === 0}) b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await sleep(30);
+      const t0 = Date.now(); await tapEl('#bSend');
+      const got = await waitFor(() => asked.find((r) => r.text === text), 8000, 10);
+      const cleared = await waitFor(() => ev(`document.getElementById('msg').value === ''`), 3000, 10);
+      const ms = got && cleared ? Date.now() - t0 : -1;
+      if (!check(`I${i + 1}. Send: the message reached VS Code for chat ${n(c)}'s folder, box emptied [${ms} ms]`, ms >= 0 && ms < 1000 && got.cwd === c.cwd && got.submit === true && !got.newChat, { ms, got, page: ms < 0 ? await what() : '' })) break;
+      I.push(ms);
+    }
+    if (I.length) console.log(`      I. Send tapped -> in VS Code, box empty: ${stats(I)}`);
+
+    // ---- J. + New chat: the phone shows the empty new chat at once; the first message opens it in
+    // VS Code with that text; the new chat's record appears and the phone follows it by itself.
+    const J1 = [], J2 = [], J3 = [];
+    // The test player's own notes on following and new chats (its log), for a failed round.
+    const serverLog = () => { try { return fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8').split(/\r?\n/).filter((l) => /new chat|following/.test(l)).slice(-6).map((l) => l.slice(11, 23) + l.slice(29)).join(' | '); } catch { return ''; } };
+    for (let i = 0; i < R('J'); i++) {
+      const c = chats[i % 3]; await follow(c);
+      let t0 = Date.now(); await tapEl('#bNew');
+      const shown = await waitFor(() => ev(`!!S.fresh && S.followed === '' && document.getElementById('topName').textContent === t('New chat') && !!document.querySelector('#conv .fresh') && document.getElementById('sendTo').textContent.includes('demo${n(c)}')`), 5000, 5);
+      const ms1 = shown ? Date.now() - t0 : -1;
+      if (!check(`J${i + 1}a. + New chat: empty new chat of demo${n(c)} on the phone [${ms1} ms]`, ms1 >= 0 && ms1 < 300, ms1)) break;
+      const text = `New chat words ${i + 1} ${Date.now()}`;
+      await ev(`(() => { const b = document.getElementById('msg'); b.value = ${JSON.stringify(text)}; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      t0 = Date.now(); await tapEl('#bSend');
+      const got = await waitFor(() => asked.find((r) => r.text === text), 8000, 10);
+      const ms2 = got ? Date.now() - t0 : -1;
+      if (!check(`J${i + 1}b. first message: VS Code asked to open a new chat in demo${n(c)} with it [${ms2} ms]`, ms2 >= 0 && ms2 < 1000 && got.newChat === true && got.submit === true && got.cwd === c.cwd, { ms2, got, log: ms2 < 0 || !got.newChat ? serverLog() : "", page: ms2 < 0 ? await what() : "", fresh: ms2 < 0 ? await ev("JSON.stringify({ fresh: S.fresh, followed: S.followed, hold: typeof freshHold !== \"undefined\" && freshHold })").catch((e) => e.message) : "" })) break;
+      // What Claude does when that new chat starts: a new record in the project's folder.
+      const born = path.join(path.dirname(record(n(c))), `new-${i + 1}.jsonl`);
+      t0 = Date.now();
+      fs.writeFileSync(born, JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd: c.cwd, entrypoint: 'claude-vscode', message: { role: 'user', content: text } }) + '\n');
+      const ok = await waitFor(() => ev(`S.followed === ${JSON.stringify(born)} && !S.fresh && document.getElementById('conv').textContent.includes(${JSON.stringify(text)}) && !!document.querySelector('.chat.mine[data-follow="' + CSS.escape(${JSON.stringify(born)}) + '"]')`), 8000, 10);
+      const ms3 = ok ? Date.now() - t0 : -1;
+      if (!check(`J${i + 1}c. the new chat appeared: the phone follows it by itself [${ms3} ms]`, ms3 >= 0 && ms3 < 1000, ms3)) break;
+      J1.push(ms1); J2.push(ms2); J3.push(ms3);
+      fs.unlinkSync(born);
+      await waitFor(() => ev(`!S.chats.some((x) => x.path === ${JSON.stringify(born)})`), 5000, 30);
+    }
+    if (J1.length) console.log(`      J. + tapped -> new chat shown: ${stats(J1)}\n      J. first message -> VS Code asked: ${stats(J2)}\n      J. new record -> followed: ${stats(J3)}`);
+    // Tapping + and then another chat: back to that chat, nothing sent anywhere.
+    {
+      const before = asked.length; await tapEl('#bNew'); await waitFor(() => ev('!!S.fresh'), 3000, 10);
+      const r = await tapChat(chats[1]);
+      check(`J. + then a chat tapped: that chat again, the empty new chat gone, nothing sent [${r.ms} ms]`, r.ms >= 0 && !(await ev('!!S.fresh')) && asked.length === before, r);
+    }
+
+    // ---- K. the phone's Wi-Fi drops and comes back (the app hears the network change): in sync
+    // again. The cable keeps the test link up, so this checks the app's own reaction (no blank page,
+    // no lost link, no reload loop). Wi-Fi is always switched on again, however the test ends.
+    // `settings get global wifi_on` (1 / 0): `dumpsys wifi | grep -m1` broke its pipe and left adb hanging on the Redmi (2026-11-15).
+    const wifiOn = () => sh('settings get global wifi_on').trim() === '1';
+    const wifiWasOn = wifiOn();
+    if (wifiWasOn && R('K')) {
+      const back = () => sh('svc wifi enable'); process.on('exit', back);
+      const K = [];
+      for (let i = 0; i < R('K'); i++) {
+        const c = chats[i % 3]; await follow(c).catch(() => {});
+        sh('svc wifi disable'); await sleep(1500);
+        const words = `After Wi-Fi ${i + 1} ${Date.now()}`;
+        say(n(c), words);
+        sh('svc wifi enable');
+        const t0 = Date.now();
+        // The page may be reloaded by the app; look into it again if needed.
+        let ok = false;
+        const end = Date.now() + 10000;
+        while (!ok && Date.now() < end) {
+          try { ok = await ev(`document.getElementById('conv').textContent.includes(${JSON.stringify(words)}) && linkHealthy()`); } catch { try { page.cdp.close(); } catch {} page = await appPage(base, 3000); }
+          if (!ok) await sleep(15);
+        }
+        const ms = ok ? Date.now() - t0 : -1;
+        const why = ok ? '' : await (page ? ev(`JSON.stringify({ url: location.href.replace(/t=[^&]+/, 't=KEY'), linkHealthy: linkHealthy(), es: es && es.readyState, beatAgo: Date.now() - lastBeat, off: document.getElementById('conn').classList.contains('off'), has: document.getElementById('conv').textContent.includes(${JSON.stringify(words)}), followed: S && S.followed })`).catch((e) => 'page: ' + e.message) : 'page could not be looked into');
+        if (!check(`K${i + 1}. Wi-Fi off and on again: in sync [${ms} ms after Wi-Fi was switched on]`, ms >= 0 && ms < 1500, why || ms)) break;
+        K.push(ms);
+        await waitFor(() => wifiOn(), 8000, 200);
+      }
+      if (K.length) console.log(`      K. Wi-Fi back -> in sync: ${stats(K)}`);
+      back();
+    } else console.log('NOTE  K skipped: the phone\'s Wi-Fi was off');
+    clearInterval(addon); try { fs.unlinkSync(alive); } catch {}
+
+    // ---- D. the app opened while the computer is away; the computer comes back
+    if (page) page.cdp.close(); page = null;
+    // Away = nothing answers: the player stopped AND the cable tunnel taken down. With only the
+    // player stopped, the waiting app knocked on the tunnel every 0.4 s and the adb server hung after
+    // a few seconds (2026-11-15); a real phone uses Wi-Fi, where the knock is simply refused.
+    const step = (what) => { if (!process.env.DEBUG_AWAY) return; const t = Date.now(); const r = run(['shell', 'echo ok'], 6000); console.log('      step ' + what + ': adb ' + (r.error ? 'HUNG' : 'ok') + ' ' + (Date.now() - t) + ' ms'); };
+    const away = async () => { step('before'); run(['reverse', '--remove', 'tcp:' + lanPort]); step('tunnel removed'); await sleep(300); endServer(); step('player stopped'); run(['forward', '--remove', `tcp:${devPort}`]); step('forward removed'); await sleep(300); sh(`am force-stop ${PKG}`); step('app stopped'); await sleep(400); };
+    const back = async () => { run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]); await startServer(); };
+    const D = [];
+    for (let i = 0; i < R('D'); i++) {
+      await away();
+      sh(`am start -n ${PKG}/.MainActivity`);
+      const w = await waitingPage(25000); if (w) w.cdp.close();
+      if (!check(`D${i + 1}. computer away: "Waiting for your computer"`, !!w)) break;
+      const t0 = Date.now();
+      await back();
       const p = await appPage(base, 15000);
       const ms = p ? Date.now() - t0 : -1;
       if (p) p.cdp.close();
@@ -197,20 +360,22 @@ async function appPage(prefix, ms = 20000) {
     if (D.length) console.log(`      D. computer back -> player open in the app: ${stats(D)} (includes ~150 ms of looking into the phone)`);
 
     // ---- E. "Try now": computer away (Try now says so and stays), computer back (one tap opens)
-    endServer();
-    sh(`am force-stop ${PKG}`); await sleep(400);
+    if (R('E')) {
+    await away();
     sh(`am start -n ${PKG}/.MainActivity`);
-    const tryAt = await waitFor(() => { const x = screen(); const m = /text="Try now"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(x) || /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="Try now"/.exec(x); return m ? { x: (+m[1] + +m[3]) >> 1, y: (+m[2] + +m[4]) >> 1 } : null; }, 25000, 300);
-    if (check('E. "Try now" on the waiting screen', !!tryAt)) {
-      sh(`input tap ${tryAt.x} ${tryAt.y}`); await sleep(2500);
-      check('E. computer still away: Try now keeps the calm waiting screen (no blank page, no login)', /Waiting for your computer/.test(screen()));
+    let w = await waitingPage(25000);
+    if (check('E. "Try now" on the waiting screen', !!w && await w.ev('!!document.getElementById("trynow")'))) {
+      await w.tap('#trynow'); await sleep(2500); w.cdp.close();
+      w = await waitingPage(4000);
+      check('E. computer still away: Try now keeps the calm waiting screen (no blank page, no login)', !!w);
       const t0 = Date.now();
-      await startServer();
-      sh(`input tap ${tryAt.x} ${tryAt.y}`);
+      await back();
+      if (w) { await w.tap('#trynow').catch(() => {}); w.cdp.close(); }
       const p = await appPage(base, 15000);
       const ms = p ? Date.now() - t0 : -1;
       if (p) p.cdp.close();
       check(`E. computer back: the player is open after one tap at most [${ms} ms]`, ms >= 0 && ms < 2000, ms);
+    }
     }
   } catch (e) {
     check('test ran to the end', false, e.stack);

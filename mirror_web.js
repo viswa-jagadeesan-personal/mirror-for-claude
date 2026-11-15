@@ -82,8 +82,11 @@ function addonAlive() {
   try {
     return fs.readdirSync(bridge).some((n) => {
       if (!/^alive\.\d+\.json$/.test(n)) return false;
+      // Read while the add-on rewrites it, the file is empty or half written: its time stamp
+      // tells then (2026-11-15: such a read said "the add-on is not running" and refused a send).
       const a = readJson(file(n));
-      return a && Date.now() - Number(a.time) < 6000;
+      if (a) return Date.now() - Number(a.time) < 6000;
+      try { return Date.now() - fs.statSync(file(n)).mtimeMs < 6000; } catch { return false; }
     });
   } catch { return false; }
 }
@@ -97,9 +100,19 @@ function freshChats() {
 }
 function state() {
   freshChats();
+  // A new chat started on the page: its record (the first new chat of that folder) is followed
+  // the moment it appears; an hour without one ends the wait.
+  if (fresh) {
+    // Only a record MADE after + was tapped (a chat merely missing from the list read at that
+    // moment once took the new chat's place, 2026-11-15); without a creation time, its last change.
+    const madeAfter = (c) => { try { const st = fs.statSync(c.path); return (st.birthtimeMs || st.mtimeMs) >= fresh.at - 1000; } catch { return false; } };
+    const born = chats.find((c) => !fresh.known.has(c.path) && sameDir(c.cwd, fresh.cwd) && madeAfter(c));
+    if (born) { pinned = born.path; note(`new chat appeared, following it: ${path.basename(born.path)}`); fresh = null; }
+    else if (Date.now() - fresh.at > 3600000) fresh = null;
+  }
   let mine = pinned ? chats.find((c) => c.path === pinned) : null;
   if (pinned && !mine) pinned = '';
-  if (!mine) mine = chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0] || null;
+  if (!mine && !fresh) mine = chats.slice().sort((a, b) => Date.parse(b.changed) - Date.parse(a.changed))[0] || null;
   let items = [];
   if (mine) {
     let st = null; try { st = fs.statSync(mine.path); } catch {}
@@ -120,6 +133,7 @@ function state() {
       return { past: !!c.past, path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [] };
     }),
     followed: mine ? mine.path : '', pinned, items,
+    fresh: fresh ? { project: fresh.project, cwd: fresh.cwd } : null,
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
     canSend: addonAlive(),
@@ -327,15 +341,20 @@ function answerQuestion(body) {
 }
 // Send a message to Claude in VS Code through the add-on: it pastes the text
 // into Claude's box and presses Enter (submit), then answers in ack.json.
-async function send(text) {
+// `to`: the chat the page wrote it for ({ path } or { fresh: true }); without it, the followed chat.
+async function send(text, to) {
   text = String(text || '').trim();
   if (!text) return { ok: false, error: 'Nothing to send.' };
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
+  to = to || {};
+  if (to.fresh && !fresh) return { ok: false, error: 'That new chat was closed (another chat was picked). Press + to start a new one.' };
+  if (to.fresh || (fresh && !to.path)) return sendFresh(text);
   const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   // The chat's folder lets the VS Code window that has it open take the message. Without
   // it any window could take it and type it into another project's chat: refused.
-  const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
-  if (!chat) return { ok: false, error: 'No chat to send to: pick one in the chat list.' };
+  freshChats();
+  const chat = chats.find((c) => c.path === (to.path || pinned || (viewCache.path || '')));
+  if (!chat) return { ok: false, error: to.path ? 'That chat is not on this computer any more.' : 'No chat to send to: pick one in the chat list.' };
   if (!chat.cwd) return { ok: false, error: "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself." };
   // 30 / 30 ms: the waits proven on the Windows player (15 of 15 messages arrived, 2026-10-12).
   writeJson(file('request.json'), { id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30 });
@@ -349,8 +368,6 @@ async function send(text) {
   return { ok: false, error: 'VS Code did not answer in time.' };
 }
 
-// "+ New chat" (top bar of every player): a fresh Claude chat in a new tab of the followed
-// chat's project window (Claude's own "Open in New Tab"); the open chat is not touched.
 // A past chat (Past chats): a record directly in a project folder of Claude's projects
 // folder (real paths), shown as an idle chat while it is followed.
 function openPast(file) {
@@ -365,21 +382,35 @@ function openPast(file) {
   } catch { return null; }
 }
 
-async function newChat() {
-  if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
-  const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
+// Browser / phone (2026-11-15): "+" switches the page at once to an empty new chat of the followed
+// chat's project ('fresh'); the first message opens Claude's new tab WITH that text in its box and
+// sends it there (add-on: newChat + text), so it can never land in the chat that was open. The page
+// then follows the new chat's record by itself (state(): the first chat of that folder that was
+// not there before). Before, "+" opened an empty tab in VS Code and the phone stayed on the old chat.
+let fresh = null;   // { cwd, project, at, known: Set of chat paths at that moment }
+const sameDir = (a, b) => { const n = (p) => { let x = path.resolve(String(p || '')); try { x = fs.realpathSync.native(x); } catch {} x = x.replace(/[\\/]+$/, ''); return process.platform === 'linux' ? x : x.toLowerCase(); }; return !!a && !!b && n(a) === n(b); };
+function startFresh() {
+  freshChats();
+  const chat = (fresh && { cwd: fresh.cwd, project: fresh.project }) || chats.find((c) => c.path === (pinned || (viewCache.path || '')));
   if (!chat || !chat.cwd) return { ok: false, error: 'No project to open it in: pick a chat in the chat list first.' };
+  fresh = { cwd: chat.cwd, project: chat.project || path.basename(chat.cwd), at: Date.now(), known: new Set(chats.map((c) => c.path)) };
+  pastOpen = null; pinned = '';
+  note(`new chat started on the page (${fresh.project})`);
+  return { ok: true, project: fresh.project, fresh: true };
+}
+async function sendFresh(text) {
   const id = `web-new-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  writeJson(file('request.json'), { id, text: '', newChat: true, cwd: chat.cwd });
+  writeJson(file('request.json'), { id, text, newChat: true, submit: true, cwd: fresh.cwd });
   const started = Date.now();
-  while (Date.now() - started < 8000) {
+  while (Date.now() - started < 15000) {
     await new Promise((r) => setTimeout(r, 15));
     const ack = readJson(file('ack.json'));
-    if (ack && ack.id === id) return ack.ok ? { ok: true, project: chat.project || '', ms: Date.now() - started } : { ok: false, error: ack.error || 'VS Code could not open it.' };
+    if (ack && ack.id === id) { note(`new chat: first message ${ack.ok ? 'sent' : 'failed ' + (ack.error || '')} (${Date.now() - started} ms)`); return ack.ok ? { ok: true, ms: Date.now() - started } : { ok: false, error: ack.error || 'VS Code could not open the new chat.' }; }
   }
   try { fs.unlinkSync(file('request.json')); } catch {}
   return { ok: false, error: 'VS Code did not answer in time.' };
 }
+
 
 // Stop Claude (Escape) or switch its mode (Shift+Tab): the add-on puts the
 // cursor in Claude's box of the followed chat's window and presses the key.
@@ -1001,6 +1032,8 @@ async function main() {
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
       // The welcome tour was seen (any player writes bridge/welcome.json): new users only.
       if (u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; if (data.seen) { w.web = true; writeJson(file('welcome.json'), w); } return sendJson(200, { ok: true }); }
+      // A chat that appeared since the last look is a live chat, not a past one: the list is read fresh.
+      if (u.pathname === '/follow') { fresh = null; lastScan = 0; freshChats(); }
       if (u.pathname === '/follow' && data.path && !chats.some((c) => c.path === String(data.path))) {
         const p = openPast(String(data.path)); if (!p) return sendJson(200, { ok: false, error: 'That chat is not on this computer any more.' });
         pinned = p.path; lastScan = 0; note(`reading a past chat: ${path.basename(p.path)}`); return sendJson(200, { ok: true, past: true });
@@ -1008,10 +1041,10 @@ async function main() {
       if (u.pathname === '/follow') { pastOpen = null; pinned = String(data.path || ''); note(pinned ? `following ${path.basename(pinned)}` : 'following the newest chat'); return sendJson(200, { ok: true }); }
       if (u.pathname === '/permission') return sendJson(200, answerPermission(data.action, data.message));
       if (u.pathname === '/question') return sendJson(200, answerQuestion(data));
-      if (u.pathname === '/send') return sendJson(200, await send(data.text));
+      if (u.pathname === '/send') return sendJson(200, await send(data.text, { path: data.path ? String(data.path) : '', fresh: data.fresh === true }));
       // Stop (Escape) or the next mode (Shift+Tab) in Claude's box, through the add-on.
       if (u.pathname === '/key') return sendJson(200, await sendKey(String(data.key || '')));
-      if (u.pathname === '/newchat') return sendJson(200, await newChat());
+      if (u.pathname === '/newchat') return sendJson(200, addonAlive() ? startFresh() : { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' });
       // Delete a chat for good (2026-11-13): its record and side folder; never while Claude works in it.
       // Irreversible, so not from the internet (computer and home Wi-Fi only); the page asks first.
       if (u.pathname === '/deletechat') {
@@ -1187,7 +1220,9 @@ async function main() {
   let kickTimer = null;
   const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; for (const c of clients) push(c); }, 8); };
   kickAll = kick;
-  try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) kick(); }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
+  // Any chat's record changing re-reads the chat list too (3 ms), so another chat's row (working,
+  // finished, a new chat) shows at once, not at the next 0.4 s read (2026-11-15: ~580 ms).
+  try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) { lastScan = 0; kick(); } }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
   try { fs.watch(bridge, (e, f) => { if (!f || /^(permission|question|guard)\.json$|^failed|^compacting/.test(String(f))) kick(); }); } catch {}
   // The page's stream gets a "still here" beat every 5 s it can see (a comment is
   // invisible to the page), so a phone notices a dead link (Wi-Fi slept, computer gone)

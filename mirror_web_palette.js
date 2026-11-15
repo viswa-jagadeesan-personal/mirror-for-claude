@@ -115,6 +115,7 @@
   const remember = (text) => { text = String(text || '').trim(); if (!text) return; hist.list = [...hist.list.filter((x) => x !== text), text].slice(-50); hist.at = -1; try { localStorage.setItem('mirror.sent', JSON.stringify(hist.list)); localStorage.removeItem('mirror.draft'); } catch {} };
   const plainSendMsg = sendMessage;
   sendMessage = async function () { remember($('msg').value); return plainSendMsg.apply(this, arguments); };
+  window.mirrorRemember = remember;   // mirror_web_send.js sends by itself and calls this too
   $('msg').addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.ctrlKey || !hist.list.length) return;
     const box = e.target; const before = box.value.slice(0, box.selectionStart);

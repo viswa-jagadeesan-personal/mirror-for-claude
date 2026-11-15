@@ -267,19 +267,26 @@ async function attachBlob(blob, name) {
   attached.push({ name: r.name, path: r.path }); drawAttached();
 }
 // Text that goes to Claude: the same words as the Windows player adds.
+// mirror_web_send.js sends through these two as well (2026-11-15: its own send skipped them and
+// pictures, files and "browse the web" were lost).
+function composeMessage(typed) {
+  let text = String(typed || '').trim();
+  if (browseWeb && text) text += '\n\nPlease browse the web for this.';
+  if (attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from Mirror for Claude (open these files to see them):' + attached.map((a) => '\n- ' + a.path).join(''); }
+  return text;
+}
+function messageSent() { attached.length = 0; browseWeb = false; drawAttached(); }
 const plainSend = sendMessage;
 sendMessage = async function () {
   const box = $('msg');
   if (!attached.length && !browseWeb) return plainSend();
-  let text = box.value.trim();
-  if (!text && !attached.length) return;
-  if (browseWeb && text) text += '\n\nPlease browse the web for this.';
-  if (attached.length) { if (!text) text = 'Please look at the attached file(s).'; text += '\n\nAttached from Mirror for Claude (open these files to see them):' + attached.map((a) => '\n- ' + a.path).join(''); }
+  const text = composeMessage(box.value);
+  if (!text) return;
   if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.'));
   $('bSend').disabled = true;
   const r = await post('/send', { text });
   $('bSend').disabled = false;
-  if (r.ok) { box.value = ''; box.style.height = 'auto'; attached.length = 0; browseWeb = false; drawAttached(); $('mbox').classList.remove('ready'); toast(t('Sent to Claude')); } else toast(r.error);
+  if (r.ok) { box.value = ''; box.style.height = 'auto'; messageSent(); $('mbox').classList.remove('ready'); toast(t('Sent to Claude')); } else toast(r.error);
 };
 $('bSend').onclick = () => sendMessage();
 async function sendText(text) { if (!S || !S.canSend) return toast(t('Open VS Code with the Mirror for Claude add-on to send from here.')); const r = await post('/send', { text }); toast(r.ok ? t('Sent to Claude') : r.error); return r; }

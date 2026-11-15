@@ -210,7 +210,7 @@ const REACH = String(async function reach(cat, view) {
   check('Sending to: the line above the message box names the followed chat\'s project; 4 quick-reply chips', await run(`(() => { mirrorSend.draw(); const p = mirrorSend.project(); return (!p || $('sendTo').textContent.includes(p)) && document.querySelectorAll('#quick [data-quick]').length === 4; })()`));
   await run(`ACT.library()`); await sleep(300);
   check('Prompt library: 10 messages; choosing one puts it in the box with the blank (___) selected', await run(`(() => { const n = document.querySelectorAll('[data-lib]').length; document.querySelector('[data-lib="0"]').click(); const b = $('msg'); const ok = n === 10 && b.value.startsWith('Fix the bug in ___') && b.value.slice(b.selectionStart, b.selectionEnd) === '___'; b.value = ''; b.dispatchEvent(new Event('input')); return ok; })()`));
-  check('Offline: a message written while the link is down waits on this device (and the box is cleared)', await run(`(async () => { localStorage.removeItem('mirror.offline'); $('conn').classList.add('off'); $('msg').value = 'hello later'; await sendMessage(); const q = mirrorSend.queued(); $('conn').classList.remove('off'); localStorage.removeItem('mirror.offline'); return q.length === 1 && q[0].text === 'hello later' && $('msg').value === ''; })()`));
+  check('Offline: a message that could not be sent (player stopped) waits on this device (and the box is cleared)', await run(`(async () => { localStorage.removeItem('mirror.offline'); const realPost = window.post; const could = S.canSend; window.post = async (p, body) => p === '/send' ? { ok: false, offline: true, error: 'The player has stopped. Start it again.' } : realPost(p, body); S.canSend = true; $('msg').value = 'hello later'; try { await sendMessage(); } finally { window.post = realPost; S.canSend = could; } const q = mirrorSend.queued(); localStorage.removeItem('mirror.offline'); return q.length === 1 && q[0].text === 'hello later' && $('msg').value === ''; })()`));
   check('Swipe to answer: a right swipe on the Allow box asks to allow (with Undo); a risky step is never allowed by a swipe', await run(`(async () => {
     const b = $('boxes'); b.innerHTML = '<div class="box" role="alertdialog"><div class="row"><button data-perm="allow">A</button><button data-perm="deny">D</button></div></div>';
     let clicked = ''; b.querySelector('[data-perm="allow"]').onclick = () => { clicked = 'allow'; };
@@ -323,7 +323,11 @@ const REACH = String(async function reach(cat, view) {
       try {
         const anchor = document.querySelector('[data-act="' + a.id + '"]') || $('bMenu');
         if (a.place === 'tools') { await ACT.tools(); await new Promise((r) => setTimeout(r, 50)); const b = document.querySelector('[data-tool="' + a.id + '"]'); if (a.id === 'dangerCheck') $('arg_dangerCheck').value = 'rm -rf /'; b.click(); await new Promise((r) => setTimeout(r, a.id === 'dangerCheck' || a.id === 'installCheck' || a.id === 'smartStatus' || a.id === 'snapshots' || a.id === 'scanNow' ? 4000 : 300)); }
-        else if (a.id === 'details') { const b = document.querySelector('#conv [data-act="details"]'); if (b) b.click(); }
+        else if (a.id === 'details') {
+          // "+ New chat" pressed before shows an empty new chat (no steps): go back to the newest chat first.
+          if (!document.querySelector('#conv [data-act="details"]')) { await post('/follow', { path: '' }); for (let i = 0; i < 50 && !document.querySelector('#conv [data-act="details"]'); i++) await new Promise((r) => setTimeout(r, 100)); }
+          const b = document.querySelector('#conv [data-act="details"]'); if (b) b.click();
+        }
         else if (a.id === 'close') { /* closes the window: only checked that it is wired */ out[a.id] = typeof ACT.close === 'function' ? 'wired (closes the window)' : ''; continue; }
         else {
           // Send needs words in the box; Log out (a new key for all phones) is confirmed with yes.

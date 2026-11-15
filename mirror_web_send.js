@@ -43,7 +43,9 @@
   const online = () => !$('conn').classList.contains('off') && navigator.onLine !== false;
   const plain = sendMessage;
   sendMessage = async function () {
-    const text = $('msg').value.trim();
+    // The words of the box plus the attached files and "browse the web" (mirror_web_more.js).
+    const typed = $('msg').value.trim();
+    const text = typeof composeMessage === 'function' ? composeMessage(typed) : typed;
     const p = project();
     if (text && typingFor && p && typingFor !== p && !warned) {
       warned = true;
@@ -57,13 +59,15 @@
     const chat = S.fresh ? '' : (S.followed || '');
     const fresh = !!S.fresh;
     $('bSend').disabled = true;
+    if (typed && window.mirrorRemember) window.mirrorRemember(typed);   // Up brings it back (message history)
     if (fresh && typeof freshWait !== 'undefined' && freshWait) await freshWait;   // + still on its way to the player
     const r = await post('/send', fresh ? { text, fresh: true } : { text, path: chat });
     $('bSend').disabled = false;
-    if (r && r.ok) { const box = $('msg'); box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); return toast(t('Sent to Claude')); }
+    const sent = () => { if (typeof messageSent === 'function') messageSent(); };
+    if (r && r.ok) { const box = $('msg'); box.value = ''; box.style.height = 'auto'; $('mbox').classList.remove('ready'); sent(); return toast(t('Sent to Claude')); }
     if (r && r.offline && !fresh) {
       saveQ([...queued(), { text, chat, at: Date.now() }].slice(-10));
-      $('msg').value = ''; $('msg').dispatchEvent(new Event('input'));
+      $('msg').value = ''; $('msg').dispatchEvent(new Event('input')); sent();
       return toast(t('Will send when back online'));
     }
     return toast(t((r && r.error) || 'Could not do it'));

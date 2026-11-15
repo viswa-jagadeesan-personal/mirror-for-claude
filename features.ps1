@@ -1025,42 +1025,58 @@ $featApplyLabels = { & $featLabelsBuild; $featLabels.Visibility = if ($script:fe
 # ---------------------------------------------------------------- chats, phase tag, tiny bar
 $chatsTick = $null
 try { . (Join-Path $dir 'chats.ps1') } catch { & $featNote "chats.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Copy buttons on code blocks, commands and Claude's reply, as in VS Code.
 try { . (Join-Path $dir 'copy.ps1') } catch { & $featNote "copy.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Smart helpers: info line, alerts, red risky box, undo, search, export, control room, preview, voice.
 $smartTick = $null
 try { . (Join-Path $dir 'smart.ps1') } catch { & $featNote "smart.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Hands-free talking, "Hey Claude" wake word, meeting captions and answers (handsfree.ps1).
 $handsToggle = $null; $handsMeetingToggle = $null
 try { . (Join-Path $dir 'handsfree.ps1') } catch { & $featNote "handsfree.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Weekly usage bar under the top bar (limits.js writes bridgelimits.json).
 $usageApply = $null
 try { . (Join-Path $dir 'usage.ps1') } catch { & $featNote "usage.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Tray dot with the most urgent state (tray.ps1).
 try { . (Join-Path $dir 'tray.ps1') } catch { & $featNote "tray.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Screen-share mode and text size (access.ps1).
 $accessMenuItems = $null
 try { . (Join-Path $dir 'access.ps1') } catch { & $featNote "access.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Phone over Wi-Fi / Phone anywhere window (phone.ps1).
 try { . (Join-Path $dir 'phone.ps1') } catch { & $featNote "phone.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Every button and setting of the shared list (parity.ps1, catalog.json).
 $stepWhole = $null; $catalogAct = $null; $parMemoryTick = $null
 try { . (Join-Path $dir 'parity.ps1') } catch { & $featNote "parity.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Ctrl+K: find any button, setting or chat (palette.ps1; same rules as palette.js).
 try { . (Join-Path $dir 'palette.ps1') } catch { & $featNote "palette.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # F1: keyboard shortcuts (help.ps1; the same list as the browser and terminal players).
 try { . (Join-Path $dir 'help.ps1') } catch { & $featNote "help.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Timeline: jump to any moment, put files back to one of your messages (timeline.ps1).
 try { . (Join-Path $dir 'timeline.ps1') } catch { & $featNote "timeline.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Sending to the right place: 'Sending to' line, quick replies, prompt library (send.ps1).
 try { . (Join-Path $dir 'send.ps1') } catch { & $featNote "send.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Your own names, colours, notes and pins for chats (organise.ps1).
 try { . (Join-Path $dir 'organise.ps1') } catch { & $featNote "organise.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Mini games in a window docked to the player's side (games.ps1, games.html).
 try { . (Join-Path $dir 'games.ps1') } catch { & $featNote "games.ps1 failed to load: $_" }
+if ($startPump) { & $startPump }
 # Languages (lang.ps1): loaded last, so it can walk everything the parts above built.
 $langLoad = $null
 try { . (Join-Path $dir 'lang.ps1') } catch { & $featNote "lang.ps1 failed to load: $_"; $langLoad = $null }
+if ($startPump) { & $startPump }
 
 # ---------------------------------------------------------------- the feature timer
 $script:featLastQuestion = $null

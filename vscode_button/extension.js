@@ -321,6 +321,43 @@ function playerIsOpen() {
   }
 }
 
+// The Windows window player itself (2026-11-15): player_alive.txt is also written by the
+// browser and terminal players, and the button took one of them for the window (15 clicks,
+// nothing opened). window_alive.txt is written only by the window, every second, with its
+// process number; an older window player (before a restart) writes a bare number to
+// player_alive.txt, which is accepted too. The process must really be running.
+function pidRunning(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function windowPlayerIsOpen() {
+  for (const [name, maxAge] of [['window_alive.txt', 4000], ['player_alive.txt', 4000]]) {
+    try {
+      const file = path.join(bridgeDir, name);
+      if (Date.now() - fs.statSync(file).mtimeMs > maxAge) continue;
+      const text = fs.readFileSync(file, 'utf8').trim();
+      if (/^d+$/.test(text) && pidRunning(Number(text))) return true;
+    } catch {}
+  }
+  return false;
+}
+
+// While a closed window player starts (a few seconds on a busy laptop), the button
+// spins at once, so a click never looks ignored, and more clicks start nothing.
+let statusButton = null, starting = null;
+function showStarting(child) {
+  if (starting) clearInterval(starting.timer);
+  const t0 = Date.now();
+  if (statusButton) { statusButton.text = '$(loading~spin) Mirror'; statusButton.tooltip = 'Mirror for Claude is starting...'; }
+  const done = (why) => {
+    if (!starting) return; clearInterval(starting.timer); starting = null;
+    if (statusButton) { statusButton.text = '$(mirror) Mirror'; statusButton.tooltip = 'Open Mirror for Claude'; }
+    log(`open: ${why} ${Date.now() - t0} ms after the click`);
+  };
+  starting = { t0, child, exited: false, timer: setInterval(() => {
+    if (windowPlayerIsOpen()) return done('window player running');
+    if (Date.now() - t0 > 45000) return done('gave up waiting for the window player');
+  }, 100) };
+  child.on('exit', () => { if (starting) starting.exited = true; });
+}
+
 // Which player the button opens.
 function chosenPlayer() {
   const choice = String(settings().get('player') || 'auto');
@@ -362,11 +399,12 @@ function openPlayer() {
   } catch (error) {
     log(`open: could not leave the show signal (${errText(error)})`);
   }
-  const open = playerIsOpen();
-  log(`open: button clicked, show signal left, player running: ${open}`);
+  const open = windowPlayerIsOpen();
+  log(`open: button clicked, show signal left, window player running: ${open}`);
   if (open) return;
-  // A second click while it is still starting must not start another.
-  if (Date.now() - lastStart < 15000) return;
+  // A second click while it is still starting must not start another (start.ps1 also
+  // refuses a second copy). The spinner already shows it is on its way.
+  if (starting && Date.now() - starting.t0 < 45000) return;
   lastStart = Date.now();
 
   // The player is closed: the start script opens it through Windows
@@ -385,6 +423,7 @@ function openPlayer() {
       vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${error.message}`);
     });
     child.unref();
+    showStarting(child);
     log('open: the player was closed, started it');
   } catch (error) {
     vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${errText(error)}`);
@@ -409,6 +448,7 @@ function activate(context) {
   button.accessibilityInformation = { label: 'Mirror for Claude', role: 'button' };
   button.command = 'claudeMiniPlayer.open';
   button.show();
+  statusButton = button;
   context.subscriptions.push(button);
 
   // (The "Float Claude" button was removed on 2026-10-12 at the user's

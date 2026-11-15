@@ -892,6 +892,7 @@ try {
     $hookQuestionFile = Join-Path (Join-Path $dir 'bridge') 'question.json'
     $hookAnswerFile = Join-Path (Join-Path $dir 'bridge') 'answer.json'
     $hookAliveFile = Join-Path (Join-Path $dir 'bridge') 'player_alive.txt'
+    $windowAliveFile = Join-Path (Join-Path $dir 'bridge') 'window_alive.txt'
     $script:hookId = $null; $script:hookStamp = 0; $script:answered = $false; $script:aliveAt = $null
     # Claude's record shows a result for the question the helper is holding:
     # it was answered (or cancelled) in VS Code. The helper is told to stand
@@ -4767,6 +4768,10 @@ namespace MiniPlayerLive {
         if (-not $script:aliveAt -or ((Get-Date) - $script:aliveAt).TotalSeconds -gt 1) {
             $script:aliveAt = Get-Date
             try { [System.IO.File]::WriteAllText($hookAliveFile, "$PID") } catch { }
+            # The window player's own heartbeat (2026-11-15): player_alive.txt is also written by the
+            # browser and terminal players, and the VS Code button took one of them for this window
+            # (15 clicks, nothing opened). The button trusts only this file.
+            try { [System.IO.File]::WriteAllText($windowAliveFile, "$PID") } catch { }
         }
         # A question the helper is holding for the player.
         $hookWaiting = [System.IO.File]::Exists($hookQuestionFile)
@@ -5139,11 +5144,35 @@ namespace MiniPlayerLive {
         })
     $liveTimer.Start()
     & $startMark 'setup'
+    # ContentRendered = the window's first picture is on the screen.
+    $script:startNoted = $false; $script:extrasDone = $false
+    $writeStartLog = {
+        try {
+            $cpu = try { "$((Get-CimInstance Win32_Processor -ErrorAction Stop | Measure-Object LoadPercentage -Average).Average)%" } catch { '?' }
+            Add-Content -Path (Join-Path $dir 'start_times.log') -Value "$(Get-Date -Format s)  $($script:startMarks -join ' ')  (laptop busy $cpu)" -Encoding ascii
+        }
+        catch { }
+    }
+    $window.Add_ContentRendered({
+            if ($script:startNoted) { return }
+            $script:startNoted = $true
+            & $startMark 'drawn'
+            if ($script:extrasDone) { & $writeStartLog }
+        })
+    $window.Add_Closed({ [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
     & $refresh
     & $startMark 'first-read'
 
     # Shown as an ordinary window with its own message loop, not as a dialog:
     # hiding a dialog ends it, and the cross now hides the player.
+    # On screen BEFORE the extras load (2026-11-15, user: "it should open in milliseconds"):
+    # the extras took 5 to 9 s on a busy laptop and the window used to wait for all of them,
+    # so the VS Code button seemed dead. $startPump lets the window draw and answer between
+    # the extras' files.
+    if (-not $window.IsVisible) { $window.Show() }
+    $startPump = { try { $window.Dispatcher.Invoke([action] { }, [System.Windows.Threading.DispatcherPriority]::Background) } catch { } }
+    & $startPump
+    & $startMark 'shown'
     # Extras (alerts, permission box, dashboard, settings, themes, hotkeys...).
     $featFile = Join-Path $dir 'features.ps1'
     if (Test-Path $featFile) { try { . $featFile } catch { "$(Get-Date -Format s)  features.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
@@ -5154,20 +5183,9 @@ namespace MiniPlayerLive {
     if (Test-Path $plainFileP) { try { . $plainFileP } catch { "$(Get-Date -Format s)  plain.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     if (Test-Path $welcomeFileP) { try { . $welcomeFileP } catch { "$(Get-Date -Format s)  welcome.ps1 failed: $($_ | Out-String)" | Add-Content -Path $errorLog } }
     & $startMark 'extras'
-    # ContentRendered = the window's first picture is on the screen.
-    $script:startNoted = $false
-    $window.Add_ContentRendered({
-            if ($script:startNoted) { return }
-            $script:startNoted = $true
-            try {
-                & $startMark 'drawn'
-                $cpu = try { "$((Get-CimInstance Win32_Processor -ErrorAction Stop | Measure-Object LoadPercentage -Average).Average)%" } catch { '?' }
-                Add-Content -Path (Join-Path $dir 'start_times.log') -Value "$(Get-Date -Format s)  $($script:startMarks -join ' ')  (laptop busy $cpu)" -Encoding ascii
-            }
-            catch { }
-        })
-    $window.Add_Closed({ [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
-    $window.Show()
+    $script:extrasDone = $true
+    if ($script:startNoted) { & $writeStartLog }
+    if (-not $window.IsVisible -and -not $script:tinyOn) { $window.Show() }
     [System.Windows.Threading.Dispatcher]::Run()
 }
 catch {

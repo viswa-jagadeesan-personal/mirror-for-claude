@@ -50,7 +50,7 @@ for (const t of (only.length ? only : tests)) {
   const before = tempFolders();
   const linksBefore = adbLinks();
   // The long ones (every width x view x button, real phone runs) get 15 minutes, the rest 5.
-  const long = /^(parity_test|phone_|apk_|remote_test|web_visual)/.test(t);
+  const long = /^(parity_test|phone_|apk_|remote_test|web_visual|button_speed_test)/.test(t);   // button speed: slow buttons get extra tries
   const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);

@@ -163,7 +163,11 @@ function connect(url) {
         else if (a.place === 'top') await timeOne(a.id + ' (More)', viaMenu(`document.getElementById('bMore')`, a.id), size);
       } else if (a.place === 'smart') await timeOne(a.id + ' (Smart menu)', viaMenu(`document.querySelector('header [data-act="smart"]')`, a.id), size);
       else if (a.place === 'tools') await timeOne(a.id + ' (Tools)', viaTools(a.id), size);
-      else if (a.place === 'step') await timeOne('details (step)', `(() => { const el = document.querySelector('#conv [data-act="details"]'); return el ? __timer(el) : null; })()`, size);
+      else if (a.place === 'step') {
+        // Buttons pressed before may have switched to the older chat (no steps): follow the one with steps again.
+        try { await run(`(async () => { await post('/follow', { path: ${JSON.stringify(path.join(projects, 'C--demo-site', 'done.jsonl'))} }); for (let i = 0; i < 50 && !document.querySelector('#conv [data-act="details"]'); i++) await new Promise((r) => setTimeout(r, 100)); return true; })()`); } catch {}
+        await timeOne('details (step)', `(() => { const el = document.querySelector('#conv [data-act="details"]'); return el ? __timer(el) : null; })()`, size);
+      }
     }
     // Opening the menus and sheets themselves, and the settings Save.
     await timeOne('Smart menu opens', viaBar('smart'), size);

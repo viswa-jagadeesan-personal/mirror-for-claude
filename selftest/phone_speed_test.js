@@ -174,7 +174,7 @@ async function waitingPage(ms = 25000) {
     check('B. the live link came back by itself afterwards', await waitFor(() => ev('linkHealthy()'), 6000, 50));
 
     // ---- C. the player restarts on the computer: connected and in sync again by itself
-    const C = [];
+    const C = [], Cboot = [], Cphone = [];
     for (let i = 0; i < R('C'); i++) {
       const followed = await ev('S.followed'); const c = chats.find((x) => x.path === followed) || chats[0];
       // Tunnel down first, then the player (a hard stop with live tunnel links hung adb); back together.
@@ -187,14 +187,18 @@ async function waitingPage(ms = 25000) {
       const t0 = Date.now();
       run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]);
       await startServer();
+      const tReady = Date.now();
       const ok = await waitFor(() => ev(`linkHealthy() && !document.getElementById("conn").classList.contains("off") && document.getElementById('conv').textContent.includes(${JSON.stringify(words)})`), 15000, 15);
       const ms = ok ? Date.now() - t0 : -1;
+      // The two parts apart: the computer starting the player, and the phone after that.
+      if (ok) { Cboot.push(tReady - t0); Cphone.push(Date.now() - tReady); }
       // On a failure: which pages the app shows now, and what the old page says (if it answers).
       const why = ok ? '' : JSON.stringify({ pages: await pagesNow(), page: await ev(`JSON.stringify({ healthy: linkHealthy(), es: es && es.readyState, off: document.getElementById("conn").classList.contains("off"), has: document.getElementById('conv').textContent.includes(${JSON.stringify(words)}) })`).catch((e) => e.message), server: !!server });
       if (!check(`C${i + 1}. player restarted: page connected and in sync by itself [${ms} ms after the player was ready]`, ms >= 0 && ms < 1500, why || ms)) break;
       C.push(ms);
     }
     if (C.length) console.log(`      C. player restart -> phone in sync: ${stats(C)}`);
+    if (Cboot.length) console.log(`         of that, the computer starting the player: ${stats(Cboot)}\n         and the phone after the player was ready: ${stats(Cphone)}`);
 
     // ---- F. the app in the background, things happen, the app back in front
     const F = [];
@@ -350,7 +354,7 @@ async function waitingPage(ms = 25000) {
     const step = (what) => { if (!process.env.DEBUG_AWAY) return; const t = Date.now(); const r = run(['shell', 'echo ok'], 6000); console.log('      step ' + what + ': adb ' + (r.error ? 'HUNG' : 'ok') + ' ' + (Date.now() - t) + ' ms'); };
     const away = async () => { step('before'); run(['reverse', '--remove', 'tcp:' + lanPort]); step('tunnel removed'); await sleep(300); endServer(); step('player stopped'); run(['forward', '--remove', `tcp:${devPort}`]); step('forward removed'); await sleep(300); sh(`am force-stop ${PKG}`); step('app stopped'); await sleep(400); };
     const back = async () => { run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]); await startServer(); };
-    const D = [];
+    const D = [], Dboot = [], Dphone = [];
     for (let i = 0; i < R('D'); i++) {
       await away();
       sh(`am start -n ${PKG}/.MainActivity`);
@@ -358,13 +362,15 @@ async function waitingPage(ms = 25000) {
       if (!check(`D${i + 1}. computer away: "Waiting for your computer"`, !!w)) break;
       const t0 = Date.now();
       await back();
+      const tReady = Date.now();
       const p = await appPage(base, 15000);
       const ms = p ? Date.now() - t0 : -1;
-      if (p) p.cdp.close();
+      if (p) { p.cdp.close(); Dboot.push(tReady - t0); Dphone.push(Date.now() - tReady); }
       if (!check(`D${i + 1}. computer back: the player opens by itself [${ms} ms after the player was ready]`, ms >= 0 && ms < 2000, ms)) break;
       D.push(ms);
     }
     if (D.length) console.log(`      D. computer back -> player open in the app: ${stats(D)} (includes ~150 ms of looking into the phone)`);
+    if (Dboot.length) console.log(`         of that, the computer starting the player: ${stats(Dboot)}\n         and the phone after the player was ready: ${stats(Dphone)}`);
 
     // ---- E. "Try now": computer away (Try now says so and stays), computer back (one tap opens)
     if (R('E')) {

@@ -36,6 +36,7 @@ async function realLink() {
 // Tried twice: one failure used to leave the app on a dead 127.0.0.1 link (a test server's,
 // reached through the USB cable) with no way back short of a QR scan.
 async function restore(adb) {
+  phoneLock();   // the runner's own reconnect (a separate program) waits for a running phone test
   let r = await restoreOnce(adb);
   if (!r.ok && !/not installed/.test(r.how)) r = await restoreOnce(adb, 30000);
   return r;

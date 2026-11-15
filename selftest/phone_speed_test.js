@@ -24,7 +24,7 @@ const ONLY = String(process.env.ONLY || '').toUpperCase();
 const R = (part) => (!ONLY || ONLY.includes(part) ? ROUNDS : 0);
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).filter((f) => /^mirror-for-claude-[\d.]+\.apk$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() || 'none.apk'));
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0, fails = 0;
@@ -117,7 +117,7 @@ async function waitingPage(ms = 25000) {
     if (!check('the Wi-Fi door is open (on 127.0.0.1 for the cable)', !!url)) return;
     const lanPort = new URL(url).port;
     const base = `http://127.0.0.1:${lanPort}`;
-    run(['reverse', `tcp:${lanPort}`, `tcp:${lanPort}`]);
+    await require('./phone_restore.js').reverseLink(adb, lanPort);
     sh('input keyevent KEYCODE_WAKEUP');
     const inst = run(['install', '-r', apk], 120000);
     check(`newest app (${path.basename(apk)}) installs as an update`, /Success/.test(inst.stdout), inst.stdout + inst.stderr);
@@ -185,7 +185,7 @@ async function waitingPage(ms = 25000) {
       const words = `Back after restart ${i + 1} ${Date.now()}`;
       say(n(c), words);
       const t0 = Date.now();
-      run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]);
+      await require('./phone_restore.js').reverseLink(adb, lanPort);
       await startServer();
       const tReady = Date.now();
       const ok = await waitFor(() => ev(`linkHealthy() && !document.getElementById("conn").classList.contains("off") && document.getElementById('conv').textContent.includes(${JSON.stringify(words)})`), 15000, 15);

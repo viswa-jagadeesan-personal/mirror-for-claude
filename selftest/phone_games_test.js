@@ -23,7 +23,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-games-'));
 require('./cleanup.js')(work);
 const outDir = path.resolve(process.argv[2] || path.join(work, 'shots'));
 fs.mkdirSync(outDir, { recursive: true });
-const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 20000, windowsHide: true });
+const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0, fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(`FAIL  ${name}${detail !== undefined ? '   -> ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) : ''}`); } else if (process.env.VERBOSE) console.log(`ok    ${name}`); };
@@ -54,7 +54,7 @@ async function main() {
   const port = new URL(url).port; const devPort = 9300 + Math.floor(Math.random() * 600);
   let cdp = null, pageId = '';
   try {
-    run(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    await require('./phone_restore.js').reverseLink(adb, port);
     run(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']);
     run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome']);
     await sleep(3500);

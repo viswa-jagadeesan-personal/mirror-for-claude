@@ -26,7 +26,7 @@ const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirS
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
@@ -46,7 +46,7 @@ function notes() {
 }
 const noteWith = (re) => notes().find((n) => re.test(n.title + ' | ' + n.text));
 // MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
-const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const screen = () => ((() => { let x = ''; for (let i = 0; i < 6 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 // The words on screen, for failure notes (MIUI prints a Java warning before the XML).
 const words = (xml) => [...new Set([...String(xml).matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]))].join(' | ');
 const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';
@@ -103,7 +103,7 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     const usbLink = (lan.urls || []).find((u) => u.includes('127.0.0.1')) || '';
     lanPort = wifiLink ? Number(new URL(wifiLink).port) : 0;
     check('Wi-Fi on: a real home-network link and a second (USB) address, same door and key', r.json && r.json.ok && wifiLink && usbLink && new URL(usbLink).port === String(lanPort), JSON.stringify(lan.urls));
-    run(['reverse', `tcp:${lanPort}`, `tcp:${lanPort}`]);   // the USB address: phone 127.0.0.1:<door> -> this computer
+    await require('./phone_restore.js').reverseLink(adb, lanPort);   // the USB address: phone 127.0.0.1:<door> -> this computer
 
     // ---- install the new app, clean start, connect ONCE from the QR link
     const inst = run(['install', '-r', apk], 120000);

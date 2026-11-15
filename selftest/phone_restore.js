@@ -150,7 +150,31 @@ function keepBackgroundOn(adb) {
   spawnSync(adb, ['shell', `appops set ${PKG} 10008 allow`], { timeout: 15000, windowsHide: true });
   spawnSync(adb, ['shell', `dumpsys deviceidle whitelist +${PKG}`], { timeout: 15000, windowsHide: true });
 }
-module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); keepBackgroundOn(adb); return r; }, realLink, snapshot, phoneLock, phoneUnlock, putBack, upright, keepBackgroundOn };
+// `adb reverse` that is PROVEN to work (2026-11-16): adb sometimes says nothing and the link is
+// dead, so the app correctly said "Cannot reach the computer" and the test failed for the cable's
+// sake. The phone itself asks the port (toybox nc, an HTTP request); no answer = removed, added
+// again and asked again. The server must already listen. Says so in plain words if it never works.
+// Async on purpose: a test's own relay lives in the test's process, and a blocking call kept it
+// from answering the phone (every check said "dead").
+async function reverseLink(adb, port, { tries = 4 } = {}) {
+  const { spawn } = require('child_process');
+  const r = (args, ms = 15000) => new Promise((resolve) => {
+    let out = ''; const p = spawn(adb, args, { windowsHide: true });
+    const t = setTimeout(() => { try { p.kill(); } catch {} }, ms);
+    p.stdout.on('data', (d) => { out += d; }); p.on('error', () => {});
+    p.on('close', () => { clearTimeout(t); resolve(out); });
+  });
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  for (let i = 0; i < tries; i++) {
+    if (i) { await r(['reverse', '--remove', `tcp:${port}`]); await wait(400 * i); }
+    await r(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    const said = await r(['shell', `(printf 'GET /ping HTTP/1.0\\r\\n\\r\\n'; sleep 1) | toybox nc -w 3 127.0.0.1 ${port}`]);
+    if (said.length) { if (i) console.log(`      USB link to port ${port} worked on try ${i + 1}`); return true; }
+  }
+  console.log(`      USB link to port ${port} did NOT work after ${tries} tries (adb reverse)`);
+  return false;
+}
+module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); keepBackgroundOn(adb); return r; }, realLink, snapshot, phoneLock, phoneUnlock, putBack, upright, keepBackgroundOn, reverseLink };
 if (require.main === module) {
   const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
   restore(adb).then((r) => { keepBackgroundOn(adb); console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });

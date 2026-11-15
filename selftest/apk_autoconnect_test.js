@@ -19,13 +19,13 @@ const apk = path.join(root, 'dist', (fs.readdirSync(path.join(root, 'dist')).fil
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 400) : ''}`); return !!ok; };
 // MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
-const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const screen = () => ((() => { let x = ''; for (let i = 0; i < 6 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const words = (xml) => [...new Set([...String(xml).matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]))].join(' | ');
 const nodes = (xml) => [...xml.matchAll(/<node [^>]*>/g)].map((m) => { const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]) || [0, 0, 0, 0, 0]; return { raw: m[0], x: (+b[1] + +b[3]) >> 1, y: (+b[2] + +b[4]) >> 1, w: +b[3] - +b[1] }; });
 const tapText = async (re, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { const n = nodes(screen()).find((x) => re.test(x.raw) && x.w > 0); if (n) { sh(`input tap ${n.x} ${n.y}`); return true; } await sleep(300); } return false; };

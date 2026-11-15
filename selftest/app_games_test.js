@@ -29,7 +29,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'app-games-'));
 require('./cleanup.js')(work);
 const outDir = path.resolve(process.argv[2] || path.join(work, 'shots'));
 fs.mkdirSync(outDir, { recursive: true });
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0, fails = 0;
@@ -84,7 +84,7 @@ async function main() {
   const devPort = 9300 + Math.floor(Math.random() * 600);
   let page = null;
   try {
-    run(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    await require('./phone_restore.js').reverseLink(adb, port);
     sh('input keyevent KEYCODE_WAKEUP');
     sh(`am force-stop ${PKG}`);
     // The app remembers every address of the computer and moves to another one that answers when
@@ -204,7 +204,7 @@ async function main() {
         res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><title>player</title><body>PLAYER IS BACK</body>');
       });
       await new Promise((r) => back.listen(port, '127.0.0.1', r));
-      run(['reverse', `tcp:${port}`, `tcp:${port}`]);
+      await require('./phone_restore.js').reverseLink(adb, port);
       const offered = await waitFor(() => { const x = screen(); return /Your computer is back/.test(x) ? x : null; }, 25000, 700);
       check('app: the computer back mid-round: "Your computer is back" with "Back to the player"', !!offered && /Back to the player/.test(offered), (screen().match(/text="[^"]{3,40}"/g) || []).slice(0, 6).join(' '));
       await sleep(3000);

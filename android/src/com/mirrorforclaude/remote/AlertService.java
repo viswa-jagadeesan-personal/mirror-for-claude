@@ -118,7 +118,7 @@ public class AlertService extends Service {
                 HttpURLConnection c = (HttpURLConnection) u.openConnection();
                 conn = c;
                 c.setConnectTimeout(15000);
-                c.setReadTimeout(45000);   // the player sends a ping every 15 s
+                c.setReadTimeout(10000);   // the player sends a ping every 4 s: 10 s of silence = the link is gone
                 c.setRequestProperty("Accept", "text/event-stream");
                 c.setRequestProperty("Cache-Control", "no-cache");
                 if (c.getResponseCode() == 403) { refused = true; throw new IllegalStateException("key refused"); }

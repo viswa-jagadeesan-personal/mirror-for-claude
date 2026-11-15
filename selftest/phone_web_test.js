@@ -20,7 +20,7 @@ const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Andro
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'phone_web'));
 fs.mkdirSync(outDir, { recursive: true });
-const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 20000, windowsHide: true });
+const run = (args) => spawnSync(adb, args, { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0; const lines = [];
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 600) : ''}`); };
@@ -56,7 +56,7 @@ fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Da
   const devPort = 9300 + Math.floor(Math.random() * 600);
   let cdp = null;
   try {
-    run(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    await require('./phone_restore.js').reverseLink(adb, port);
     run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome']);
     run(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']);
     await sleep(3500);

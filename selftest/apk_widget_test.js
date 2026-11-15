@@ -23,7 +23,7 @@ const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.existsSy
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
@@ -32,7 +32,7 @@ const note = (s) => console.log('      ' + s);
 const waitFor = async (fn, ms, step = 200) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(step); } };
 const unesc = (s) => s.replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 // MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
-const screen = () => { let s = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(s); i++) s = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return unesc(s); };
+const screen = () => { let s = ''; for (let i = 0; i < 6 && !/<hierarchy/.test(s); i++) s = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return unesc(s); };
 const nodes = (xml) => [...xml.matchAll(/<node [^>]*>/g)].map((m) => { const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]) || [0, 0, 0, 0, 0]; return { raw: m[0], text: (/ text="([^"]*)"/.exec(m[0]) || [])[1] || '', desc: (/ content-desc="([^"]*)"/.exec(m[0]) || [])[1] || '', x: (+b[1] + +b[3]) >> 1, y: (+b[2] + +b[4]) >> 1 }; });
 const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';
 const widgetCount = () => (sh('dumpsys appwidget').match(/provider=ProviderId\{[^}]*com\.mirrorforclaude\.remote\/com\.mirrorforclaude\.remote\.StatusWidget/g) || []).length;
@@ -84,16 +84,25 @@ const hookEnv = { ...env, MINI_PLAYER_BRIDGE: bridge, MINI_PLAYER_WAIT_MS: '6000
 const runHook = (file, input) => new Promise((resolve) => { const h = spawn(process.execPath, [path.join(root, file)], { env: hookEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); let out = ''; h.stdout.on('data', (d) => { out += d; }); h.on('exit', () => resolve(out)); h.stdin.end(JSON.stringify(input)); });
 const request = (port, p, opts = {}) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port, path: p, method: opts.method || 'GET', headers: opts.headers || {} }, (res) => { const parts = []; res.on('data', (d) => parts.push(d)); res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(parts) })); }); r.on('error', (e) => resolve({ status: 0, body: Buffer.from(String(e)) })); r.end(opts.body ? JSON.stringify(opts.body) : undefined); });
 
+// cut() is a SILENT drop, like Wi-Fi going away (same as apk_phone_test.js): the port stays open,
+// nothing is passed on, new calls get no answer. Closing the port froze adb on Windows for ~60 s
+// right at the cut (2026-11-16), so the widget could not be read at all.
 function relay(target) {
-  const socks = new Set(); let srv = null; let port = 0;
+  const socks = new Set(); const ups = new Set(); let srv = null; let port = 0; let dead = false;
   const make = () => http.createServer((req, res) => {
-    const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${target}` } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
-    up.on('error', () => { try { res.destroy(); } catch {} });
+    if (dead) return;
+    const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${target}` } }, (r) => { if (dead) return; res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    ups.add(up); up.on('close', () => ups.delete(up));
+    up.on('error', () => { if (!dead) { try { res.destroy(); } catch {} } });
     req.pipe(up);
-  }).on('connection', (s) => { socks.add(s); s.on('close', () => socks.delete(s)); });
+  }).on('connection', (s) => { socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => {}); });
   return {
-    async open() { srv = make(); await new Promise((r) => srv.listen(port, '127.0.0.1', r)); port = srv.address().port; return port; },
-    cut() { if (srv) srv.close(); for (const s of socks) s.destroy(); socks.clear(); },
+    async open() {
+      if (srv) { dead = false; for (const s of socks) { try { s.destroy(); } catch {} } socks.clear(); return port; }
+      srv = make(); await new Promise((r) => srv.listen(port, '127.0.0.1', r)); port = srv.address().port; return port;
+    },
+    cut() { dead = true; for (const u of ups) { try { u.destroy(); } catch {} } ups.clear(); },
+    close() { dead = true; if (srv) srv.close(); for (const s of socks) { try { s.destroy(); } catch {} } socks.clear(); },
     get port() { return port; },
   };
 }
@@ -119,7 +128,7 @@ function relay(target) {
     port = Number(new URL(direct).port); const key = new URL(direct).searchParams.get('t');
     rl = relay(port); await rl.open();
     const url = `http://127.0.0.1:${rl.port}/?t=${key}`;
-    run(['reverse', `tcp:${rl.port}`, `tcp:${rl.port}`]);
+    await require('./phone_restore.js').reverseLink(adb, rl.port);
 
     const inst = run(['install', '-r', apk], 150000);
     check(`APK installs (${path.basename(apk)})`, /Success/.test(inst.stdout), inst.stdout + inst.stderr);
@@ -252,7 +261,7 @@ function relay(target) {
     // ---- the computer goes away: the last words stay, marked "as of"
     rl.cut();
     t = Date.now();
-    w = await widgetSays(/not reachable/, 60000);
+    w = await widgetSays(/not reachable/, 90000);   // 3 silent tries of ~10 s each + the 2 s and 5 s pauses (~50 s); "Connecting" shows after ~10 s
     check('computer gone: widget "The computer is not reachable", time marked "as of"', w && w.words.some((x) => /as of/.test(x)), w ? w.box.desc + ' | ' + w.words.join(' | ') : 'not found');
     note(`connection cut -> widget says so in ${Date.now() - t} ms (after 3 tries, as the status line)`);
     td = await tileDesc();
@@ -268,7 +277,7 @@ function relay(target) {
     sh(`dumpsys deviceidle whitelist -${PKG}`);
     if (!/StatusTile/.test(tileBefore)) sh(`cmd statusbar remove-tile ${TILE}`);
     if (placedWidget) note('the widget the test placed stays on the home screen (long-press it and tap Remove to take it off)');
-    if (rl) { rl.cut(); run(['reverse', '--remove', `tcp:${rl.port}`]); }
+    if (rl) { rl.close(); run(['reverse', '--remove', `tcp:${rl.port}`]); }
     server.kill();
     sh('input keyevent KEYCODE_HOME');
     try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }

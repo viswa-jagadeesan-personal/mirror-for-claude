@@ -28,7 +28,7 @@ const apk = path.resolve(process.argv[2] || path.join(root, 'dist', (fs.readdirS
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
-const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const run = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (run(['shell', cmd]).stdout || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
@@ -54,7 +54,7 @@ function notes() {
 }
 const noteWith = (re) => notes().find((n) => re.test(n.title + ' | ' + n.text));
 // MIUI's screen reader sometimes answers with a Java error instead of the screen: read again.
-const screen = () => ((() => { let x = ''; for (let i = 0; i < 3 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const screen = () => ((() => { let x = ''; for (let i = 0; i < 6 && !/<hierarchy/.test(x); i++) x = run(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 40000).stdout || ''; return x; })()).replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const front = () => (/mResumedActivity: ActivityRecord\{\S+ \S+ ([^/\s]+)/.exec(sh('dumpsys activity activities | grep mResumedActivity')) || [])[1] || '';
 const resumed = () => front() === PKG;
 const serviceUp = () => /isForeground=true/.test(sh(`dumpsys activity services ${PKG}/.AlertService`));
@@ -126,16 +126,26 @@ const runHook = (file, input) => new Promise((resolve) => { const h = spawn(proc
 const request = (port, p, opts = {}) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port, path: p, method: opts.method || 'GET', headers: opts.headers || {} }, (res) => { const parts = []; res.on('data', (d) => parts.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) })); }); r.on('error', (e) => resolve({ status: 0, body: Buffer.from(String(e)) })); r.end(opts.body ? JSON.stringify(opts.body) : undefined); });
 
 // A relay the phone goes through: it can be cut and put back like a dropped connection.
+// cut() is a SILENT drop, like Wi-Fi going away: the port stays open, nothing more is passed on and
+// new calls get no answer, so the app must notice the silence itself (10 s read limit). Closing the
+// port instead froze adb on Windows for ~60 s right at the cut (2026-11-16, measured with a plain
+// "adb shell echo"), and the test could not read the phone at all.
 function relay(target) {
-  const socks = new Set(); let srv = null; let port = 0;
+  const socks = new Set(); const ups = new Set(); let srv = null; let port = 0; let dead = false;
   const make = () => http.createServer((req, res) => {
-    const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${target}` } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
-    up.on('error', () => { try { res.destroy(); } catch {} });
+    if (dead) return;   // no answer while the "Wi-Fi" is gone
+    const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${target}` } }, (r) => { if (dead) return; res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    ups.add(up); up.on('close', () => ups.delete(up));
+    up.on('error', () => { if (!dead) { try { res.destroy(); } catch {} } });
     req.pipe(up);
-  }).on('connection', (s) => { socks.add(s); s.on('close', () => socks.delete(s)); });
+  }).on('connection', (s) => { socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => {}); });
   return {
-    async open() { srv = make(); await new Promise((r) => srv.listen(port, '127.0.0.1', r)); port = srv.address().port; return port; },
-    cut() { srv.close(); for (const s of socks) s.destroy(); socks.clear(); },
+    async open() {
+      if (srv) { dead = false; for (const s of socks) { try { s.destroy(); } catch {} } socks.clear(); return port; }   // back: the silent links go, new calls are passed on
+      srv = make(); await new Promise((r) => srv.listen(port, '127.0.0.1', r)); port = srv.address().port; return port;
+    },
+    cut() { dead = true; for (const u of ups) { try { u.destroy(); } catch {} } ups.clear(); },
+    close() { dead = true; if (srv) srv.close(); for (const s of socks) { try { s.destroy(); } catch {} } socks.clear(); },
     get port() { return port; },
   };
 }
@@ -158,7 +168,7 @@ function relay(target) {
     port = Number(new URL(direct).port); const key = new URL(direct).searchParams.get('t');
     rl = relay(port); await rl.open();
     const url = `http://127.0.0.1:${rl.port}/?t=${key}`;   // what the phone uses
-    run(['reverse', `tcp:${rl.port}`, `tcp:${rl.port}`]);
+    await require('./phone_restore.js').reverseLink(adb, rl.port);
 
     // ---- the player hands out the app
     let r = await request(port, `/mirror-for-claude.apk?t=${key}`);
@@ -178,7 +188,7 @@ function relay(target) {
     check('first run: the app opens in front', resumed(), front());
     check('first run: one screen with the two steps, Paste and Connect', hasText(xml, 'text="Mirror for Claude"') && hasText(xml, 'Paste copied link') && hasText(xml, 'Scan the QR code') && find(xml, /text="Connect( with the copied link)?"/), xml.slice(0, 400));
 
-    const typeAndConnect = async (link) => {
+    const typeAndConnect = async (link, again = true) => {
       // A player link on the phone's clipboard adds a box at the top, which pushes the link
       // box and Connect below the visible part: scrolled into view first (2026-11-13).
       // Swipes inside the screen as it is now (the phone may be upright or sideways).
@@ -187,8 +197,17 @@ function relay(target) {
       const box = find(xml, /class="android\.widget\.EditText"/);
       tap(box); await sleep(300);
       sh('input keyevent KEYCODE_MOVE_END'); sh(`input keyevent ${Array(90).fill('KEYCODE_DEL').join(' ')}`);
-      sh(`input text '${link}'`); sh('input keyevent KEYCODE_BACK'); await sleep(400);
-      tap(find(await seen(/text="Connect"/), /text="Connect"/));   // the button for the typed link, not the copied one
+      // Back only closes the keyboard when it is open: pressed with no keyboard, it closed the app's
+      // screen and Connect was never found (2026-11-16, the test crashed on tap).
+      sh(`input text '${link}'`); await sleep(200);
+      if (/mInputShown=true/.test(sh('dumpsys input_method | grep mInputShown'))) { sh('input keyevent KEYCODE_BACK'); await sleep(400); }
+      const at = find(await seen(/text="Connect"/), /text="Connect"/);
+      // Not there (MIUI's screen reader failed, or the app went to the back): app to the front, type it all again once.
+      if (!at) {
+        if (again) { note('Connect was not on the screen: typed again'); if (!resumed()) { sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`); await sleep(1500); } return typeAndConnect(link, false); }
+        throw new Error('the Connect button was not on the screen (screen read: ' + screen().slice(0, 200) + ')');
+      }
+      tap(at);   // the button for the typed link, not the copied one
     };
     await typeAndConnect('http://example.com/nokey'); await sleep(800);
     xml = screen();
@@ -269,10 +288,35 @@ function relay(target) {
     check('drop: Deny reaches Claude', /"behavior":"deny"/.test(out), out);
 
     // ---- an update (reinstall) starts the service again without opening the app
+    sh(`appops set ${PKG} 10008 allow`);   // as the user keeps it
+    let ti = Date.now();
     run(['install', '-r', apk], 120000);
-    check('update: after reinstalling, the service starts again by itself (no tap)', !!(await waitFor(serviceUp, 15000, 500)));
-    check('update: ... and connects', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
-    check('update: the app itself stayed in the background', !resumed());
+    note(`reinstall took ${Date.now() - ti} ms`); ti = Date.now();
+    // Xiaomi (MIUI) switches Autostart OFF with every update (measured 2026-11-16: allow -> ignore
+    // at the install), and then blocks Android's "app updated" message: no app can start itself
+    // then. Said plainly; on such a phone the check is that one tap on the icon brings it all back.
+    // MIUI flips the switch a moment AFTER the install returns: watched together with the service.
+    const auto = () => (/MIUIOP\(10008\):\s*(\w+)/.exec(sh(`appops get ${PKG} 10008`)) || [])[1] || '';
+    let autoAfter = 'allow', upEarly = false;
+    for (const end = Date.now() + 20000; Date.now() < end;) { if (serviceUp()) { upEarly = true; break; } autoAfter = auto(); if (autoAfter && autoAfter !== 'allow') break; await sleep(500); }
+    if (!upEarly && autoAfter && autoAfter !== 'allow') {
+      note(`XIAOMI RULE: the update switched Autostart to "${autoAfter}", so the app cannot start itself until it is opened once`);
+      check('update: the app itself stayed in the background', !resumed());
+      ti = Date.now();
+      sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
+      const svcTap = await waitFor(serviceUp, 15000, 300);
+      note(`one tap on the icon -> service up ${Date.now() - ti} ms`);
+      check('update (Xiaomi): one tap on the icon starts the service again', !!svcTap);
+      check('update (Xiaomi): ... and connects', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
+      sh('input keyevent KEYCODE_HOME'); await sleep(800);
+      sh(`appops set ${PKG} 10008 allow`);
+    } else {
+      const svcBack = upEarly || await waitFor(serviceUp, 15000, 300);
+      note(`service up again ${Date.now() - ti} ms after the reinstall (Android's "app updated" message, then the app)`);
+      check('update: after reinstalling, the service starts again by itself (no tap)', !!svcBack);
+      check('update: ... and connects', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)), JSON.stringify(notes()));
+      check('update: the app itself stayed in the background', !resumed());
+    }
 
     // ---- a new address comes in the stream: the app follows it
     const fakeKey = 'ab'.repeat(20);
@@ -281,7 +325,7 @@ function relay(target) {
       res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><title>old</title><body>OLD ADDRESS PAGE</body>');
     });
     await new Promise((res) => fake.listen(0, '127.0.0.1', res)); fakePort = fake.address().port;
-    run(['reverse', `tcp:${fakePort}`, `tcp:${fakePort}`]);
+    await require('./phone_restore.js').reverseLink(adb, fakePort);
     sh(`am start -W -a android.intent.action.VIEW -d 'clauderemote://open?u=${encodeURIComponent(`http://127.0.0.1:${fakePort}/?t=${fakeKey}`)}' ${PKG}`);
     check('new address: an old link opened, the stream named the new one, the app moved to it', !!(await waitFor(() => /Make the phone app ring|Translate the settings page/.test(screen()), 20000, 500)), JSON.stringify({ front: front(), words: [...screen().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).slice(0, 12), link: sh(`dumpsys activity services ${PKG}/.AlertService | grep -c isForeground=true`).trim() }));
     check('new address: ... and the service connected to the new one', !!(await waitFor(() => noteWith(/Connected to Mirror for Claude/), 15000)));
@@ -405,7 +449,7 @@ function relay(target) {
       rr = await request(port, `/open?t=${'3'.repeat(36)}`);
       check('/open: not without the key', rr.status === 403, rr.status);
       sh(`pm clear ${PKG}`);   // a phone that has the app but never connected
-      run(['reverse', `tcp:${port}`, `tcp:${port}`]);   // /open names the server's own address (the relay renames it)
+      await require('./phone_restore.js').reverseLink(adb, port);   // /open names the server's own address (the relay renames it)
       t = Date.now();
       sh(`am start -a android.intent.action.VIEW -d 'http://127.0.0.1:${rl.port}/open?t=${key}' com.android.chrome`);
       const scanned = await waitFor(() => {
@@ -430,7 +474,7 @@ function relay(target) {
     if (fakePort) run(['reverse', '--remove', `tcp:${fakePort}`]);
     run(['forward', '--remove', `tcp:${devPort}`]);
     if (fake) fake.close();
-    if (rl) rl.cut();
+    if (rl) rl.close();
     server.kill();
     // No leftovers: the app is connected to the REAL player again (as before the test).
     try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: could not reconnect the app (${e.message})`); }

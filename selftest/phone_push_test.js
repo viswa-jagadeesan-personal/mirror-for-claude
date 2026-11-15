@@ -20,7 +20,7 @@ const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Andro
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const outDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'phone_push'));
 fs.mkdirSync(outDir, { recursive: true });
-const run = (a) => spawnSync(adb, a, { encoding: 'utf8', timeout: 20000, windowsHide: true });
+const run = (a) => spawnSync(adb, a, { encoding: 'utf8', timeout: 20000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail !== undefined ? '   -> ' + String(detail).slice(0, 500) : ''}`); };
@@ -66,7 +66,7 @@ function chromeNotes() {
   const post = (p, body) => new Promise((resolve) => { const q = http.request(`http://127.0.0.1:${port}${p}?t=${key}`, { method: 'POST', headers: { 'X-Mirror-Key': key, 'Content-Type': 'application/json' } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve({ body: b }); } }); }); q.on('error', (e) => resolve({ error: e.message })); q.end(JSON.stringify(body)); });
   let cdp = null; let ev = null;
   try {
-    run(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    await require('./phone_restore.js').reverseLink(adb, port);
     run(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']);
     run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.android.chrome']);
     await sleep(3500);

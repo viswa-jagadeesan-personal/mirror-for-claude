@@ -1285,7 +1285,9 @@ async function main() {
   // within ~15 s and opens it again by itself. The app's light /alerts stream keeps the ping.
   let beats = 0;
   // A beat every 2 s (was 5): the page notices a link that died without closing within ~5 s.
-  setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 7 === 0) c.res.write(': ping\n\n'); } }, 2000);
+  // The app's /alerts gets a ping every 4 s (was 14) and gives up after 10 s of silence (was 45):
+  // a Wi-Fi drop or a stopped computer that never closed the link showed "Connected" for 45 s.
+  setInterval(() => { beats++; for (const c of clients) { if (!c.light) c.res.write('event: beat\ndata: 1\n\n'); else if (beats % 2 === 0) c.res.write(': ping\n\n'); } }, 2000);
   setInterval(alive, 1000);
   // Has this computer got the internet (Claude needs it)? One short connection to Claude's
   // servers every 15 s while a window is open; the players show "No internet - play a game".

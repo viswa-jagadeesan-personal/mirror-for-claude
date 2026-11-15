@@ -115,7 +115,7 @@ const PKG = 'com.mirrorforclaude.remote';
 const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
 require('./phone_restore.js').upright(adb);   // held upright for the test, the user's rotation put back at the end
 const phoneBefore = require('./phone_restore.js').snapshot(adb);   // MIUI switches, put back at the end
-const arun = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true });
+const arun = (args, timeout = 30000) => spawnSync(adb, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const sh = (cmd) => (arun(['shell', cmd]).stdout || '');
 const notes = () => { const out = sh('dumpsys notification --noredact'); return out.split(/\n\s*NotificationRecord\(/).slice(1).filter((b) => b.includes(`pkg=${PKG}`)).map((b) => ((/android\.title=(?:String|SpannableString) \(([^\n]*)\)/.exec(b) || [])[1] || '') + ' | ' + ((/android\.text=(?:String|SpannableString) \(([^\n]*)\)/.exec(b) || [])[1] || '')); };
 const getJson = (port, p) => new Promise((res, rej) => http.get(`http://127.0.0.1:${port}${p}`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on('error', rej));
@@ -129,7 +129,7 @@ async function phonePart() {
   const wvPort = 9400 + Math.floor(Math.random() * 400);
   let w = null;
   try {
-    for (const c of [A, B]) arun(['reverse', `tcp:${c.port}`, `tcp:${c.port}`]);
+    for (const c of [A, B]) await require('./phone_restore.js').reverseLink(adb, c.port);
     const inst = arun(['install', '-r', apk], 150000);
     check(`phone: APK installs (${path.basename(apk)})`, /Success/.test(inst.stdout), inst.stdout + inst.stderr);
     sh(`am force-stop ${PKG}`); sh(`pm clear ${PKG}`); sh(`dumpsys deviceidle whitelist +${PKG}`);

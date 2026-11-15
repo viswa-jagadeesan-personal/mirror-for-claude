@@ -54,7 +54,9 @@ for (const t of (only.length ? only : tests)) {
   const r = spawnSync(process.execPath, [path.join(here, t)], { encoding: 'utf8', timeout: long ? 900000 : 300000, env: { ...process.env, NO_COLOR: '', MINI_PLAYER_NO_LIMITS: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n');
   for (const line of out) if (/^(FAIL|SKIP)/.test(line)) console.log(`  ${line}`);
-  let summary = out.reverse().find((l) => /checks?,|passed|failed/.test(l)) || (r.error && r.error.code === 'ETIMEDOUT' ? `(stopped: took longer than ${long ? 15 : 5} minutes)` : '(no summary)');
+  // A test that ran out of time says so first (its last lines are only check names, not a summary).
+  const tooLong = r.error && r.error.code === 'ETIMEDOUT' ? `(stopped: took longer than ${long ? 15 : 5} minutes) ` : '';
+  let summary = tooLong + (out.slice().reverse().find((l) => /^\S.*(checks?,|passed|failed)/.test(l) && !/^(ok|FAIL|PASS|NOTE)\s/.test(l)) || (tooLong ? '' : '(no summary)'));
   // Leftovers of this test: new folders in Temp, programs still running from them.
   const added = [...tempFolders()].filter((f) => !before.has(f) && !keep.test(f) && ours.test(f));
   const running = strays(added);
@@ -65,6 +67,8 @@ for (const t of (only.length ? only : tests)) {
   const left = [...running.map((p) => `program ${p.pid} (${p.cmd.slice(0, 90)})`), ...added.map((f) => `folder ${f}${stuck.includes(f) ? ' (could not be deleted)' : ''}`), ...newLinks.map((l) => `phone link ${l}`)];
   if (left.length) { console.log(`  FAIL  ${t} left behind: ${left.join('; ')}`); summary += `  + left ${left.length} thing(s) behind (now cleaned)`; }
   const ok = r.status === 0 && !left.length;
+  // The whole output of a failed test is kept (selftest/logs, git-ignored) so it can be read afterwards.
+  if (!ok) { try { const dir = path.join(here, 'logs'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${t.replace(/\.js$/, '')}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`), `${r.stdout || ''}\n--- stderr ---\n${r.stderr || ''}`); summary += '  (output kept in selftest/logs)'; } catch {} }
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${t.padEnd(26)} ${summary.trim()}`);
   if (!ok) bad++;
 }

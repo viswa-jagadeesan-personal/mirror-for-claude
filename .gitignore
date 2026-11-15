@@ -28,3 +28,6 @@ tools/
 *.jks
 *.keystore
 meetings/
+
+# Full output of failed test files (selftest/run_node_tests.js)
+selftest/logs/

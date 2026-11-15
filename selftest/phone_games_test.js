@@ -134,6 +134,9 @@ async function main() {
 
     // The computer stops answering (Wi-Fi gone, computer asleep...).
     check('phone: the games copy is kept on the phone', await until('!!localStorage.getItem("mirror.gamesCopy")', 10000));
+    // The USB link goes first: stopping the player with live links through adb reverse hung adb
+    // (2026-11-16: this test then stopped after 15 minutes and adb had lost the phone).
+    run(['reverse', '--remove', `tcp:${port}`]); await sleep(200);
     endServer();
     check('phone: "Can\'t reach your computer" after the computer stops', await until('!!document.getElementById("offlineNote") && !!document.getElementById("offPlay")', 30000));
     const p = await ev('(() => { const r = document.getElementById("offPlay").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()');

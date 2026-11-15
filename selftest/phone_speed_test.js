@@ -185,7 +185,7 @@ async function waitingPage(ms = 25000) {
       const words = `Back after restart ${i + 1} ${Date.now()}`;
       say(n(c), words);
       const t0 = Date.now();
-      await require('./phone_restore.js').reverseLink(adb, lanPort);
+      run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]);   // before the player is back: nothing to prove yet (a probe here waited ~150 s)
       await startServer();
       const tReady = Date.now();
       const ok = await waitFor(() => ev(`linkHealthy() && !document.getElementById("conn").classList.contains("off") && document.getElementById('conv').textContent.includes(${JSON.stringify(words)})`), 15000, 15);
@@ -227,7 +227,17 @@ async function waitingPage(ms = 25000) {
     await waitFor(() => ev('S.canSend === true'), 5000, 30);
     // Where the element is, read until it stays put (2026-11-15: the phone's keyboard opened just after
     // + and moved Send up; the tap landed on its old place and nothing was sent). A person sees it move.
-    const tapEl = async (sel) => { const where = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), innerHeight] : null; })()`); let at = await where(); for (let i = 0; i < 10 && at; i++) { await sleep(60); const again = await where(); if (again && again.join() === at.join()) break; at = again; } if (!at) return false; await touch(at[0], at[1]); return true; };
+    const tapEl = async (sel) => { const where = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), innerHeight] : null; })()`); let at = await where(); for (let i = 0; i < 10 && at; i++) { await sleep(60); const again = await where(); if (again && again.join() === at.join()) break; at = again; } if (!at) return false;
+      // The tap must REACH the button: the phone's keyboard can still move it after it looked still
+      // (2026-11-16: J2b, no click on Send in the page's log). Checked by a one-time click listener;
+      // tapped again (measured afresh) only when it missed, so nothing is ever sent twice.
+      for (let k = 0; k < 3; k++) {
+        await ev(`(() => { window.__tapHit = false; const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.addEventListener('click', () => { window.__tapHit = true; }, { once: true, capture: true }); return true; })()`);
+        await touch(at[0], at[1]);
+        if (await waitFor(() => ev('window.__tapHit === true'), 400, 20)) return true;
+        await sleep(150); at = await where(); if (!at) return false;
+      }
+      return false; };
     const follow = async (c) => { if (await ev(`S.followed === ${JSON.stringify(c.path)}`)) return; await tapChat(c); };
 
     // ---- G. live sync: a new line in the followed chat's record shows on the phone

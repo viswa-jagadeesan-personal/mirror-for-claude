@@ -155,8 +155,8 @@ async function main() {
     // The computer stops: note, Play, stored games. The cable's port link goes too, so the phone
     // gets a plain "nobody there" (with the link left open, the phone's retries all queued behind
     // the cable and stalled it, also the test's own view into the page).
+    run(['reverse', '--remove', `tcp:${port}`]); await sleep(200);   // the link first, then the player (the other order hung adb)
     endServer();
-    run(['reverse', '--remove', `tcp:${port}`]);
     check('app: "Can\'t reach your computer" note after the computer stops', await until('!!document.getElementById("offPlay")', 30000));
     const pp = await ev('(() => { const r = document.getElementById("offPlay").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()');
     const tPlay = Date.now();

@@ -53,6 +53,17 @@ for (const t of (only.length ? only : tests)) {
   // tests wait; before, two runners cleaned away each other's phone links and test players).
   const phoneTest = !!adb && /^(apk_|phone_|app_games|computers_test)/.test(t);
   if (phoneTest) phoneLocks.phoneLock();
+  // adb must answer: it hung three times on 2026-11-16 (every later phone test then failed for
+  // nothing). Not answering within 10 s = its server is restarted, said in the log.
+  if (phoneTest) {
+    const alive = () => /\tdevice\b/.test(String(spawnSync(adb, ['devices'], { encoding: 'utf8', timeout: 10000, windowsHide: true }).stdout || ''));
+    if (!alive()) {
+      console.log(`      adb did not answer before ${t}: restarted`);
+      if (process.platform === 'win32') spawnSync('taskkill', ['/IM', 'adb.exe', '/F'], { windowsHide: true }); else spawnSync(adb, ['kill-server'], { timeout: 10000 });
+      spawnSync(adb, ['start-server'], { timeout: 20000, windowsHide: true });
+      for (let i = 0; i < 10 && !alive(); i++) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},1500)']);
+    }
+  }
   const before = tempFolders();
   const linksBefore = phoneTest ? adbLinks() : new Set();
   // The long ones (every width x view x button, real phone runs) get 15 minutes, the rest 5.

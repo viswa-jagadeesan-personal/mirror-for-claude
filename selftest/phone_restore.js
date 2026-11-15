@@ -158,7 +158,7 @@ function keepBackgroundOn(adb) {
 // from answering the phone (every check said "dead").
 async function reverseLink(adb, port, { tries = 4 } = {}) {
   const { spawn } = require('child_process');
-  const r = (args, ms = 15000) => new Promise((resolve) => {
+  const r = (args, ms = 8000) => new Promise((resolve) => {
     let out = ''; const p = spawn(adb, args, { windowsHide: true });
     const t = setTimeout(() => { try { p.kill(); } catch {} }, ms);
     p.stdout.on('data', (d) => { out += d; }); p.on('error', () => {});

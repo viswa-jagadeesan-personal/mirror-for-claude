@@ -146,9 +146,16 @@ const request = (port, p, opts = {}) => new Promise((resolve) => { const r = htt
     }
 
     // ---- the player restarts: same link, the app reconnects by itself
+    // The USB link goes first (as phone_speed_test does): stopping a player with live links through
+    // adb reverse hung adb, and the phone's notification list read as empty for a minute.
+    run(['reverse', '--remove', `tcp:${lanPort}`]); await sleep(200);
+    let tStop = Date.now();
     await stopServer();
-    check('player stopped: the app notices ("Connecting" / "not reachable")', !!(await waitFor(() => noteWith(/Connecting to Mirror for Claude|not reachable/), 20000)), JSON.stringify(notes()));
+    const noticed = await waitFor(() => noteWith(/Connecting to Mirror for Claude|not reachable/), 20000);
+    note(`player stopped -> the app says so in ${Date.now() - tStop} ms`);
+    check('player stopped: the app notices ("Connecting" / "not reachable")', !!noticed, JSON.stringify(notes()) + (notes.failedReads ? ` (the phone did not answer the notification list ${notes.failedReads} times)` : ''));
     await startServer();
+    await require('./phone_restore.js').reverseLink(adb, lanPort);
     const lan2 = (await waitFor(async () => { const j = (await C('/lan')).json; return j && j.on ? j : null; }, 8000)) || {};
     check('player restarted: Wi-Fi on again by itself with the SAME link', (lan2.urls || []).includes(wifiLink), JSON.stringify(lan2.urls));
     const t2 = Date.now();

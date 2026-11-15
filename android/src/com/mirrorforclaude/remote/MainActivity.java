@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
             + "<button onclick='ClaudeRemoteApp.logout()'>Log out</button></body>", "text/html", "utf-8", null);
         if (waiting) return;
         waiting = true;
-        // Checked every 0.4 s, every address at once (2026-11-15; was one by one every ~4.5 s).
+        // Checked every 0.15 s, every address at once (2026-11-15; was one by one every ~4.5 s, then 0.4 s).
         new Thread(() -> {
             final String link = Store.waitWorking(this, () -> waiting && !isFinishing());
             runOnUiThread(() -> {

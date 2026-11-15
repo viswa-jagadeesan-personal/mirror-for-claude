@@ -151,13 +151,21 @@ final class Store {
     static String waitWorking(Context c, Go go) {
         final java.util.concurrent.atomic.AtomicReference<String> found = new java.util.concurrent.atomic.AtomicReference<>();
         long wifi = 0;
+        // Every 0.15 s (2026-11-15; was 0.4 s): the computer is noticed ~125 ms sooner on average.
+        // At most 4 calls in flight per address, so a silent one (its 1.5 s time-out) cannot pile up.
+        final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger> busy = new java.util.concurrent.ConcurrentHashMap<>();
         while (go.go() && found.get() == null) {
-            for (String l : order(c)) POOL.execute(() -> { if (found.get() == null && ping(l, 1500) == 200) found.compareAndSet(null, l); });
+            for (String l : order(c)) {
+                final java.util.concurrent.atomic.AtomicInteger n = busy.computeIfAbsent(l, k -> new java.util.concurrent.atomic.AtomicInteger());
+                if (n.get() >= 4) continue;
+                n.incrementAndGet();
+                POOL.execute(() -> { try { if (found.get() == null && ping(l, 1500) == 200) found.compareAndSet(null, l); } finally { n.decrementAndGet(); } });
+            }
             if (System.currentTimeMillis() - wifi > 15000) {
                 wifi = System.currentTimeMillis();
                 POOL.execute(() -> { String w = findOnWifi(c, 700); if (w != null) { setLink(c, w); found.compareAndSet(null, w); } });
             }
-            for (int i = 0; i < 8 && found.get() == null && go.go(); i++) { try { Thread.sleep(50); } catch (InterruptedException e) { return found.get(); } }
+            for (int i = 0; i < 3 && found.get() == null && go.go(); i++) { try { Thread.sleep(50); } catch (InterruptedException e) { return found.get(); } }
         }
         return found.get();
     }

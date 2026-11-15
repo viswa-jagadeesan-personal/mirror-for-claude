@@ -45,7 +45,7 @@ public class AlertService extends Service {
     private static final String CH_SERVICE = "listening";
     private static final int ID_SERVICE = 1, ID_APPROVAL = 2;
     // Back within seconds when the computer returns (was up to 60 s); still gentle on the battery later on.
-    private static final int[] WAITS = { 1000, 2000, 3000, 5000, 10000, 20000 };
+    private static final int[] WAITS = { 500, 1000, 1500, 2000, 3000, 5000 };   // at most 5 s (was 20 s): the computer back = alerts and widget live within seconds
     private volatile boolean stop = false;
     private volatile HttpURLConnection conn;
     private Thread worker;
@@ -131,9 +131,14 @@ public class AlertService extends Service {
                 while (!stop && (line = r.readLine()) != null) {
                     if (line.startsWith("data: ")) { try { handle(new JSONObject(line.substring(6))); } catch (Exception ignored) {} }
                 }
+                // The player closed the link (stopped): say so at once, not "Connected" until the next try fails.
+                if (!stop) status("Connecting to Mirror for Claude…");
             } catch (Exception e) {
                 if (stop) break;
                 fails++;
+                // Said at once (2026-11-15): the search below takes up to ~12 s (other addresses, then
+                // the whole Wi-Fi) and the notification kept saying "Connected" all that time.
+                if (!refused && fails < 3) status("Connecting to Mirror for Claude…");
                 // Another kept address of the same computer (Wi-Fi at home, anywhere
                 // outside, a new quick-tunnel address): switch to it, no new scan.
                 String other = Store.firstWorking(this, 4000);

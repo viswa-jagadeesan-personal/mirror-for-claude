@@ -35,7 +35,8 @@ Add-Record @(
 )
 [void](Rig $follow)
 [void](Wait-Rig '$live.path -like "*rig-session.jsonl" -and @($script:chat | Where-Object { $_.text -eq "Build the page" }).Count -ge 1' 15000)
-[void](Rig '$script:smartLastRun = [datetime]::MinValue; $script:smartBusy = $false; "ok"')
+# Alerts already raised by an earlier run in this same test copy are forgotten (else none is noted again).
+[void](Rig 'if ($script:smartSeen) { $script:smartSeen.Clear() }; $script:smartLastRun = [datetime]::MinValue; $script:smartBusy = $false; "ok"')
 $ok = Wait-Rig '$smartLine.Visibility -eq "Visible" -and $smartLine.Text -match "min left" -and $smartLine.Text -match "task \$"' 20000
 $r = RigJson '@{ text = $smartLine.Text; tip = "$($smartLine.ToolTip)" } | ConvertTo-Json -Compress'
 Check 'info line: shows time left (from the to-do list) and the task cost' $ok "$r"
@@ -77,13 +78,13 @@ Check 'voice: "Claude deny" with nothing waiting says so (no crash)' ($true) $r
 Check 'voice: the listener type is built (System.Speech)' ((Rig '"$([bool]("MiniPlayerVoice.Listener" -as [type]))"').Trim() -eq 'True')
 # The switch answers at once (the ~300 ms engine load runs on another thread), then
 # says it listens or why not; off again stops it. Opens the microphone for a moment.
-$r = RigJson '$c = [Diagnostics.Stopwatch]::StartNew(); & $smartVoiceToggle; @{ ms = $c.ElapsedMilliseconds; on = [bool]$script:smartVoice; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+$r = RigJson '$c = [Diagnostics.Stopwatch]::StartNew(); & $smartVoiceToggle; @{ ms = $c.ElapsedMilliseconds; on = [bool]$script:smartVoice; said = "$($ui.MessageStatus.Text)" } | ConvertTo-Json -Compress'
 Check 'voice: switching on answers within 100 ms and says it is starting' ($r.ms -lt 100 -and $r.on -and $r.said -match 'Starting voice') "$r"
 $ready = Wait-Rig '$script:smartVoice -eq $null -or $script:smartVoice.State -ne 0' 8000
 Start-Sleep -Milliseconds 1500
-$r = RigJson '@{ state = if ($script:smartVoice) { $script:smartVoice.State } else { -1 }; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+$r = RigJson '@{ state = if ($script:smartVoice) { $script:smartVoice.State } else { -1 }; said = "$($ui.MessageStatus.Text)" } | ConvertTo-Json -Compress'
 Check 'voice: the engine then listens and says so (or says why it cannot)' ($ready -and (($r.state -eq 1 -and $r.said -match 'Voice commands on') -or ($r.state -eq -1 -and $r.said -match 'could not start'))) "$r"
-$r = RigJson 'if ($script:smartVoice) { & $smartVoiceToggle }; @{ on = [bool]$script:smartVoice; said = "$($ui.StatusText.Text)$($ui.Status.Text)" } | ConvertTo-Json -Compress'
+$r = RigJson 'if ($script:smartVoice) { & $smartVoiceToggle }; @{ on = [bool]$script:smartVoice; said = "$($ui.MessageStatus.Text)" } | ConvertTo-Json -Compress'
 Check 'voice: switching off stops it' (-not $r.on) "$r"
 
 # 5. Prompt blanks.

@@ -290,7 +290,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     fs.writeFileSync(settingsFile, JSON.stringify({ ...readJson(settingsFile), remote: true }));
     server = await startServer(['--stay']);
     const L3 = (p, o = {}) => ask(`${server.base}${p}?t=${server.key}`, { ...o, headers: { 'X-Mirror-Key': server.key } });
-    await waitFor(async () => (await L3('/remote')).json.reach === 'yes', 15000);
+    await waitFor(async () => ((await L3('/remote')).json || {}).reach === 'yes', 15000);
     server.child.kill(); await sleep(600);   // a crash: no clean-up
     // On Windows the tunnel dies with its parent (Node's job object); on Mac / Linux
     // it lives on. A tunnel started on its own stands in for that left-over one.
@@ -301,7 +301,7 @@ fs.writeFileSync(rec, [U('Check the remote', 3), A(2, 'end_turn', 'Remote demo a
     check('crash: the old tunnel is still running', pidAlive(orphan));
     server = await startServer(['--stay']);
     const L4 = (p, o = {}) => ask(`${server.base}${p}?t=${server.key}`, { ...o, headers: { 'X-Mirror-Key': server.key } });
-    await waitFor(async () => (await L4('/remote')).json.reach === 'yes', 20000);
+    await waitFor(async () => ((await L4('/remote')).json || {}).reach === 'yes', 20000);
     check('crash: the left-over tunnel was ended on the next start', !pidAlive(orphan) && /ended a left-over tunnel/.test(logText()), `orphan ${orphan} alive ${pidAlive(orphan)}; log: ${logText().split('\n').filter((l) => /remote/.test(l)).slice(-6).join(' | ')}`);
     // a different program with that number is never ended
     const other = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 120000)'], { windowsHide: true });

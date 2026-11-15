@@ -307,7 +307,10 @@ async function main() {
     for (const size of sizes) for (const theme of [themes[2], themes[3]]) {
       try { fs.unlinkSync(path.join(bridge, 'welcome.json')); } catch {}   // a really new user: nothing seen on this computer either
       await load(size, theme, "localStorage.removeItem('mirror.welcomed');");
-      await sleep(700);
+      // Waits until the tour is drawn (up to 5 s), then 300 ms more for it to settle: a fixed
+      // 700 ms missed it once on a laptop at 100% (2026-11-15).
+      for (let i = 0; i < 50; i++) { let up = false; try { up = await run(`(() => { const t = document.getElementById('tour'); return !!t && getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().height > 0 && t.querySelectorAll('button').length > 0; })()`); } catch {} if (up) break; await sleep(100); }
+      await sleep(300);
       const r = await run(`(() => { const t = document.getElementById('tour'); if (!t) return { none: true }; const vw = innerWidth, vh = innerHeight;
         const shown = getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().height > 0;
         const btns = [...t.querySelectorAll('button')].filter((b) => b.offsetParent);
@@ -317,6 +320,11 @@ async function main() {
       if (!r.shown || !r.buttons || r.off.length || r.sideways) { problems++; report.push(`FAIL  ${tag} welcome tour: ${JSON.stringify(r)}`); } else report.push(`ok    ${tag} welcome tour shows on a first visit, fits, ${r.buttons} buttons on screen`);
       const closed = await run(`(() => { const b = [...document.querySelectorAll('#tour button')].find((x) => /skip/i.test(x.textContent)); if (b) b.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return new Promise((res) => setTimeout(() => { const t = document.getElementById('tour'); res({ gone: !t || getComputedStyle(t).display === 'none', seen: localStorage.getItem('mirror.welcomed') }); }, 400)); })()`);
       if (!closed.gone || closed.seen !== '1') { problems++; report.push(`FAIL  ${tag} welcome tour does not close for good: ${JSON.stringify(closed)}`); } else report.push(`ok    ${tag} Skip closes the tour and it is remembered`);
+      // Skip also tells the player ("seen on this computer"), a moment later: wait for that note, so the
+      // next size's delete really starts it as a new user (on a busy laptop the note landed after the
+      // delete and the next tour never showed; 2026-11-15).
+      for (let i = 0; i < 30 && !fs.existsSync(path.join(bridge, 'welcome.json')); i++) await sleep(100);
+      await sleep(200);
     }
     await load(sizes[3], themes[2], "localStorage.setItem('mirror.lang', JSON.stringify('en'));");
     // Screen-share mode: paths, e-mails and keys masked; off again = real text.

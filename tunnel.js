@@ -80,8 +80,12 @@ function download(dir = toolsDir, cb = () => {}) {
       } else fs.renameSync(part, target);
       if (process.platform !== 'win32') fs.chmodSync(target, 0o755);
       // A real cloudflared answers --version; anything else is thrown away.
-      const v = spawnSync(target, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
-      if (!/cloudflared version/i.test(String(v.stdout) + String(v.stderr))) { try { fs.unlinkSync(target); } catch {} return cb(new Error('the downloaded file is not cloudflared')); }
+      // No answer in time is not a "no": the virus scanner checks a new 50 MB program before its first
+      // run, and on a busy computer that took over 20 s (2026-11-15), so it is asked once more, longer.
+      const ask = (ms) => spawnSync(target, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: ms });
+      let v = ask(20000);
+      if (v.error && v.error.code === 'ETIMEDOUT') v = ask(90000);
+      if (!/cloudflared version/i.test(String(v.stdout) + String(v.stderr))) { try { fs.unlinkSync(target); } catch {} return cb(new Error(v.error && v.error.code === 'ETIMEDOUT' ? 'the downloaded file did not answer (try again)' : 'the downloaded file is not cloudflared')); }
       cb(null, target);
     } catch (e) { cb(e); }
   });

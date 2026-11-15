@@ -104,8 +104,15 @@ function upright(adb) {
   return back;
 }
 
-module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); return r; }, realLink, snapshot, putBack, upright };
+// The user wants the app's background switches on for good (2026-11-15: "keep background permission
+// permanent"): MIUI Autostart (10008) and the battery exemption are left ON after every test,
+// whatever the snapshot said (a test's app wipe had put Autostart back to off).
+function keepBackgroundOn(adb) {
+  spawnSync(adb, ['shell', `appops set ${PKG} 10008 allow`], { timeout: 15000, windowsHide: true });
+  spawnSync(adb, ['shell', `dumpsys deviceidle whitelist +${PKG}`], { timeout: 15000, windowsHide: true });
+}
+module.exports = { restore: async (adb, before) => { const r = await restore(adb); putBack(adb, before); keepBackgroundOn(adb); return r; }, realLink, snapshot, putBack, upright, keepBackgroundOn };
 if (require.main === module) {
   const adb = process.env.ADB || [path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'adb.exe'), 'adb'].find((p) => p === 'adb' || fs.existsSync(p));
-  restore(adb).then((r) => { console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });
+  restore(adb).then((r) => { keepBackgroundOn(adb); console.log(`${r.ok ? 'ok  ' : 'NOTE'}  phone app: ${r.how}`); });
 }

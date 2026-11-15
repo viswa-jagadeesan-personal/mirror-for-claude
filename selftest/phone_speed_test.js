@@ -65,6 +65,8 @@ const devPort = 9300 + Math.floor(Math.random() * 600);
 // Stopping the app while a DevTools link to it ran through adb left the adb server hanging on the
 // Redmi (every phone command waited for ever, 2026-11-15): the link is taken down first.
 const stopApp = async () => { run(['forward', '--remove', `tcp:${devPort}`]); await sleep(300); sh(`am force-stop ${PKG}`); await sleep(400); };
+// The pages the app has now (address without the key), for failure messages.
+const pagesNow = () => new Promise((res) => { const pid = sh(`pidof ${PKG}`).trim(); if (!pid) return res('app not running'); run(['forward', `tcp:${devPort}`, `localabstract:webview_devtools_remote_${pid}`]); const r = http.get(`http://127.0.0.1:${devPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b).map((p) => `${p.type} ${p.url.replace(/t=[^&#]+/, 't=KEY').slice(0, 60)}`)); } catch { res('unreadable'); } }); }); r.on('error', (e) => res(e.message)); r.setTimeout(3000, () => { r.destroy(); res('no answer'); }); });
 async function appPage(prefix, ms = 20000) {
   return waitFor(async () => {
     const pid = sh(`pidof ${PKG}`).trim(); if (!pid) return null;
@@ -175,16 +177,21 @@ async function waitingPage(ms = 25000) {
     const C = [];
     for (let i = 0; i < R('C'); i++) {
       const followed = await ev('S.followed'); const c = chats.find((x) => x.path === followed) || chats[0];
+      // Tunnel down first, then the player (a hard stop with live tunnel links hung adb); back together.
+      run(['reverse', '--remove', 'tcp:' + lanPort]); await sleep(200);
       endServer();
       await waitFor(() => ev('document.getElementById("conn").classList.contains("off") || !linkHealthy()'), 8000, 50);
       await sleep(1000);
       const words = `Back after restart ${i + 1} ${Date.now()}`;
       say(n(c), words);
       const t0 = Date.now();
+      run(['reverse', 'tcp:' + lanPort, 'tcp:' + lanPort]);
       await startServer();
       const ok = await waitFor(() => ev(`linkHealthy() && !document.getElementById("conn").classList.contains("off") && document.getElementById('conv').textContent.includes(${JSON.stringify(words)})`), 15000, 15);
       const ms = ok ? Date.now() - t0 : -1;
-      if (!check(`C${i + 1}. player restarted: page connected and in sync by itself [${ms} ms after the player was ready]`, ms >= 0 && ms < 1500, ms)) break;
+      // On a failure: which pages the app shows now, and what the old page says (if it answers).
+      const why = ok ? '' : JSON.stringify({ pages: await pagesNow(), page: await ev(`JSON.stringify({ healthy: linkHealthy(), es: es && es.readyState, off: document.getElementById("conn").classList.contains("off"), has: document.getElementById('conv').textContent.includes(${JSON.stringify(words)}) })`).catch((e) => e.message), server: !!server });
+      if (!check(`C${i + 1}. player restarted: page connected and in sync by itself [${ms} ms after the player was ready]`, ms >= 0 && ms < 1500, why || ms)) break;
       C.push(ms);
     }
     if (C.length) console.log(`      C. player restart -> phone in sync: ${stats(C)}`);
@@ -381,11 +388,15 @@ async function waitingPage(ms = 25000) {
     check('test ran to the end', false, e.stack);
   } finally {
     if (page) page.cdp.close();
+    // Tunnel down BEFORE the player stops (the other order hung adb), Wi-Fi on whatever happened.
+    run(['reverse', '--remove-all']); run(['forward', '--remove', `tcp:${devPort}`]);
+    sh('svc wifi enable');
     sh(`am force-stop ${PKG}`);
     endServer();
-    run(['reverse', '--remove-all']); run(['forward', '--remove', `tcp:${devPort}`]);
     try { const back = await require('./phone_restore.js').restore(adb, phoneBefore); console.log(`${back.ok ? 'ok  ' : 'NOTE'}  afterwards: ${back.how}`); } catch (e) { console.log(`NOTE  afterwards: ${e.message}`); }
     console.log(`phone speed: ${checks} checks, ${fails} failed`);
-    process.exitCode = fails ? 1 : 0;
+    // Ended for sure: a timer left by a part that stopped early (the stand-in add-on) kept the
+    // test running for ever and a second run then fought it over the phone (2026-11-15).
+    process.exit(fails ? 1 : 0);
   }
 })();

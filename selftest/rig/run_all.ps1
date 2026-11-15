@@ -80,6 +80,11 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_parity.log" '^(FAIL|parity)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_parity.log"
 
+'=== every setting: save, apply at once, show again, visible effect, Reset, speed ==='
+& "$here\tests_settings.ps1" *> "$work\data\tests_settings.log"
+& $show "$work\data\tests_settings.log" '^(FAIL|settings \()|RIG-ERROR|did not answer|Exception'
+& $count "$work\data\tests_settings.log"
+
 '=== languages (all 9 in the window: words, clipped text, right to left, back to English) ==='
 & "$here\tests_lang.ps1" *> "$work\data\tests_lang.log"
 & $show "$work\data\tests_lang.log" '^(FAIL|languages)|RIG-ERROR|did not answer|Exception'

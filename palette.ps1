@@ -110,10 +110,7 @@ $palRun = {
             $s = @($script:parCatalog.settings | Where-Object { "$($_.key)" -eq "$($e.id)" })[0]
             if (-not $s -or "$($s.type)" -ne 'bool') { & $featOpenSettings; return }
             $v = -not [bool]$e.state
-            $tmp = Join-Path $env:TEMP "mini_player_palette_$PID.json"
-            [System.IO.File]::WriteAllText($tmp, $jsonReader.Serialize(@{ "$($s.key)" = $v }), (New-Object System.Text.UTF8Encoding $false))
-            $r = & $parNode @('save', $tmp)
-            Remove-Item $tmp -ErrorAction SilentlyContinue
+            $r = & $parSavePatch @{ "$($s.key)" = $v }
             if (-not $r -or -not $r.ok) { & $say "$(if ($r) { $r.error } else { 'Could not save.' })"; return }
             & $featLoad
             try { & $featApplyView; & $featApplyTheme; & $featApplyLabels } catch { & $featNote "palette apply: $_" }

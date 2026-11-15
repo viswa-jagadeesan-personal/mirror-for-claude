@@ -223,6 +223,32 @@ if (require.main === module) {
     else if (cmd === 'mode') { const p = modePatch(a); print(p ? { ...save(p), mode: a } : { ok: false, error: `Unknown mode: ${a}` }); }
     else if (cmd === 'tool') print(await tool(a, b));
     else if (cmd === 'why') print({ why: why(a) });
+    else if (cmd === 'serve') {
+      // Kept running by the Windows player while its Settings window is open: one JSON
+      // line in ({ patch }), one answer line out, so Save needs no new program (~120 ms).
+      // Ends when the player closes its input, or answers { restart: true } once this
+      // file or catalog.json changed (the player then starts a fresh one).
+      const stamp = () => [__filename, path.join(here, 'catalog.json')].map((f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } }).join('|');
+      const started = stamp();
+      let buf = '';
+      let idle = null;
+      const rest = () => { clearTimeout(idle); idle = setTimeout(() => process.exit(0), 5 * 60 * 1000); };
+      rest();
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (d) => {
+        rest();
+        buf += d;
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line) continue;
+          if (stamp() !== started) { print({ ok: false, restart: true }); process.exit(0); }
+          let q; try { q = JSON.parse(line); } catch (e) { print({ ok: false, error: e.message }); continue; }
+          try { print(save(q.patch || {})); } catch (e) { print({ ok: false, error: e.message }); }
+        }
+      });
+      process.stdin.on('end', () => process.exit(0));
+    }
     else { print({ error: 'usage: node catalog.js list | get | set <key> <json> | save <file.json> | mode <id> | tool <id> [arg] | why <id>' }); process.exitCode = 2; }
   })();
 }

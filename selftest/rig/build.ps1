@@ -68,8 +68,18 @@ if ($Activated) { $inject = $inject.Replace('$window.ShowActivated = $false', '$
 # (Since 2026-10-12 the player starts with Show() and Dispatcher.Run(), so its
 # cross can hide it; older copies used ShowDialog().)
 $start = [regex]::Match($script:code, '(?m)^    \$window\.Show\(\)\r?\n    \[System\.Windows\.Threading\.Dispatcher\]::Run\(\)|^    \[void\]\$window\.ShowDialog\(\)')
-if (-not $start.Success) { throw 'build: the place where the window starts was not found' }
-$script:code = $script:code.Insert($start.Index, $inject)
+if ($start.Success) { $script:code = $script:code.Insert($start.Index, $inject) }
+else {
+    # Since 2026-11-15 the window shows BEFORE the extras load (and may start hidden):
+    # whether it takes the keyboard is set before that first Show, the command timer
+    # starts after the extras, just before the message loop.
+    $first = [regex]::Match($script:code, '(?m)^    if \(-not \$window\.IsVisible -and -not \$script:startHidden\) \{ \$window\.Show\(\) \}')
+    $loop = [regex]::Match($script:code, '(?m)^    \[System\.Windows\.Threading\.Dispatcher\]::Run\(\)')
+    if (-not $first.Success -or -not $loop.Success -or $loop.Index -lt $first.Index) { throw 'build: the place where the window starts was not found' }
+    $activate = [regex]::Match($inject, '(?m)^    \$window\.ShowActivated = \$(true|false)\r?\n').Value
+    $script:code = $script:code.Insert($loop.Index, $inject.Replace($activate, ''))
+    $script:code = $script:code.Insert($first.Index, $activate)
+}
 
 [System.IO.File]::WriteAllText((Join-Path $home2 'mini_player.ps1'), $script:code, (New-Object System.Text.UTF8Encoding $true))
 # Top-left of the screen, away from the real player.

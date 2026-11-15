@@ -147,6 +147,8 @@ $parFill = {
 }
 $featOpenSettings = {
     if ($script:featSetWin -and $script:featSetWin.IsVisible) { [void]$script:featSetWin.Activate(); return }
+    # The saver starts now (hidden), so the first Save is fast too.
+    [void](& $parServeStart)
     if ($script:featSetWin) {
         & $parFill $script:featSetWin; & $parModesPaint
         $script:featSetWin.FindName('SetFind').Text = ''
@@ -305,13 +307,53 @@ $parReadWindow = {
     }
     $patch
 }
-$parSaveSettings = {
-    $sw = $script:featSetWin
-    $patch = & $parReadWindow $sw
+# A kept-running `node catalog.js serve` (hidden, ends with the player's input): Save in a
+# few ms instead of starting Node each time (~120 ms). Any trouble: a fresh one, then the old way.
+$parServeStart = {
+    if ($script:parServe -and -not $script:parServe.HasExited) { return $script:parServe }
+    $script:parServe = $null
+    if (-not $script:smartNode) { return $null }
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $script:smartNode
+        $psi.Arguments = '"' + $parCatalogJs + '" serve'
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi.EnvironmentVariables['MINI_PLAYER_SETTINGS'] = $featSettingsPath
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $p.StandardInput.AutoFlush = $true
+        $script:parServe = $p
+        $p
+    }
+    catch { & $featNote "settings saver: $_"; $null }
+}
+$parSavePatch = {
+    param($patch)
+    $line = $jsonReader.Serialize(@{ patch = $patch })
+    for ($try = 0; $try -lt 2; $try++) {
+        $p = & $parServeStart; if (-not $p) { break }
+        try {
+            # Plain ASCII on the pipe (the player's input encoding is not UTF-8): \u escapes.
+            $p.StandardInput.WriteLine(([regex]::Replace($line, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })))
+            $read = $p.StandardOutput.ReadLineAsync()
+            if (-not $read.Wait(5000) -or $null -eq $read.Result) { throw 'no answer' }
+            $r = $jsonReader.DeserializeObject($read.Result.Trim())
+            if ($r -and $r.restart) { $script:parServe = $null; continue }
+            return $r
+        }
+        catch { try { $p.Kill() } catch { }; $script:parServe = $null; & $featNote "settings saver: $_" }
+    }
     $tmp = Join-Path $env:TEMP "mini_player_settings_$PID.json"
     [System.IO.File]::WriteAllText($tmp, $jsonReader.Serialize($patch), (New-Object System.Text.UTF8Encoding $false))
     $r = & $parNode @('save', $tmp)
     Remove-Item $tmp -ErrorAction SilentlyContinue
+    $r
+}
+$parSaveSettings = {
+    $sw = $script:featSetWin
+    $patch = & $parReadWindow $sw
+    $r = & $parSavePatch $patch
     if (-not $r -or -not $r.ok) { $sw.FindName('SetMsg').Text = "$(if ($r) { $r.error } else { 'Could not save.' })"; return }
     & $parApplySaved
     $sw.Close()
@@ -324,7 +366,9 @@ $parApplySaved = {
     if ($hotBefore -ne $script:featCfg.hotkeys) { & $featHotkeysSetup }
     & $featApplyView; & $featApplyTheme
     try { & $featApplyLabels; if ($chatsRender) { & $chatsRender }; if ($usageApply) { & $usageApply }; if ($accessApply) { & $accessApply } } catch { & $featNote "labels / chat list: $_" }
-    if ($langLoad) { try { & $langLoad } catch { & $featNote "languages: $_" } }
+    # Languages: read again only when the language or Simple English changed (~110 ms otherwise wasted).
+    $langKey = "$($script:featCfg.language)|$([bool]$script:featCfg.simpleEnglish)"
+    if ($langLoad -and $langKey -ne $script:parLangKey) { try { & $langLoad; $script:parLangKey = $langKey } catch { & $featNote "languages: $_" } }
 }
 # ---------------------------------------------------------------- one-click modes (catalog "modes", same rules as catalog.js modePatch)
 $parModePatch = {

@@ -249,6 +249,8 @@ $langLoad = {
         catch { & $featNote "simple English: $_" }
     }
     $script:langNow = $want
+    # Settings saves skip this reload while these two stay the same (parity.ps1 $parApplySaved).
+    $script:parLangKey = "$($script:featCfg.language)|$([bool]$script:featCfg.simpleEnglish)"
     # A status message from before the switch would stay in the old language: cleared.
     try { & $langSayEnglish '' } catch { }
     # Parts that build their own words draw again (button names, chat list, weekly bar, info line).

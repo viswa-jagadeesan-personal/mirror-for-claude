@@ -331,7 +331,7 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js', 'speech.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
@@ -339,6 +339,25 @@ const caps = require('./caps.js');
 let lastCaps = ''; let lastCapAlert = '';
 const seen = new Map();          // chat id -> its state at the last look (alerts on a change)
 const startedWork = new Map();   // chat id -> when it started working (a "done" alert only for long tasks)
+let speechLook = 0, speechChild = null;
+function speechTick() {
+  try {
+    const speech = require('./speech.js'); speech.closeIdle();
+    const want = String(require('./catalog.js').view().speechModel || 'auto');
+    const m = speech.models().find((x) => x.id === want);
+    const statusFile = path.join(bridge, 'speech_download.json');
+    if (!m || m.installed) { if (fs.existsSync(statusFile) && !speechChild) { try { const st = JSON.parse(fs.readFileSync(statusFile, 'utf8')); if (st.state !== 'failed' || st.model !== want) fs.unlinkSync(statusFile); } catch {} } return; }
+    if (speechChild) return;
+    try { const st = JSON.parse(fs.readFileSync(statusFile, 'utf8')); if (st.state === 'failed' && st.model === want && Date.now() - st.at < 10 * 60000) return; } catch {}
+    const write = (o) => { try { fs.writeFileSync(statusFile, JSON.stringify({ model: want, at: Date.now(), ...o })); } catch {} };
+    write({ state: 'downloading', text: 'Starting the download of ' + want + ' (' + m.size + ')...' });
+    speechChild = require('child_process').spawn(process.execPath, [path.join(__dirname, 'speech.js'), '--download', want], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let lastLine = '';
+    speechChild.stdout.on('data', (d) => { lastLine = String(d).trim().split(/\r?\n/).pop(); write({ state: 'downloading', text: lastLine }); });
+    speechChild.on('error', () => {});
+    speechChild.on('close', (code) => { speechChild = null; write(code === 0 ? { state: 'ready', text: want + ' is ready' } : { state: 'failed', text: lastLine || 'download failed' }); });
+  } catch {}
+}
 function tick() {
   try {
     if (Date.now() - lastBeat > 4000 && codeStamp() !== startedStamp) { try { if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) fs.unlinkSync(pidFile); } catch {} process.exit(0); }
@@ -364,6 +383,10 @@ function tick() {
     if (Date.now() - lastBeat > 4000) { lastBeat = Date.now(); try { fs.writeFileSync(beat, String(process.pid)); } catch {} }
     // The plan's weekly usage for the usage bar (asks at most every 5 min).
     if (!process.env.MINI_PLAYER_NO_LIMITS) limits.tick(bridge);
+    // Speech models (speech.js): a model chosen in Settings that is not here yet is downloaded
+    // (in its own process; progress in bridge/speech_download.json), and Whisper servers idle
+    // for 10 minutes are closed. Every 5 s.
+    if (!process.env.MIRROR_NO_SPEECH_DOWNLOAD && Date.now() - speechLook > 5000) { speechLook = Date.now(); speechTick(); }
     // Alerts out of this computer (notify.js: phone, Slack / Discord / Teams /
     // any web hook, quiet hours) when a chat starts needing you or a long task
     // finishes. Stopping on an error is sent by failure_hook.js itself.

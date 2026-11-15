@@ -1,7 +1,6 @@
-// The words of spoken messages and meetings (speech.js, 2026-11-13): ten sentences of the kind
+// The words of spoken messages (speech.js, 2026-11-13): ten sentences of the kind
 // people say to Claude, spoken by every Windows voice (Windows only; elsewhere skipped), clean
-// and with noise, through the engine the players use (Parakeet v3), and through the browser
-// meeting's own path (meeting_server.bestHear). Pass marks: at least 90% of the words right in
+// and with noise, through the engine the players use (Parakeet v3). Pass marks: at least 90% of the words right in
 // noise on average, no sentence below 75%, one sentence under 3 s; translate engine present.
 //   node selftest/speech_test.js            (skips without tools/whisper models)
 const fs = require('fs');
@@ -68,13 +67,6 @@ function noisy(file) {
   check(`words right, with background noise: ${(avg(res.noise) * 100).toFixed(1)}% (at least 90%)`, avg(res.noise) >= 0.9, worst.join(' | '));
   check(`no sentence below 75% (worst ${Math.round(Math.min(...res.clean, ...res.noise) * 100)}%)`, Math.min(...res.clean, ...res.noise) >= 0.75, worst.join(' | '));
   check(`time per sentence: median ${tSorted[tSorted.length >> 1]} ms, slowest ${tSorted[tSorted.length - 1]} ms (median under 3000)`, tSorted[tSorted.length >> 1] < 3000, times.join(','));
-  // The browser meeting's own path (16 kHz sound in, words out).
-  const meet = require('../meeting_server.js');
-  const b = fs.readFileSync(files[5].file); let at = 12; while (at < b.length - 8 && b.toString('ascii', at, at + 4) !== 'data') at += 8 + b.readUInt32LE(at + 4);
-  const pcm = b.subarray(at + 8, at + 8 + b.readUInt32LE(at + 4));
-  const t0 = Date.now();
-  const heard = await new Promise((r) => meet.bestHear('Them')(pcm, (err, t) => r(err ? 'ERROR ' + err.message : t)));
-  check(`meeting path: "${heard}" (${Date.now() - t0} ms)`, accuracy(files[5].text, heard) >= 0.9, heard);
   check('nothing heard in silence (no made-up words)', await (async () => { const s = path.join(work, 'silence.wav'); const h = Buffer.from(fs.readFileSync(files[0].file).subarray(0, 44)); const data = Buffer.alloc(16000 * 2 * 2); h.writeUInt32LE(data.length, 40); h.writeUInt32LE(36 + data.length, 4); fs.writeFileSync(s, Buffer.concat([h, data])); const r = await speech.hear(s); return words(r.text).length <= 1; })());
   done();
 })();

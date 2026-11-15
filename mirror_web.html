@@ -309,9 +309,6 @@ body.nudge { animation: nudge .45s; }
 .mbox .bottom { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px 10px; min-width: 0; flex-wrap: wrap; row-gap: 4px; }   /* wraps instead of sticking out (large text) */
 .mbox .plus { font-size: 20px; line-height: 24px; min-width: 18px; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
 .mbox .tool-ico { width: 16px; height: 16px; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
-.mbox .tool-ico.hf { color: #989898; margin-right: 6px; filter: none !important; }
-:root[data-theme="light"] .mbox .tool-ico.hf:not(.on):not(.wait) { color: #616161; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]) .mbox .tool-ico.hf:not(.on):not(.wait) { color: #616161; } } .mbox .tool-ico.hf.on { color: #F14C4C; } .mbox .tool-ico.hf.wait { color: #D97757; }
 .mbox .clock { display: flex; gap: 5px; align-items: center; font-size: 12px; flex: none; }
 .mbox .chip { background: var(--chip); border-radius: 4px; padding: 2px 8px; font-size: 12px; display: flex; gap: 4px; white-space: nowrap; min-width: 0; overflow: hidden; }
 .mbox .chip .e { color: var(--dim); }
@@ -383,7 +380,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 <div id="send">
   <div id="outq" aria-label="Messages waiting to be sent"></div>
   <div class="mbox" id="mbox">
-    <div class="top"><textarea id="msg" rows="1" aria-label="Message to Claude" placeholder="Message Claude in VS Code (Enter to send)"></textarea><button class="tool-ico hf" id="bHands" data-act="handsFree" title="Hands-free talking: just talk, sent when you pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4,10 V14 M8,7 V17 M12,4 V20 M16,7 V17 M20,10 V14"/></svg></button><button class="tool-ico hf" id="bMeet" data-act="meeting" title="Meeting: captions, answers to questions, summary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9,11 A3,3 0 1 0 9,5 A3,3 0 1 0 9,11 Z M3,20 A6,6 0 0 1 15,20 M16,11 A2.5,2.5 0 1 0 16,6 M16.5,14 A5,5 0 0 1 21,20"/></svg></button><button class="tool-ico" id="bMic" title="Speak your message"><img src="{{asset:mic.svg}}" width="16" height="16" alt="Speak"></button></div>
+    <div class="top"><textarea id="msg" rows="1" aria-label="Message to Claude" placeholder="Message Claude in VS Code (Enter to send)"></textarea><button class="tool-ico" id="bMic" title="Speak your message"><img src="{{asset:mic.svg}}" width="16" height="16" alt="Speak"></button></div>
     <div class="bottom">
       <button class="plus" id="bPlus" title="Mention a file (@)" aria-label="Mention a file">+</button>
       <button class="tool-ico" id="bSlash" title="Commands (/)"><img src="{{asset:slash.svg}}" width="16" height="16" alt="/"></button>

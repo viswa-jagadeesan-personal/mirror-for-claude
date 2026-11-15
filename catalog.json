@@ -77,10 +77,8 @@
     { "key": "lowData", "win": "LowData", "group": "player", "type": "bool", "default": false, "scope": "device", "label": "Low-data mode: long outputs stay folded until tapped (slow mobile networks)" },
     { "key": "usageBar", "win": "UsageBar", "group": "player", "type": "bool", "default": true, "scope": "device", "label": "Show the weekly usage bar under the top bar" },
     { "key": "trayIcon", "win": "TrayIcon", "group": "player", "type": "bool", "default": true, "scope": "device", "label": "Coloured dot in the notification area (red: needs you, blue: working, green: done)" },
-    { "key": "wakeWord", "win": "WakeWord", "group": "player", "type": "bool", "default": false, "scope": "device", "label": "Wake word: always listen for \"Hey Claude\", then send what you say" },
-    { "key": "speakAnswers", "win": "SpeakAnswers", "group": "player", "type": "bool", "default": false, "scope": "device", "label": "Read Claude's answer aloud after a spoken message" },
-    { "key": "meetingAnswers", "win": "MeetingAnswers", "group": "player", "type": "bool", "default": true, "scope": "device", "label": "Meetings: answer questions heard in the computer's sound" },
-    { "key": "meetingTranslate", "win": "MeetingTranslate", "group": "player", "type": "bool", "default": false, "scope": "device", "label": "Meetings: translate what others say into English (any language; slower, about 9 s a sentence)" },
+    { "key": "speechModel", "win": "SpeechModel", "group": "player", "type": "choice", "default": "auto", "scope": "shared", "label": "Speech model (your voice into words; on this computer, free, no limits)",
+      "choices": [{ "v": "auto", "label": "Best installed (Parakeet v3)" }, { "v": "parakeet", "label": "Parakeet v3: fast and very accurate (25 languages, 640 MB)" }, { "v": "parakeet-q4", "label": "Parakeet v3 light: smaller file (340 MB)" }, { "v": "turbo", "label": "Whisper large-v3 turbo: OpenAI's model (99 languages, 550 MB)" }, { "v": "small", "label": "Whisper small (180 MB)" }, { "v": "base", "label": "Whisper base: smallest, least accurate (150 MB)" }, { "v": "device", "label": "This device's own speech (Windows / Chrome; rough, instant)" }] },
     { "key": "browser", "win": "Browser", "group": "player", "type": "choice", "default": "auto", "scope": "shared", "localOnly": true, "label": "Browser for the browser player",
       "choices": [{ "v": "auto", "label": "Automatic (the first browser found)" }, { "v": "chrome", "label": "Google Chrome" }, { "v": "edge", "label": "Microsoft Edge" }, { "v": "brave", "label": "Brave" }, { "v": "vivaldi", "label": "Vivaldi" }, { "v": "chromium", "label": "Chromium" }, { "v": "firefox", "label": "Firefox" }, { "v": "opera", "label": "Opera" }, { "v": "system", "label": "My default browser (as a tab)" }] },
     { "key": "browserStay", "win": "BrowserStay", "group": "player", "type": "bool", "default": false, "scope": "shared", "localOnly": true, "label": "Keep the browser player running after its window closes" },
@@ -131,8 +129,7 @@
     { "keys": "Ctrl+Alt+S", "label": "Snip part of the screen and add it", "in": ["win", "web"] },
     { "keys": "Ctrl+Alt+P", "label": "Type a message (focus the message box)", "in": ["win", "web"] },
     { "keys": "Ctrl+Alt+Q", "label": "Quick prompts", "in": ["win", "web"] },
-    { "keys": "Ctrl+Alt+V", "label": "Next view: normal / chat / compact", "in": ["win", "web"] },
-    { "keys": "Ctrl+Alt+L", "label": "Meeting: captions, answers, summary", "in": ["win"] }
+    { "keys": "Ctrl+Alt+V", "label": "Next view: normal / chat / compact", "in": ["win", "web"] }
   ],
   "actions": [
     { "id": "newChat", "place": "top", "label": "New chat in this project" },
@@ -189,8 +186,6 @@
     { "id": "room", "place": "smart", "label": "Control room (every chat)" },
     { "id": "preview", "place": "smart", "label": "Live preview of the page" },
     { "id": "voice", "place": "smart", "label": "Voice commands" },
-    { "id": "handsFree", "place": "smart", "label": "Hands-free talking (sends when you pause)" },
-    { "id": "meeting", "place": "smart", "label": "Meeting: captions, answers, summary (Ctrl+Alt+L)" },
     { "id": "openVSCode", "place": "smart", "label": "Open VS Code" },
     { "id": "nextView", "place": "smart", "label": "Next view: normal / chat / compact (Ctrl+Alt+V)" },
     { "id": "shareMode", "place": "smart", "label": "Screen-share mode (hide paths, emails, keys)" },

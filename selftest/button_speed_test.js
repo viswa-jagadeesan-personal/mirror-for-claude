@@ -43,7 +43,7 @@ fs.utimesSync(path.join(projects, 'C--demo-site', 'older.jsonl'), new Date(Date.
 const NOT_PRESSED = {
   close: 'closes the window', browserPlayer: 'opens a real browser window', games: 'opens a real window', openVSCode: 'brings VS Code forward',
   snip: 'starts the screen snipping tool', fixProblems: 'changes the real set-up', somethingWrong: 'makes a report zip of this computer',
-  installApp: 'browser install box', push: 'asks the browser for notifications', mic: 'opens the microphone', handsFree: 'opens the microphone', meeting: 'opens the microphone',
+  installApp: 'browser install box', push: 'asks the browser for notifications', mic: 'opens the microphone',
   logout: 'phone app only', phoneWidget: 'phone app only', attachFiles: 'opens the file chooser',
   autostart: 'changes the computer\'s startup list', buildApk: 'builds the phone app (minutes)', installRepair: 'changes the real set-up', installUninstall: 'removes the real set-up',
   installReport: 'makes a report zip of this computer', runTests: 'runs every test (minutes)', openBrowserPlayer: 'opens a real window', openGames: 'opens a real window',

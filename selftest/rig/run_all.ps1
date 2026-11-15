@@ -90,11 +90,6 @@ if ($Quick) { & "$here\tests_b.ps1" -SkipSlow *> "$work\data\tests_b.log" } else
 & $show "$work\data\tests_smart.log" '^(FAIL|smart)|RIG-ERROR|did not answer|Exception'
 & $count "$work\data\tests_smart.log"
 
-'=== hands-free talking, "Hey Claude" wake word, meetings (stand-in microphone and speakers) ==='
-& "$here\tests_hands.ps1" *> "$work\data\tests_hands.log"
-& $show "$work\data\tests_hands.log" '^(FAIL|hands)|RIG-ERROR|did not answer|Exception'
-& $count "$work\data\tests_hands.log"
-
 '=== plain Node parts, the same on Windows, Mac and Linux (terminal player, hooks, usage) ==='
 foreach ($nodeTest in 'mirror_test.js', 'permission_hook_test.js', 'usage_scan_test.js') {
     $log = "$work\data\$($nodeTest -replace '\.js$', '.log')"

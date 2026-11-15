@@ -234,8 +234,6 @@ foreach ($a in @($script:parCatalog.actions)) {
     foreach ($n in 'parToolsWin', 'smartRoom', 'parChangesWin', 'parWholeWin', 'smartSearchWin', 'smartPreview', 'smartUndoWin', 'palWin') { $o = Get-Variable -Scope Script -Name $n -ValueOnly -ErrorAction SilentlyContinue; if ($o -and -not $o.IsVisible) { try { $o.Close() } catch { }; Set-Variable -Scope Script -Name $n -Value $null } }
     if ($script:phone -and $script:phone.win -and -not $script:phone.win.IsVisible) { try { $script:phone.win.Close() } catch { }; $script:phone.win = $null }
     if ($script:smartVoice) { try { & $smartVoiceToggle } catch { } }
-    if ($script:handsFreeOn) { try { & $handsToggle } catch { } }
-    if ($script:meet) { try { $script:meet.win.Close() } catch { } }
     $script:featCfg.view = 'normal'; & $featApplyView; if ($script:featCfg.shareMode) { & $accessToggleShare }
     $ui.MessageInput.Text = ''; $script:browseWeb = $false; try { & $showWebChoice } catch { }
     if ($script:tinyOn) { try { & $tinyOpen $false; $script:tinyOn = $false } catch { } }

@@ -40,7 +40,6 @@ const dashboard = require('./dashboard.js');
 const webpush = require('./webpush.js');
 const appIcon = require('./app_icon.js');
 const browsers = require('./browsers.js');
-const meetings = require('./meeting_server.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -295,6 +294,17 @@ function jump(chatPath) {
   } catch (e) { return { ok: false, error: `Could not run ${plan.cmd}: ${e.message}` }; }
   note(`jump: ${plan.how} for ${path.basename(chat.path)}`);
   return { ok: true, how: plan.how };
+}
+// The followed chat saved as a PDF by `node smart.js export` in its own program (see /smart).
+function exportApart(format) {
+  const followed = pinned || viewCache.path;
+  if (!followed) return Promise.resolve({ ok: false, error: 'No chat to save yet.' });
+  return new Promise((done) => execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'export', followed, format], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, (e, so) => {
+    const last = String(so || '').trim().split(/\r?\n/).pop() || '';
+    let err = ''; try { err = (JSON.parse(last) || {}).error || ''; } catch {}
+    if (!e && last && !err && fs.existsSync(last)) { note(`chat saved: ${last}`); return done({ ok: true, file: last }); }
+    done({ ok: false, error: err || (e && e.killed ? 'Making the PDF took too long.' : (e && e.message) || 'The PDF could not be made.') });
+  }));
 }
 function smartAction(data) {
   const followed = pinned || viewCache.path;
@@ -1027,7 +1037,7 @@ async function main() {
       res.once('finish', () => { lastScan = 0; if (kickAll) kickAll(); });
       let body = '';
       // A picture or file sent with a message may be big; everything else is small.
-      const most = u.pathname === '/attach' ? 28e6 : 200000;
+      const most = u.pathname === '/attach' ? 28e6 : u.pathname === '/hear' ? 2e6 : 200000;
       for await (const chunk of req) { body += chunk; if (body.length > most) return sendJson(413, { error: u.pathname === '/attach' ? 'That file is too big (at most 20 MB).' : 'too big' }); }
       let data = {}; try { data = JSON.parse(body || '{}'); } catch { return sendJson(400, { error: 'bad JSON' }); }
       // The welcome tour was seen (any player writes bridge/welcome.json): new users only.
@@ -1102,14 +1112,29 @@ async function main() {
       // Your own name, colour, note and pin for a chat (chat_names.js, Phase 9).
       if (u.pathname === '/chatlabel') return sendJson(200, require('./chat_names.js').set(bridge, String(data.path || ''), { name: data.name, color: data.color, note: data.note, pinned: data.pinned }));
       if (u.pathname === '/friction') { if (!local) return sendJson(200, { ok: false, error: 'Only on the computer itself.' }); return sendJson(200, { ok: require('./friction.js').note(bridge, String(data.kind || ''), String(data.text || ''), 'browser') }); }
-      // Meetings: sound from this computer turned into captions by local Whisper (meeting_server.js).
-      if (u.pathname === '/meet') {
-        if (!local) return sendJson(200, { ok: false, error: 'Meetings work only on the computer itself.' });
-        return sendJson(200, await meetings.handle(data, note));
+      // Your voice from this page (computer or phone) into words with the speech model chosen in
+      // Settings (speech.js, on this computer; 2026-11-15). 16 kHz 16-bit mono, one sentence.
+      if (u.pathname === '/hear') {
+        const speech = require('./speech.js');
+        if (data.action === 'status') {
+          let download = null; try { download = JSON.parse(fs.readFileSync(path.join(bridge, 'speech_download.json'), 'utf8')); } catch {}
+          return sendJson(200, { ok: true, setting: String(require('./catalog.js').view().speechModel || 'auto'), model: speech.chosen(), download });
+        }
+        const pcm = Buffer.from(String(data.pcm || ''), 'base64');
+        if (pcm.length < 6400) return sendJson(200, { ok: true, text: '', ms: 0 });   // under 0.2 s: nothing said
+        const wavFile = path.join(os.tmpdir(), `mirror_hear_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}.wav`);
+        fs.writeFileSync(wavFile, require('./whisper.js').wav(pcm));
+        const r = await speech.hear(wavFile, { translate: !!data.translate });
+        try { fs.unlinkSync(wavFile); } catch {}
+        return sendJson(200, r);
       }
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
         if (!local && /^(undo|keepFile)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
+        // A PDF is printed by a browser started for it (1 s, many seconds on a busy computer): made in
+        // a separate program so the player keeps answering meanwhile (2026-11-15: done in here, every
+        // phone and window waited for it, the live link included).
+        if (data.action === 'export' && data.format !== 'md') return sendJson(200, await exportApart(data.format === 'story' ? 'story' : 'pdf'));
         return sendJson(200, smartAction(data));
       }
       // Auto-continue after a usage limit: switched only from this computer.

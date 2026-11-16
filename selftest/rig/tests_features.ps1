@@ -10,6 +10,7 @@ $featLog = Join-Path $script:rigHome 'features.log'
 function ErrSize { if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 } }
 $errBefore = ErrSize
 $bridge = Join-Path $script:rigHome 'bridge'
+Add-Type -AssemblyName PresentationFramework
 
 # Loaded, with its buttons in place.
 $r = RigJson '@{ loaded = [bool]$featTimer.IsEnabled; bar = $ui.CloseButton.Parent.Children.Count; bottom = $ui.BottomRow.Children.Count; perm = "$($permBox.Parent.GetType().Name)" } | ConvertTo-Json -Compress'
@@ -129,7 +130,7 @@ Check 'sample chat: sending is refused, with the reason' ($r.said -like '*sample
 $r = RigJson '$f = Join-Path $dir "bridge\welcome.json"; Remove-Item $f -ErrorAction SilentlyContinue; & $welcomeOpen; $w = $script:tourWin; $titles = @(); $click = { param($n) $w.FindName($n).RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; for ($i = 0; $i -lt 5; $i++) { $titles += $w.FindName("TourTitle").Text; if ($i -eq 3) { $extra = $w.FindName("TourExtra").Children.Count }; if ($i -lt 4) { & $click "TourNext" } }; $logo = [bool]$w.FindName("TourLogo").Source; $btns = @($w.FindName("TourExtra").Children | Where-Object { $_ -is [System.Windows.Controls.WrapPanel] } | ForEach-Object { $_.Children } ); $btns[0].RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $done = $w.FindName("TourDone").Text; & $click "TourBack"; $back = $w.FindName("TourTitle").Text; $box = @{ l = $w.Left; t = $w.Top; w = $w.ActualWidth; h = $w.ActualHeight }; $start = $w.FindName("TourNext").Content; & $welcomeClose; @{ titles = $titles; extra = $extra; logo = $logo; done = $done; back = $back; box = $box; closed = ($script:tourWin -eq $null); saved = [bool]((Get-Content $f -Raw | ConvertFrom-Json).windows) } | ConvertTo-Json -Compress -Depth 4'
 Check 'tour: five cards in order (welcome, answer, control, basics, try it)' (($r.titles -join '|') -eq 'Welcome to Mirror for Claude|Answer from here|You stay in control|The basics|Try it') "$($r.titles -join '|')"
 Check 'tour: basics card has theme, sound and phone rows' ($r.extra -eq 6) "$($r.extra)"
-Check 'tour: pretend Allow answers in plain words, nothing sent' ($r.done -like '*Allowed*' -and -not (Test-Path (Join-Path $playerRoot 'bridge\request.json'))) "$($r.done)"
+Check 'tour: pretend Allow answers in plain words, nothing sent' ($r.done -like '*Allowed*' -and -not (Test-Path (Join-Path $bridge 'request.json'))) "$($r.done)"
 Check 'tour: Back goes one card back' ($r.back -eq 'The basics') "$($r.back)"
 Check 'tour: logo on the first card' ($r.logo) "$r"
 Check 'tour: on the screen' ($r.box.w -gt 300 -and $r.box.h -gt 150 -and $r.box.l -ge [System.Windows.SystemParameters]::VirtualScreenLeft -and ($r.box.t + $r.box.h) -le ([System.Windows.SystemParameters]::VirtualScreenTop + [System.Windows.SystemParameters]::VirtualScreenHeight)) "$($r.box | ConvertTo-Json -Compress)"

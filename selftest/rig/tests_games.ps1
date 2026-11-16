@@ -97,7 +97,14 @@ try {
     $pp = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'mini_player_rig\\player\\mini_player\.ps1' } | Select-Object -First 1
     if ($pp) {
         $cpu = { $p = Get-Process -Id $pp.ProcessId; $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep -Seconds 4; $p.Refresh(); [Math]::Round(($p.TotalProcessorTime.TotalMilliseconds - $a) / 4000 * 100, 1) }
-        $on = & $cpu; Rig '$gamesTimer.Stop(); "ok"' | Out-Null; $off = & $cpu; Rig '$gamesTimer.Start(); "ok"' | Out-Null
+        # One 4 s reading each swung (24.2% vs 10.5% once: the "on" reading came straight after the
+        # presses above and counted the player catching up). Settle first, then take turns 3 times
+        # each and compare the middle readings.
+        Start-Sleep -Seconds 3
+        $ons = @(); $offs = @()
+        foreach ($k in 1..3) { $ons += & $cpu; Rig '$gamesTimer.Stop(); "ok"' | Out-Null; $offs += & $cpu; Rig '$gamesTimer.Start(); "ok"' | Out-Null }
+        $on = @($ons | Sort-Object)[1]; $off = @($offs | Sort-Object)[1]
+        "      readings with docking: $($ons -join ', ')   without: $($offs -join ', ')"
         "      whole test player: $on% of one core with docking, $off% without"
         Check "games: docking adds little to the whole player ($on% vs $off%)" (($on - $off) -lt 8) "$on vs $off"
     }

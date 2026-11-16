@@ -90,7 +90,9 @@ async function waitingPage(ms = 25000) {
   return waitFor(async () => {
     const pid = sh(`pidof ${PKG}`).trim(); if (!pid) return null;
     run(['forward', `tcp:${devPort}`, `localabstract:webview_devtools_remote_${pid}`]);
-    const list = await new Promise((res) => http.get(`http://127.0.0.1:${devPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch { res([]); } }); }).on('error', () => res([])));
+    // At most 4 s per look: a request left hanging used to take the whole wait (D2 once, no detail).
+    const list = await new Promise((res) => { const q = http.get(`http://127.0.0.1:${devPort}/json`, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { try { res(JSON.parse(b)); } catch { res([]); } }); }).on('error', () => res([])); q.setTimeout(4000, () => { q.destroy(); res([]); }); });
+    waitingPage.last = { pid, pages: list.map((x) => `${x.type} ${String(x.url).replace(/t=[^&#]+/, 't=KEY').slice(0, 90)}`) };
     for (const p of list.filter((x) => x.type === 'page' && !/^https?:/.test(x.url))) {
       const raw = await connect(p.webSocketDebuggerUrl).catch(() => null); if (!raw) continue;
       const c = { send: (m, pa) => Promise.race([raw.send(m, pa), new Promise((_, rej) => setTimeout(() => rej(new Error('no answer')), 5000))]), close: () => { try { raw.close(); } catch {} } };
@@ -232,7 +234,7 @@ async function waitingPage(ms = 25000) {
       // (2026-11-16: J2b, no click on Send in the page's log). Checked by a one-time click listener;
       // tapped again (measured afresh) only when it missed, so nothing is ever sent twice.
       for (let k = 0; k < 3; k++) {
-        await ev(`(() => { window.__tapHit = false; const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.addEventListener('click', () => { window.__tapHit = true; }, { once: true, capture: true }); return true; })()`);
+        await ev(`(() => { window.__tapHit = false; const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.addEventListener('click', () => { window.__tapHit = true; window.__tapAt = performance.now(); }, { once: true, capture: true }); return true; })()`);
         await touch(at[0], at[1]);
         if (await waitFor(() => ev('window.__tapHit === true'), 400, 20)) return true;
         await sleep(150); at = await where(); if (!at) return false;
@@ -295,10 +297,16 @@ async function waitingPage(ms = 25000) {
     const serverLog = () => { try { return fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8').split(/\r?\n/).filter((l) => /new chat|following/.test(l)).slice(-6).map((l) => l.slice(11, 23) + l.slice(29)).join(' | '); } catch { return ''; } };
     for (let i = 0; i < R('J'); i++) {
       const c = chats[i % 3]; await follow(c);
+      // Two times: tap -> drawn as the page sees it (the button's own speed, limit 300 ms), and the
+      // whole test step, which also counts sending the touch over USB and the test's round trips to
+      // the phone (455 ms once, 2026-11-16, page part unknown then). The page watches every frame.
+      const isShown = `!!S.fresh && S.followed === '' && document.getElementById('topName').textContent === t('New chat') && !!document.querySelector('#conv .fresh') && document.getElementById('sendTo').textContent.includes('demo${n(c)}')`;
+      await ev(`(() => { window.__tapAt = 0; window.__drawnMs = -1; const look = () => { if (window.__tapAt && (${isShown})) { window.__drawnMs = Math.round(performance.now() - window.__tapAt); return; } requestAnimationFrame(look); }; requestAnimationFrame(look); return true; })()`);
       let t0 = Date.now(); await tapEl('#bNew');
-      const shown = await waitFor(() => ev(`!!S.fresh && S.followed === '' && document.getElementById('topName').textContent === t('New chat') && !!document.querySelector('#conv .fresh') && document.getElementById('sendTo').textContent.includes('demo${n(c)}')`), 5000, 5);
-      const ms1 = shown ? Date.now() - t0 : -1;
-      if (!check(`J${i + 1}a. + New chat: empty new chat of demo${n(c)} on the phone [${ms1} ms]`, ms1 >= 0 && ms1 < 300, ms1)) break;
+      const shown = await waitFor(() => ev(`window.__drawnMs >= 0`), 5000, 5);
+      const ms1 = shown ? await ev('window.__drawnMs') : -1;
+      const whole = shown ? Date.now() - t0 : -1;
+      if (!check(`J${i + 1}a. + New chat: empty new chat of demo${n(c)} on the phone [${ms1} ms from the tap; ${whole} ms with the USB touch]`, ms1 >= 0 && ms1 < 300 && whole < 1000, { ms1, whole })) break;
       const text = `New chat words ${i + 1} ${Date.now()}`;
       await ev(`(() => { const b = document.getElementById('msg'); b.value = ${JSON.stringify(text)}; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
       t0 = Date.now(); await tapEl('#bSend');
@@ -370,8 +378,10 @@ async function waitingPage(ms = 25000) {
     for (let i = 0; i < R('D'); i++) {
       await away();
       sh(`am start -n ${PKG}/.MainActivity`);
+      waitingPage.last = null;
       const w = await waitingPage(25000); if (w) w.cdp.close();
-      if (!check(`D${i + 1}. computer away: "Waiting for your computer"`, !!w)) break;
+      const seen = w ? '' : { app: waitingPage.last, screen: (sh('dumpsys activity activities | grep -m1 -i "mResumedActivity\\|topResumedActivity"') || '').trim().slice(0, 160) };
+      if (!check(`D${i + 1}. computer away: "Waiting for your computer"`, !!w, seen)) break;
       const t0 = Date.now();
       await back();
       const tReady = Date.now();

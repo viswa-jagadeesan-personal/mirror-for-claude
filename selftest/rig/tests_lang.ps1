@@ -113,7 +113,7 @@ foreach ($lang in $Languages) {
     Check "${lang}: a status message with a filled-in part is translated, the part too" ((Plain "$s").Trim() -eq $tab['View: {x}'].Replace('{x}', $tab['Compact'])) $s
     [void](Rig '$script:featCfg.view = "normal"; "ok"')
     # Settings: every label translated, the drop-downs show translated names and keep their keys.
-    $set = RigJson '& $featOpenSettings; $w = $script:featSetWin; $w.UpdateLayout(); [void][MiniPlayerLang.Words]::Tick($true); @{ title = $w.Title; theme = "$($w.FindName("Theme").SelectedItem.Content)"; themeKey = "$($w.FindName("Theme").SelectedItem.Tag)"; lang = "$($w.FindName("Language").SelectedItem.Tag)"; save = "$($w.FindName("Save").Content)"; clipped = @(& $script:langClipped $w) } | ConvertTo-Json -Compress'
+    $set = RigJson '& $featOpenSettings; $w = $script:featSetWin; $w.UpdateLayout(); [void][MiniPlayerLang.Words]::Tick($true); $w.UpdateLayout(); @{ title = $w.Title; theme = "$($w.FindName("Theme").SelectedItem.Content)"; themeKey = "$($w.FindName("Theme").SelectedItem.Tag)"; lang = "$($w.FindName("Language").SelectedItem.Tag)"; save = "$($w.FindName("Save").Content)"; clipped = @(& $script:langClipped $w) } | ConvertTo-Json -Compress'
     Check "${lang}: settings window title and Save button translated" ((Plain $set.title) -eq $tab.'Mirror for Claude settings' -and (Plain $set.save) -eq $tab.'Save') "$($set.title) / $($set.save)"
     Check "${lang}: theme list shows translated names, keeps its key" ((Plain $set.theme) -eq $tab.'Dark' -and $set.themeKey -eq 'dark') "$($set.theme) / $($set.themeKey)"
     Check "${lang}: the Language choice shows the chosen language" ($set.lang -eq $lang) $set.lang
@@ -124,7 +124,7 @@ foreach ($lang in $Languages) {
     [void](Rig 'if ($script:featDash) { $script:featDash.win.Hide() }; & $featOpenDash; "ok"')
     [void](Wait-Rig '$script:featDash.win.IsVisible' 3000)
     foreach ($t in 'files', 'tasks', 'usage', 'sessions', 'project') {
-        $d = RigJson "`$script:featDashTab = '$t'; & `$featRenderDash; `$script:featDash.win.UpdateLayout(); [void][MiniPlayerLang.Words]::Tick(`$true); @{ title = `$script:featDash.win.Title; clipped = @(& `$script:langClipped `$script:featDash.win) } | ConvertTo-Json -Compress"
+        $d = RigJson "`$script:featDashTab = '$t'; & `$featRenderDash; `$script:featDash.win.UpdateLayout(); [void][MiniPlayerLang.Words]::Tick(`$true); `$script:featDash.win.UpdateLayout(); @{ title = `$script:featDash.win.Title; clipped = @(& `$script:langClipped `$script:featDash.win) } | ConvertTo-Json -Compress"
         if ($t -eq 'files') { Check "${lang}: dashboard title translated" ((Plain $d.title) -eq $tab.'Claude Dashboard') $d.title }
         Check "${lang}: dashboard tab $t has no clipped text" (@($d.clipped).Count -eq 0) (@($d.clipped) -join ' | ')
         if ($Shots -and $t -in 'files', 'usage') { [void](Rig "& `$script:langShot `$script:featDash.win '$(Join-Path $Shots "dash_${t}_$lang.png")'; 'ok'") }

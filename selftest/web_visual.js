@@ -346,8 +346,9 @@ async function main() {
     const target = await run(`(() => { const rows = [...document.querySelectorAll('#chats .chat')]; const r = rows.find((x) => !x.classList.contains('mine')); if (!r) return null; r.focus(); return r.dataset.follow; })()`);
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await sleep(900);
-    const followed = await run(`S && S.followed`);
+    // The row is marked at once; the server's new picture can take longer on a busy laptop (wait up to 3 s).
+    let followed = null;
+    for (let i = 0; i < 30 && followed !== target; i++) { await sleep(100); followed = await run(`S && S.followed`); }
     if (!target || followed !== target) { problems++; report.push(`FAIL  Enter on a chat row did not follow it (${followed} vs ${target})`); } else report.push('ok    keyboard: Enter on a chat row follows it');
     const unnamed = await run(`[...document.querySelectorAll('button')].filter((b) => b.offsetParent && !(b.getAttribute('aria-label') || b.textContent.trim() || (b.querySelector('img') && b.querySelector('img').alt))).map((b) => b.id || b.className)`);
     if (unnamed.length) { problems++; report.push('FAIL  buttons without a name for screen readers: ' + unnamed.join(', ')); } else report.push('ok    every visible button has a name for screen readers');

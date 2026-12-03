@@ -142,7 +142,7 @@ $permRender = {
             $permStack.Children.Insert(1, $warn)
             $permStack.Children[0].Text = 'Careful - allow this?'
         }
-        else { $permBox.BorderBrush = & $featBrush '#FF474747'; $permBox.BorderThickness = 1 }
+        else { $permBox.BorderBrush = & $featBrush '#FF454545'; $permBox.BorderThickness = 1 }
     }
     catch { & $featNote "smart red box: $_" }
 }

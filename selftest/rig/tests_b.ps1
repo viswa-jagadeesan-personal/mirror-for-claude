@@ -174,7 +174,7 @@ Feed @((UserLine '[Request interrupted by user for tool use]'))
 $req = Take-Request; Answer $req.id; Start-Sleep -Milliseconds 500
 $s = Snap
 Check 'clicking the mode presses Shift+Tab in Claude''s box' (($s.keys -join ';') -match '0x10.*0x09') "keys=$($s.keys -join ';')"
-Check 'and shows the next mode' ($s.mode -eq 'Edit automatically') "mode=$($s.mode)"
+Check 'and shows the next mode' ($s.mode -eq 'Accept edits') "mode=$($s.mode)"
 if (-not $SkipSlow) {
     # A waiting message that never arrives does not stay for ever.
     Reset-Rig; Alive

@@ -67,7 +67,7 @@ $req = @{ id = 'perm-safe-1'; tool = 'Bash'; input = @{ command = 'ls' }; words 
 [System.IO.File]::WriteAllText((Join-Path $bridge 'permission.json'), $req)
 [void](Wait-Rig '$script:permShown -eq "perm-safe-1"' 6000)
 $r = RigJson '@{ edge = "$($permBox.BorderBrush.Color)"; head = $permStack.Children[0].Text } | ConvertTo-Json -Compress'
-Check 'red box: a safe step keeps the normal grey box' ($r.edge -eq '#FF474747' -and $r.head -eq 'Allow this?') "$r"
+Check 'red box: a safe step keeps the normal grey box' ($r.edge -eq '#FF454545' -and $r.head -eq 'Allow this bash command?') "$r"
 # Voice "allow" answers the box that is showing.
 [void](Rig '& $smartVoiceDo "Claude allow"; "ok"')
 $ans = Get-Content (Join-Path $bridge 'permission_answer.json') -Raw -ErrorAction SilentlyContinue

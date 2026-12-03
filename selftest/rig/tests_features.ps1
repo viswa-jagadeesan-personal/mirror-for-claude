@@ -43,10 +43,10 @@ $callFile = Join-Path $script:rigWork 'data\perm_call.json'
 [System.IO.File]::WriteAllText($callFile, $call)
 $hook = Start-Process cmd.exe -ArgumentList "/c set MINI_PLAYER_BRIDGE=$bridge&& set MINI_PLAYER_SETTINGS=$bridge\no-settings.json&& node `"$(Join-Path $PSScriptRoot '..\..\permission_hook.js')`" < `"$callFile`" > `"$hookOut`"" -WindowStyle Hidden -PassThru
 $shown = Wait-Rig '$permBox.Visibility -eq "Visible"' 8000
-$r = RigJson '@{ words = "$($permStack.Children[1].Text)"; buttons = $permStack.Children[$permStack.Children.Count - 1].Children.Count } | ConvertTo-Json -Compress'
+$r = RigJson '@{ words = "$($permStack.Children[1].Text)"; buttons = $script:permButtons.Children.Count } | ConvertTo-Json -Compress'
 Check 'permission box shows the request' ($shown -and $r.words -eq 'Say hi in the test') "$r"
-Check 'permission box has Allow, Always allow, Deny' ($r.buttons -ge 3) "$r"
-[void](Rig '$b = $permStack.Children[$permStack.Children.Count - 1].Children[0]; $b.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "ok"')
+Check 'permission box has Yes, Yes and don''t ask again, No' ($r.buttons -ge 3) "$r"
+[void](Rig '$b = $script:permButtons.Children[0]; $b.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent))); "ok"')
 [void]$hook.WaitForExit(8000)
 $answer = if (Test-Path $hookOut) { Get-Content $hookOut -Raw } else { '' }
 Check 'Allow in the player reaches the hook' ($answer -match '"behavior":"allow"') "hook said: $answer"

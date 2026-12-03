@@ -301,8 +301,9 @@ $permFile = Join-Path $dir 'bridge\permission.json'
 $permAnswerFile = Join-Path $dir 'bridge\permission_answer.json'
 $script:permShown = ''; $script:permAnswered = ''
 $permBox = New-Object System.Windows.Controls.Border
-$permBox.Background = & $featBrush '#FF3C3C3C'; $permBox.BorderBrush = & $featBrush '#FF474747'; $permBox.BorderThickness = 1
-$permBox.CornerRadius = 6; $permBox.Padding = '12,10,12,10'; $permBox.Margin = '8,0,8,4'
+# As Claude's .permissionRequestContainer: #3C3C3C, 1 px #454545, radius 8, padding 8.
+$permBox.Background = & $featBrush '#FF3C3C3C'; $permBox.BorderBrush = & $featBrush '#FF454545'; $permBox.BorderThickness = 1
+$permBox.CornerRadius = 8; $permBox.Padding = '8'; $permBox.Margin = '8,0,8,4'
 $permBox.VerticalAlignment = 'Bottom'; $permBox.Visibility = 'Collapsed'
 [System.Windows.Controls.Panel]::SetZIndex($permBox, 6)
 [System.Windows.Controls.Grid]::SetRow($permBox, 3)
@@ -333,12 +334,81 @@ $permDetail = {
     }
     try { return (& $featShort ($jsonReader.Serialize($in)) 500) } catch { return '' }
 }
+# The title as Claude's panel words it for that tool (bold, 1.1em).
+$permTitle = {
+    param($tool, $in)
+    $file = ''
+    if ($in -is [System.Collections.IDictionary] -and "$($in.file_path)$($in.notebook_path)") { $file = Split-Path -Leaf "$($in.file_path)$($in.notebook_path)" }
+    switch -Regex ($tool) {
+        '^Bash$' { return (Tr 'Allow this {x} command?').Replace('{x}', 'bash') }
+        '^PowerShell$' { return (Tr 'Allow this {x} command?').Replace('{x}', 'PowerShell') }
+        '^(Edit|MultiEdit|NotebookEdit)$' { if ($file) { return (Tr 'Make this edit to {x}?').Replace('{x}', $file) } }
+        '^Write$' { if ($file) { return (Tr 'Allow write to {x}?').Replace('{x}', $file) } }
+        '^Read$' { if ($file) { return (Tr 'Allow reading from {x}?').Replace('{x}', $file) } }
+        '^WebFetch$' { return Tr 'Allow fetching this URL?' }
+    }
+    Tr 'Allow this?'
+}
+# One answer as the panel's .button: full width, left aligned, padding 6 8,
+# radius 4, weight 500, its number at 0.6; the first one blue and bold.
+$permButtonLook = [Windows.Markup.XamlReader]::Parse(@'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Grid>
+    <Border CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+    </Border>
+    <Border x:Name="Lit" CornerRadius="4" Background="#1AFFFFFF" Visibility="Collapsed" IsHitTestVisible="False"/>
+  </Grid>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Lit" Property="Visibility" Value="Visible"/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@)
+$permOption = {
+    param($number, $label, $first, [scriptblock]$click)
+    $b = New-Object System.Windows.Controls.Button
+    $b.Template = $permButtonLook; $b.Padding = '8,6,8,6'; $b.Cursor = 'Hand'; $b.HorizontalAlignment = 'Stretch'
+    $b.FontSize = 13; $b.FontWeight = $(if ($first) { 'Bold' } else { 'Medium' })
+    $b.Background = & $featBrush $(if ($first) { '#FF0E639C' } else { '#00000000' })
+    $b.Foreground = & $featBrush $(if ($first) { '#FFFFFFFF' } else { '#FFCCCCCC' })
+    $b.BorderBrush = & $featBrush '#1AFFFFFF'; $b.BorderThickness = $(if ($first) { 0 } else { 1 })
+    $grid = New-Object System.Windows.Controls.Grid
+    foreach ($w in 'Auto', '*') { $c = New-Object System.Windows.Controls.ColumnDefinition; $c.Width = [System.Windows.GridLengthConverter]::new().ConvertFromString($w); [void]$grid.ColumnDefinitions.Add($c) }
+    $num = New-Object System.Windows.Controls.TextBlock
+    $num.Text = "$number"; $num.Opacity = 0.6; $num.Margin = '0,0,4,0'
+    $words = New-Object System.Windows.Controls.TextBlock
+    $words.Text = Tr $label; $words.TextWrapping = 'Wrap'
+    [System.Windows.Controls.Grid]::SetColumn($words, 1)
+    [void]$grid.Children.Add($num); [void]$grid.Children.Add($words)
+    $b.Content = $grid
+    if ($click) { $b.Add_Click($click) }
+    $b
+}
+# Esc says No, and 1 / 2 / 3 pick an answer (outside a text box), as in the panel.
+$window.Add_PreviewKeyDown({
+        param($s, $e)
+        if ($permBox.Visibility -ne 'Visible' -or $script:questionDrawn -or -not $script:permButtons) { return }
+        if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::None) { return }
+        $key = "$($e.Key)"
+        $focused = [System.Windows.Input.Keyboard]::FocusedElement
+        $inBox = $focused -is [System.Windows.Controls.Primitives.TextBoxBase]
+        # (Not while words are being typed somewhere: Esc there is theirs.)
+        if ($key -eq 'Escape') { if (-not ($inBox -and "$($focused.Text)")) { $e.Handled = $true; & $permAnswer $script:permId 'deny' }; return }
+        if ($inBox) { return }
+        $at = @{ D1 = 0; NumPad1 = 0; D2 = 1; NumPad2 = 1; D3 = 2; NumPad3 = 2 }[$key]
+        if ($null -ne $at -and $at -lt $script:permButtons.Children.Count) {
+            $e.Handled = $true
+            $script:permButtons.Children[$at].RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent)))
+        }
+    })
 $permRender = {
     param($req)
     $permStack.Children.Clear()
     $id = "$($req.id)"
     $script:featPermWords = "$($req.words)"
-    $head = & $featText 'Allow this?' 11 '#FFA1A1A1'
+    $head = & $featText (& $permTitle "$($req.tool)" $req.input) 14.3 '#FFCCCCCC'
+    $head.FontWeight = 'Bold'; $head.Margin = '0,0,0,4'
     [void]$permStack.Children.Add($head)
     # The hook's own wording (Edit, Write, Read, web ...) in the chosen language; a command's
     # description is Claude's own words and stays as written (LangSkip keeps the walker off).
@@ -356,16 +426,24 @@ $permRender = {
         $box.Margin = '0,0,0,8'
         [void]$permStack.Children.Add($box)
     }
-    $row = New-Object System.Windows.Controls.WrapPanel
-    $script:permId = $id
-    [void]$row.Children.Add((& $featButton 'Allow' '#FF0E639C' { & $permAnswer $script:permId 'allow' }))
-    if ($req.canAlways) { [void]$row.Children.Add((& $featButton 'Always allow' '#FF3C3C3C' { & $permAnswer $script:permId 'always' })) }
-    [void]$row.Children.Add((& $featButton 'Deny' '#FF3C3C3C' { & $permAnswer $script:permId 'deny' }))
+    # The answers in a column, 8 apart (Claude's .buttonContainer), as the panel words them.
+    $row = New-Object System.Windows.Controls.StackPanel
+    $row.Margin = '0,8,0,0'
+    $script:permId = $id; $script:permButtons = $row
+    $n = 1
+    [void]$row.Children.Add((& $permOption ($n++) 'Yes' $true { & $permAnswer $script:permId 'allow' }))
+    if ($req.canAlways) { $b = & $permOption ($n++) "Yes, and don't ask again" $false { & $permAnswer $script:permId 'always' }; $b.Margin = '0,8,0,0'; [void]$row.Children.Add($b) }
+    $b = & $permOption ($n++) 'No' $false { & $permAnswer $script:permId 'deny' }; $b.Margin = '0,8,0,0'; [void]$row.Children.Add($b)
+    [void]$permStack.Children.Add($row)
+    # The hint under the answers (0.85em, #A1A1A1); the chat's folder and tool at the right.
+    $hints = New-Object System.Windows.Controls.DockPanel
+    $hints.Margin = '0,8,0,0'
     $folder = if ("$($req.cwd)") { Split-Path -Leaf "$($req.cwd)" } else { '' }
     $where = & $featText "$folder  ($($req.tool))".Trim() 11 '#FF777777'
-    $where.VerticalAlignment = 'Center'
-    [void]$row.Children.Add($where)
-    [void]$permStack.Children.Add($row)
+    $where.Name = 'LangSkip'; [System.Windows.Controls.DockPanel]::SetDock($where, 'Right')
+    [void]$hints.Children.Add($where)
+    [void]$hints.Children.Add((& $featText (Tr 'Esc to cancel') 11.05 '#FFA1A1A1'))
+    [void]$permStack.Children.Add($hints)
     $permBox.Visibility = 'Visible'
 }
 $permCheck = {
@@ -439,6 +517,11 @@ $featThemes['colorblind'] = @{
 # The readable grey of side notes and IN / OUT labels (mini_player.ps1 #8C8C8D).
 $featThemes.light['#FF8C8C8D'] = '#FF666666'
 $featThemes.contrast['#FF8C8C8D'] = '#FFD0D0D0'
+# Claude's panel 2.1.335 values: input edge (message box, your message, Allow box),
+# day line, effort word.
+$featThemes.light['#FF454545'] = '#FFC4C4C4'; $featThemes.contrast['#FF454545'] = '#FF6FC3DF'
+$featThemes.light['#FF797979'] = '#FF6A6A6A'; $featThemes.contrast['#FF797979'] = '#FFD0D0D0'
+$featThemes.light['#FFA5A5A5'] = '#FF5F5F5F'; $featThemes.contrast['#FFA5A5A5'] = '#FFE0E0E0'
 $script:featSwapped = New-Object System.Collections.ArrayList
 $featBrushProps = @('Background', 'Foreground', 'BorderBrush', 'Fill', 'Stroke')
 $featPaint = {

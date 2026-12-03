@@ -17,7 +17,15 @@ const stripWrappers = (s) => String(s)
   .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
   .replace(/<\/?pasted_content[^>]*>/g, '');
 
+// The player shows all thinking pieces of one reply (same message id, nothing
+// shown between them) as ONE "Thought for Ns" row, like Claude's panel.
+let lastThought = '';
 function expected(e) {
+  const out = expectedRaw(e);
+  if (out.length) lastThought = out[out.length - 1].k === 'thought' ? out[out.length - 1].msg || '' : '';
+  return out.map(({ msg, ...rest }) => rest);
+}
+function expectedRaw(e) {
   const out = [];
   if (!e || e.isSidechain) return out;
   if (['ai-title', 'queue-operation', 'custom-title'].includes(e.type)) return out;
@@ -36,7 +44,11 @@ function expected(e) {
   }
   if (e.type === 'assistant') {
     for (const b of (e.message && e.message.content) || []) {
-      if (b.type === 'thinking') out.push({ k: 'thought' });
+      if (b.type === 'thinking') {
+        const msg = (e.message && e.message.id) || '';
+        const prev = out.length ? (out[out.length - 1].k === 'thought' ? out[out.length - 1].msg : '') : lastThought;
+        if (!(msg && prev === msg)) out.push({ k: 'thought', msg });
+      }
       else if (b.type === 'tool_use') out.push({ k: 'tool', id: b.id });
       else if (b.type === 'text' && String(b.text).trim()) {
         let w = String(b.text).trim(); if (w.length > 8000) w = w.slice(0, 8000) + '...';
@@ -99,7 +111,7 @@ for (const file of files) {
   if (take < size) lines = lines.slice(1);
   lines = lines.slice(-perFile);
   // A marker so the test can reset the player between files.
-  sheet.push({ file: path.basename(file), reset: true });
+  sheet.push({ file: path.basename(file), reset: true }); lastThought = '';
   corpus.write(JSON.stringify({ type: 'rig-reset' }) + '\n');
   for (const line of lines) {
     let e = null; try { e = JSON.parse(line); } catch { }

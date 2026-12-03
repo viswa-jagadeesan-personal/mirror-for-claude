@@ -314,15 +314,19 @@ try {
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <!-- Colour by permission mode, set by $sendLook (Claude's .sendButton) -->
+      <Setter Property="Background" Value="#FFC6613F"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bg" CornerRadius="5" Background="#FFF48771">
+            <Grid>
+              <Border x:Name="Bg" CornerRadius="5" Background="{TemplateBinding Background}"/>
+              <Border x:Name="Lit" CornerRadius="5" Background="#1AFFFFFF" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bg" Property="Background" Value="#FFF69D8B"/>
+                <Setter TargetName="Lit" Property="Visibility" Value="Visible"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -450,23 +454,23 @@ try {
             <!-- "Thinking..." as the last line of the timeline, with its grey dot -->
             <Grid x:Name="ThinkRow" Visibility="Collapsed">
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="23"/>
+                <ColumnDefinition Width="30"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
-              <Rectangle x:Name="ThinkLine" Width="1.6" Height="18" Fill="#FF474747" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2.7,0,0,0"/>
-              <Ellipse Width="7" Height="7" Fill="#FF9A9A9A" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,16,0,0"/>
+              <Rectangle x:Name="ThinkLine" Width="1" Height="18" Fill="#FF474747" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,0,0,0"/>
+              <Ellipse Width="7" Height="7" Fill="#FF9A9A9A" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,16,0,0"/>
               <TextBlock x:Name="ThinkText" Grid.Column="1" Text="Thinking..." Foreground="#FF828282" FontSize="13"
                          Margin="0,11,0,11" TextWrapping="Wrap"/>
             </Grid>
             <!-- Claude's loading animation, as its panel in VS Code (2.1.335): three
                  dots in a wave in a 24 px box (its 1.5em icon at 16 px), then the word -->
             <StackPanel x:Name="WorkRow" Orientation="Horizontal" Margin="0,12,0,6" Visibility="Collapsed">
-              <Canvas x:Name="Spinner" Width="24" Height="18" Margin="-8.5,0,5.5,0" VerticalAlignment="Center">
+              <Canvas x:Name="Spinner" Width="24" Height="18" Margin="0.5,0,5.5,0" VerticalAlignment="Center">
                 <Ellipse x:Name="SpinDot0" Fill="#FFD97757"/>
                 <Ellipse x:Name="SpinDot1" Fill="#FFD97757"/>
                 <Ellipse x:Name="SpinDot2" Fill="#FFD97757"/>
               </Canvas>
-              <TextBlock x:Name="StateText" Text="" Foreground="#FFBABABA" FontSize="13" FontWeight="SemiBold"/>
+              <TextBlock x:Name="StateText" Text="" Foreground="#FFCCCCCC" FontSize="13" FontWeight="Medium"/>
               <!-- Tokens used so far in this task, while a step is running -->
               <TextBlock x:Name="TokenText" Text="" Foreground="#FF828282" FontSize="13" Margin="6,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
@@ -474,6 +478,15 @@ try {
             <StackPanel x:Name="QueuePanel"/>
           </StackPanel>
         </ScrollViewer>
+      </Border>
+      <!-- Your message of the turn being read stays at the top once its own box
+           has scrolled away (Claude's pinPrompt: at most 40% high, 12 px fade) -->
+      <Border x:Name="PinnedPrompt" Grid.Row="3" VerticalAlignment="Top" Panel.ZIndex="3" Margin="14,0,12,0" Padding="0,4,0,6"
+              Background="#FF252526" Visibility="Collapsed" Cursor="Hand">
+        <Border x:Name="PinnedBox" HorizontalAlignment="Left" Background="#FF3C3C3C" BorderBrush="#FF454545" BorderThickness="1"
+                CornerRadius="6" Padding="6,4,6,4" ClipToBounds="True">
+          <TextBlock x:Name="PinnedText" Foreground="#FFCCCCCC" FontSize="13" TextWrapping="Wrap" LineHeight="19" LineStackingStrategy="BlockLineHeight"/>
+        </Border>
       </Border>
       <!-- A question Claude is asking, with its choices, as in VS Code: it
            sits over the end of the conversation, just above the message box -->
@@ -497,7 +510,10 @@ try {
         <Button x:Name="VsCodeButton" Visibility="Collapsed"/>
         <TextBlock x:Name="MessageStatus" Text="" Foreground="#FF989898" FontSize="11" Margin="2,0,0,6"
                    TextWrapping="Wrap" Visibility="Collapsed"/>
-        <Border x:Name="InputBorder" CornerRadius="8" Background="#FF3C3C3C" BorderBrush="#FF474747" BorderThickness="1">
+        <!-- The outer 3 px ring shows only while the box has the cursor (Claude's
+             :focus-within ring, 12% of the mode colour); InputEdge is the box itself -->
+        <Border x:Name="InputBorder" CornerRadius="11" BorderThickness="3" Margin="-3">
+        <Border x:Name="InputEdge" CornerRadius="8" Background="#FF3C3C3C" BorderBrush="#FF454545" BorderThickness="1">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
@@ -521,7 +537,7 @@ try {
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock x:Name="MessageHint" Grid.Column="0" Text="ctrl esc to focus or unfocus Claude" Foreground="#FF989898"
+              <TextBlock x:Name="MessageHint" Grid.Column="0" Text="Alt+Y to focus or unfocus Claude" Foreground="#FF989898"
                          FontSize="13" Margin="13,11,4,10" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
               <TextBox x:Name="MessageInput" Grid.Column="0" Background="Transparent" BorderThickness="0"
                        Foreground="#FFCCCCCC" CaretBrush="#FFCCCCCC" FontSize="13" Padding="10,10,2,9"
@@ -537,7 +553,7 @@ try {
               </Button>
             </Grid>
             <!-- Bottom row: plus, slash, clock, model ... mode, send -->
-            <Border Grid.Row="2" BorderBrush="#FF595959" BorderThickness="0,1,0,0" Padding="6,5,5,5">
+            <Border Grid.Row="2" BorderBrush="#FF454545" BorderThickness="0,0.5,0,0" Padding="6,5,5,5">
               <!-- A dock panel gives room to its first children first: the send
                    button, then the mode, then the rest from the left. In a
                    narrow window it is the less important parts that run out
@@ -546,9 +562,9 @@ try {
                 <Button x:Name="SendButton" DockPanel.Dock="Right" Style="{StaticResource SendSquare}"
                         ToolTip="Send to Claude in VS Code (Enter)">
                   <Grid>
-                    <Path x:Name="SendIcon" Stroke="White" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                          Data="M7,13 V1.5 M2.2,6.2 L7,1.5 L11.8,6.2" Width="14" Height="14"/>
-                    <Rectangle x:Name="StopIcon" Width="10" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="White" Visibility="Collapsed"/>
+                    <Path x:Name="SendIcon" Stroke="#FFFAF9F5" StrokeThickness="1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M10,16.5 V3.5 M5,8.5 L10,3.5 L15,8.5" Width="20" Height="20"/>
+                    <Rectangle x:Name="StopIcon" Width="10" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="#FFFAF9F5" Visibility="Collapsed"/>
                   </Grid>
                 </Button>
                 <StackPanel x:Name="ModeRow" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"
@@ -556,7 +572,7 @@ try {
                             Visibility="Collapsed">
                   <Path Stroke="#FFCCCCCC" StrokeThickness="1.2" StrokeLineJoin="Round" Data="M7.5,0.8 L2.6,8 H6.2 L5.2,13.2 L10.4,5.8 H6.8 Z"
                         Width="13" Height="14" Margin="0,0,5,0"/>
-                  <TextBlock x:Name="ModeText" Text="" Foreground="#FFCCCCCC" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="ModeText" Text="" Foreground="#FFCCCCCC" FontSize="11.05" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Button x:Name="AttachButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Foreground="#FFCCCCCC"
                         ToolTip="Add a picture, a file or web browsing to your message">
@@ -579,12 +595,12 @@ try {
                     <Ellipse Stroke="#FFCCCCCC" StrokeThickness="1.2"/>
                     <Path Stroke="#FFCCCCCC" StrokeThickness="1.2" Data="M6.5,3.4 V6.7 L8.6,8"/>
                   </Grid>
-                  <TextBlock x:Name="TimeText" Text="" Foreground="#FFCCCCCC" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="TimeText" Text="" Foreground="#FFCCCCCC" FontSize="11.05" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Border x:Name="ModelChip" DockPanel.Dock="Left" Background="#FF4A4A4A" CornerRadius="11" Padding="9,2,9,3"
+                <Border x:Name="ModelChip" DockPanel.Dock="Left" Background="#FF4A4A4A" CornerRadius="9" Height="18" Padding="8,0,8,0"
                         Cursor="Hand" ToolTip="Choose the model (opens Claude's model list in VS Code)"
                         Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                  <TextBlock x:Name="ModelText" Text="" Foreground="#FFCCCCCC" FontSize="12"/>
+                  <TextBlock x:Name="ModelText" Text="" Foreground="#FFCCCCCC" FontSize="11.05" VerticalAlignment="Center"/>
                 </Border>
               </DockPanel>
             </Border>
@@ -628,6 +644,7 @@ try {
               </Border>
             </Popup>
           </Grid>
+        </Border>
         </Border>
       </StackPanel>
     </Grid>
@@ -675,7 +692,7 @@ try {
         'UserText', 'ClaudeBox', 'ClaudeScroll', 'ChatPanel','RecentText', 'TimeText', 'DetailsButton', 'VsCodeButton', 'MessageHint', 'MessageInput', 'MicButton',
         'SendButton', 'MessageStatus', 'AttachRow', 'AttachText', 'AttachThumbs', 'AttachClear', 'AttachButton',
         'AttachMenu', 'MenuPaste', 'MenuUpload', 'MenuContext', 'MenuWeb', 'MenuWebText',
-        'WorkRow', 'ThinkRow', 'ThinkText', 'TokenText', 'TimeBox','InputBorder', 'SlashButton', 'ModelChip', 'ModelText', 'ModeRow', 'ModeText',
+        'WorkRow', 'ThinkRow', 'ThinkText', 'TokenText', 'TimeBox','InputBorder', 'InputEdge', 'SlashButton', 'ModelChip', 'ModelText', 'ModeRow', 'ModeText',
         'SpinDot0', 'SpinDot1', 'SpinDot2', 'SlashMenu', 'SlashList', 'ThinkLine', 'SendIcon', 'StopIcon', 'RingBox', 'RingArc', 'QueuePanel', 'QuestionPanel', 'QuestionScroll', 'BottomRow') {
         $ui[$name] = $window.FindName($name)
     }
@@ -1094,7 +1111,7 @@ try {
                     $square = New-Object System.Windows.Controls.Border
                     $square.Width = 16; $square.Height = 16; $square.CornerRadius = New-Object System.Windows.CornerRadius(3)
                     $square.BorderThickness = & $pad 1.5 1.5 1.5 1.5
-                    $square.BorderBrush = if ($on) { '#FF0E639C' } else { '#FF595959' }
+                    $square.BorderBrush = if ($on) { '#FF0E639C' } else { '#FFA1A1A1' }
                     $square.Background = if ($on) { '#FF0E639C' } else { '#00000000' }
                     if ($on) {
                         $tick = New-Object System.Windows.Shapes.Path
@@ -1107,7 +1124,7 @@ try {
                 else {
                     $ring = New-Object System.Windows.Shapes.Ellipse
                     $ring.Width = 16; $ring.Height = 16; $ring.StrokeThickness = 1.5
-                    $ring.Stroke = if ($on) { '#FF0E639C' } else { '#FF595959' }
+                    $ring.Stroke = if ($on) { '#FF0E639C' } else { '#FFA1A1A1' }
                     [void]$mark.Children.Add($ring)
                     if ($on) {
                         $dot = New-Object System.Windows.Shapes.Ellipse
@@ -1415,7 +1432,7 @@ try {
     }
 
     $addChat = {
-        param($kind, $text, $time, $pictures)
+        param($kind, $text, $time, $pictures, $at)
         if (-not "$text".Trim() -and -not $pictures) { return }
         if ($kind -eq 'user' -and $script:queued.Count) {
             # Claude has picked up a waiting message: it leaves the waiting
@@ -1453,6 +1470,8 @@ try {
         }
         $item = @{ kind = $kind; text = "$text"; time = "$time" }
         if ($pictures) { $item.pictures = [int]$pictures }
+        # The day of a message of yours, for the day line above it.
+        if ($at -is [datetime]) { $item.day = $at.Date }
         # A very long message of yours is shown shortened; the whole text is
         # kept for the comparisons above.
         if ($kind -eq 'user' -and "$text".Length -gt 1500) { $item.full = "$text"; $item.text = "$text".Substring(0, 1500) + '...' }
@@ -1561,7 +1580,7 @@ try {
         # (#8C8C8D: 4.6:1), with its own light / contrast values (features.ps1).
         text = '#FFCCCCCC'; link = '#FF3794FF'; thought = '#FF828282'; note = '#FF8C8C8D'; time = '#FF9A9A9A'
         line = '#FF474747'; dotDone = '#FF74C991'; dotGrey = '#FF9A9A9A'; dotFailed = '#FFC74E39'
-        box = '#FF3C3C3C'; boxEdge = '#FF595959'; codeBox = '#FF1E1E1E'; codeLabel = '#FF8C8C8D'
+        box = '#FF3C3C3C'; boxEdge = '#FF595959'; userEdge = '#FF454545'; dayText = '#FF797979'; codeBox = '#FF1E1E1E'; codeLabel = '#FF8C8C8D'
         clear = '#00000000'; select = '#FF3A6EA5'; heading = '#FFCCCCCC'; sand = '#FFD7BA7D'; codePatch = '#FF3B3B3C'
         darkBox = '#FF1A1A1B'; outStrip = '#FF161616'; codeText = '#FFD4D4D4'; removed = '#FF6F1313'; added = '#FF4B5A2A'; marker = '#FF9E9E9E'
     }
@@ -1583,8 +1602,10 @@ try {
     }
     $fadeMessage = & $fadeOf 0.45 40
     $fadePreview = & $fadeOf 0.78 50
-    $fadeOutput = & $fadeOf 0.72 30
-    $fadeCommand = & $fadeOf 0.7 40
+    # A command box's IN and OUT are cut at 60 px, solid to 50 px, then gone
+    # (Claude's .toolBodyRowContent mask).
+    $fadeOutput = & $fadeOf 0.833 0
+    $fadeCommand = $fadeOutput
 
     # A link in Claude's words: a web address opens in the browser, a file
     # opens in VS Code at its line, as it does in Claude's panel.
@@ -1911,16 +1932,18 @@ try {
     # One line of the timeline: a dot on a vertical line at the left, and the
     # content beside it, as in Claude's panel. The grey line runs from the
     # first dot of a run of lines to its last dot; $fixLine sets that.
-    $railWidth = [System.Windows.GridLength]::new(23)
-    $dotPlain = [System.Windows.Thickness]::new(0, 16, 0, 0)
-    $dotTimed = [System.Windows.Thickness]::new(0, 22, 0, 0)
+    # Placed as Claude's .timelineMessage: dot at 9 px, line at 12 px, text at
+    # 30 px from the left edge of your message's box.
+    $railWidth = [System.Windows.GridLength]::new(30)
+    $dotPlain = [System.Windows.Thickness]::new(9, 16, 0, 0)
+    $dotTimed = [System.Windows.Thickness]::new(9, 22, 0, 0)
     $timelineRow = {
         param($content, $dotColor, $timed)
         $row = [System.Windows.Controls.Grid]::new()
         $c0 = [System.Windows.Controls.ColumnDefinition]::new(); $c0.Width = $railWidth
         [void]$row.ColumnDefinitions.Add($c0); [void]$row.ColumnDefinitions.Add([System.Windows.Controls.ColumnDefinition]::new())
         $line = [System.Windows.Shapes.Rectangle]::new()
-        $line.Width = 1.6; $line.Fill = $look.line; $line.HorizontalAlignment = 'Left'
+        $line.Width = 1; $line.Fill = $look.line; $line.HorizontalAlignment = 'Left'
         [void]$row.Children.Add($line)
         $dot = [System.Windows.Shapes.Ellipse]::new()
         $dot.Width = 7; $dot.Height = 7; $dot.Fill = $dotColor
@@ -1948,7 +1971,7 @@ try {
         $first = -not (& $onTimeline ($index - 1))
         $last = -not (& $onTimeline ($index + 1))
         $timed = ($item.kind -eq 'claude' -and $item.time)
-        $line.Margin = [System.Windows.Thickness]::new(2.7, $(if (-not $first) { 0 } elseif ($timed) { 26 } else { 20 }), 0, 0)
+        $line.Margin = [System.Windows.Thickness]::new(12, $(if (-not $first) { 0 } elseif ($timed) { 26 } else { 20 }), 0, 0)
         $toThinking = ($index -eq $script:chat.Count - 1 -and $ui.ThinkRow.Visibility -eq 'Visible')
         if ($last -and -not $toThinking) {
             $line.VerticalAlignment = 'Top'; $line.Height = $(if ($first) { 0 } elseif ($timed) { 24 } else { 18 })
@@ -1978,7 +2001,43 @@ try {
         $source.Cursor = [System.Windows.Input.Cursors]::Arrow
     }
 
-    $corner4 = [System.Windows.CornerRadius]::new(4); $corner5 = [System.Windows.CornerRadius]::new(5)
+    # The day line above a message of yours sent on another day than the one
+    # before it (Claude's .divider: "Wed, Dec 3", the year when it is not this
+    # year, #797979 at 0.9em, padding 8 0, a 14 x 7 wave each side, gap 10).
+    # The first message shows it only when it is not from today.
+    $waveData = [System.Text.StringBuilder]::new('M0,3.5 Q3.5,0 7,3.5')
+    for ($waveX = 14; $waveX -le 2800; $waveX += 7) { [void]$waveData.Append(" T$waveX,3.5") }
+    $waveShape = [System.Windows.Media.Geometry]::Parse($waveData.ToString()); $waveShape.Freeze()
+    $dayLineFor = {
+        param($index)
+        $item = $script:chat[$index]
+        if (-not ($item.day -is [datetime])) { return $null }
+        $before = $null
+        for ($i = $index - 1; $i -ge 0; $i--) { if ($script:chat[$i].day -is [datetime]) { $before = $script:chat[$i].day; break } }
+        if ($before) { if ($before -eq $item.day) { return $null } }
+        elseif ($item.day -eq [datetime]::Today) { return $null }
+        $format = if ($item.day.Year -eq [datetime]::Today.Year) { 'ddd, MMM d' } else { 'ddd, MMM d, yyyy' }
+        $line = [System.Windows.Controls.Grid]::new()
+        $line.Margin = [System.Windows.Thickness]::new(0, 8, 0, 8)
+        foreach ($w in '*', 'Auto', '*') { $col = [System.Windows.Controls.ColumnDefinition]::new(); $col.Width = [System.Windows.GridLengthConverter]::new().ConvertFromString($w); [void]$line.ColumnDefinitions.Add($col) }
+        foreach ($side in 0, 2) {
+            # (A canvas asks for no width, so the long wave is only cut to its column.)
+            $wave = [System.Windows.Shapes.Path]::new()
+            $wave.Data = $waveShape; $wave.Stroke = $look.dayText; $wave.StrokeThickness = 1
+            $holder = [System.Windows.Controls.Canvas]::new()
+            $holder.Height = 7; $holder.MinWidth = 32; $holder.ClipToBounds = $true; $holder.VerticalAlignment = 'Center'
+            [void]$holder.Children.Add($wave)
+            [System.Windows.Controls.Grid]::SetColumn($holder, $side)
+            [void]$line.Children.Add($holder)
+        }
+        $label = [System.Windows.Controls.TextBlock]::new()
+        $label.Text = $item.day.ToString($format, [System.Globalization.CultureInfo]::InvariantCulture)
+        $label.Foreground = $look.dayText; $label.FontSize = 11.7; $label.Margin = [System.Windows.Thickness]::new(10, 0, 10, 0)
+        [System.Windows.Controls.Grid]::SetColumn($label, 1)
+        [void]$line.Children.Add($label)
+        $line
+    }
+    $corner4 = [System.Windows.CornerRadius]::new(4); $corner5 = [System.Windows.CornerRadius]::new(5); $corner6 = [System.Windows.CornerRadius]::new(6)
     $boxAbove = [System.Windows.Thickness]::new(0, 9, 0, 0)
     $rowMargin = [System.Windows.Thickness]::new(0, 10, 0, 10)
     $labelWidth = [System.Windows.GridLength]::new(33)
@@ -1988,14 +2047,18 @@ try {
         param($index)
         $item = $script:chat[$index]
         if ($item.kind -eq 'user') {
-            # Your message: the time at the right, then a full-width box.
+            # Your message: the time at the right, then a box that hugs the
+            # words, left aligned (Claude's .userMessage: inline-block, 1 px
+            # #454545, radius 6, padding 4 6, at most the full width).
             $stack = [System.Windows.Controls.StackPanel]::new()
             $stack.Margin = [System.Windows.Thickness]::new(0, 12, 0, 10)
+            $dayLine = & $dayLineFor $index
+            if ($dayLine) { [void]$stack.Children.Add($dayLine) }
             if ($item.time) { [void]$stack.Children.Add((& $timeLabel $item.time)) }
             $box = [System.Windows.Controls.Border]::new()
-            $box.Background = $look.box; $box.BorderBrush = $look.boxEdge; $box.BorderThickness = $oneEdge
-            $box.CornerRadius = $corner5
-            $box.Padding = [System.Windows.Thickness]::new(7, 4, 7, 4)
+            $box.Background = $look.box; $box.BorderBrush = $look.userEdge; $box.BorderThickness = $oneEdge
+            $box.CornerRadius = $corner6; $box.HorizontalAlignment = 'Left'
+            $box.Padding = [System.Windows.Thickness]::new(6, 4, 6, 4)
             $inside = [System.Windows.Controls.StackPanel]::new()
             if ($item.pictures) {
                 # A picture pasted with the message (the picture itself is shown in VS Code).
@@ -2025,7 +2088,7 @@ try {
         }
         if ($item.kind -eq 'interrupted') {
             $block = [System.Windows.Controls.TextBlock]::new()
-            $block.Text = Tr 'Interrupted'; $block.FontStyle = 'Italic'; $block.Foreground = $look.time; $block.FontSize = 13
+            $block.Text = Tr $(if ($item.text -eq 'Tool interrupted') { 'Tool interrupted' } else { 'Interrupted' }); $block.FontStyle = 'Italic'; $block.Foreground = $look.time; $block.FontSize = 13
             $block.Margin = [System.Windows.Thickness]::new(0, 10, 0, 6)
             $script:builtRow = $block
             return
@@ -2074,10 +2137,20 @@ try {
                 $box.CornerRadius = $corner4
                 $box.Margin = $boxAbove; $box.ClipToBounds = $true; $box.MaxHeight = 150
                 $sides = [System.Windows.Controls.Grid]::new()
-                [void]$sides.ColumnDefinitions.Add([System.Windows.Controls.ColumnDefinition]::new())
-                [void]$sides.ColumnDefinitions.Add([System.Windows.Controls.ColumnDefinition]::new())
+                # Side by side only when wider than 900 px, as Claude's panel;
+                # narrower, one column: the removed lines above the new ones.
+                $wide = $ui.ClaudeBox.ActualWidth -gt 900
+                if ($wide) {
+                    [void]$sides.ColumnDefinitions.Add([System.Windows.Controls.ColumnDefinition]::new())
+                    [void]$sides.ColumnDefinitions.Add([System.Windows.Controls.ColumnDefinition]::new())
+                }
+                else {
+                    foreach ($n in 1, 2) { $rowDef = [System.Windows.Controls.RowDefinition]::new(); $rowDef.Height = [System.Windows.GridLength]::Auto; [void]$sides.RowDefinitions.Add($rowDef) }
+                }
                 $column = 0
-                foreach ($side in @(@($item.oldLines, $item.newLines, $look.removed), @($item.newLines, $item.oldLines, $look.added))) {
+                $oldShown = if ($wide) { $item.oldLines } else { @(@($item.oldLines) | Where-Object { @($item.newLines) -cnotcontains $_ }) }
+                foreach ($side in @(@($oldShown, $item.newLines, $look.removed), @($item.newLines, $item.oldLines, $look.added))) {
+                    if (-not $wide -and -not @($side[0]).Count) { $column++; continue }
                     # One text box holds all the lines of a side, with the
                     # coloured strips drawn behind it. Lines are 16 high and
                     # do not wrap, so each strip sits exactly behind its line.
@@ -2105,7 +2178,7 @@ try {
                     $codeText.Foreground = $look.codeText; $codeText.TextWrapping = 'NoWrap'; $codeText.Margin = [System.Windows.Thickness]::new(22, 0, 4, 0)
                     $codeText.VerticalAlignment = 'Top'
                     [void]$sideGrid.Children.Add($codeText)
-                    [System.Windows.Controls.Grid]::SetColumn($sideGrid, $column)
+                    if ($wide) { [System.Windows.Controls.Grid]::SetColumn($sideGrid, $column) } else { [System.Windows.Controls.Grid]::SetRow($sideGrid, $column) }
                     [void]$sides.Children.Add($sideGrid)
                     $column++
                 }
@@ -2132,7 +2205,7 @@ try {
                 # lines of the result (OUT).
                 $box = [System.Windows.Controls.Border]::new()
                 $box.Background = $look.codeBox; $box.BorderBrush = $look.line; $box.BorderThickness = $oneEdge
-                $box.CornerRadius = $corner4
+                $box.CornerRadius = $corner5
                 $box.Margin = $boxAbove; $box.ClipToBounds = $true
                 $inner = [System.Windows.Controls.StackPanel]::new()
                 $firstRow = $true
@@ -2147,7 +2220,7 @@ try {
                     $label.Foreground = $look.codeLabel; $label.Margin = [System.Windows.Thickness]::new(9, 10, 0, 0); $label.VerticalAlignment = 'Top'
                     [void]$rowGrid.Children.Add($label)
                     $value = & $plainBox
-                    $value.Text = $pair[1]; $value.FontFamily = $codeFont; $value.FontSize = 12
+                    $value.Text = $pair[1]; $value.FontFamily = $codeFont; $value.FontSize = 11
                     [System.Windows.Controls.TextBlock]::SetLineHeight($value, 17)
                     [System.Windows.Controls.TextBlock]::SetLineStackingStrategy($value, 'BlockLineHeight')
                     $value.Foreground = $look.text; $value.TextWrapping = 'NoWrap'
@@ -2157,14 +2230,14 @@ try {
                         $strip = [System.Windows.Controls.Border]::new()
                         $strip.Background = $look.outStrip; $strip.Padding = [System.Windows.Thickness]::new(0, 1, 6, 1); $strip.Margin = [System.Windows.Thickness]::new(0, 7, 0, 8)
                         # Three lines, then a fade if there is more.
-                        $value.MaxHeight = 58
+                        $value.MaxHeight = 60
                         if ($manyLines) { $value.OpacityMask = $fadeOutput }
                         $strip.Child = $value
                         [System.Windows.Controls.Grid]::SetColumn($strip, 1)
                         [void]$rowGrid.Children.Add($strip)
                     }
                     else {
-                        $value.MaxHeight = 51
+                        $value.MaxHeight = 60
                         if ($manyLines) { $value.OpacityMask = $fadeCommand }
                         $value.Margin = [System.Windows.Thickness]::new(0, 8, 8, 8)
                         [System.Windows.Controls.Grid]::SetColumn($value, 1)
@@ -2246,7 +2319,7 @@ try {
         if (-not $script:builtRow) {
             $broken = [System.Windows.Controls.TextBlock]::new()
             $broken.Text = Tr '(this step could not be shown here; see VS Code)'; $broken.Foreground = $look.thought; $broken.FontSize = 12; $broken.TextWrapping = 'Wrap'
-            $broken.Margin = [System.Windows.Thickness]::new(23, 8, 0, 8)
+            $broken.Margin = [System.Windows.Thickness]::new(30, 8, 0, 8)
             $script:builtRow = $broken
         }
         # Time spent per kind of item, for the slowness log.
@@ -2741,6 +2814,48 @@ try {
                 if ($script:stick -and -not $script:selDragging) { $ui.ClaudeScroll.ScrollToEnd() }
             }
             else { $script:stick = ($ui.ClaudeScroll.VerticalOffset -ge $ui.ClaudeScroll.ScrollableHeight - 40) }
+            & $pinPrompt
+        })
+    # The pinned prompt: the newest message of yours whose box starts above the
+    # top of the view; shown at the top while its own box is out of sight.
+    $pinnedText = $window.FindName('PinnedText'); $pinnedPrompt = $window.FindName('PinnedPrompt')
+    $script:pinnedIndex = -1; $script:pinnedKey = ''
+    $pinPrompt = {
+        $at = -1
+        if ($ui.ClaudeBox.Visibility -eq 'Visible' -and $ui.ClaudeScroll.VerticalOffset -gt 0) {
+            $rows = $ui.ChatPanel.Children
+            for ($i = [Math]::Min($script:chat.Count, $rows.Count) - 1; $i -ge 0; $i--) {
+                if ($script:chat[$i].kind -ne 'user') { continue }
+                $row = $rows[$i]
+                if (-not $row.IsVisible) { continue }
+                $top = $row.TranslatePoint([System.Windows.Point]::new(0, 0), $ui.ClaudeScroll).Y
+                if ($top -gt 0) { continue }
+                # Its box is still (partly) in view: nothing to pin.
+                if ($top + $row.ActualHeight -gt 0) { break }
+                if ($script:chat[$i].text) { $at = $i }
+                break
+            }
+        }
+        $high = [Math]::Floor($ui.ClaudeBox.ActualHeight * 0.4)
+        $key = if ($at -ge 0) { "$at|$high|$($script:chat[$at].text.Length)" } else { '' }
+        if ($key -eq $script:pinnedKey) { return }
+        $script:pinnedKey = $key; $script:pinnedIndex = $at
+        if ($at -lt 0) { $pinnedPrompt.Visibility = 'Collapsed'; return }
+        $pinnedText.Text = $script:chat[$at].text
+        $pinnedText.OpacityMask = $null; $pinnedText.ClearValue([System.Windows.FrameworkElement]::MaxHeightProperty)
+        $pinnedText.Measure([System.Windows.Size]::new([Math]::Max(50, $ui.ClaudeBox.ActualWidth - 40), [double]::PositiveInfinity))
+        # At most 40% of the conversation's height (less the box's edges);
+        # cut short, its last 12 px fade out.
+        $limit = [Math]::Max(19, $high - 20)
+        $pinnedText.MaxHeight = $limit
+        if ($pinnedText.DesiredSize.Height -gt $limit + 1) { $pinnedText.OpacityMask = & $fadeOf ([Math]::Max(0, ($limit - 12) / $limit)) 0 }
+        $pinnedPrompt.Visibility = 'Visible'
+    }
+    $pinnedPrompt.Add_PreviewMouseLeftButtonDown({
+            param($source, $e)
+            $e.Handled = $true
+            $at = $script:pinnedIndex
+            if ($at -ge 0 -and $at -lt $ui.ChatPanel.Children.Count) { $ui.ChatPanel.Children[$at].BringIntoView() }
         })
     # A question sits over the end of the conversation. Room is left under
     # the last line for it, so the newest lines can still be read above it.
@@ -3205,7 +3320,7 @@ try {
                 else { $script:queued.Add($text); & $renderQueue; $script:pending.shown = 'queued' }
             }
             elseif (-not $isCommand) {
-                & $addChat 'user' $text (Get-Date).ToString('h:mm tt')
+                & $addChat 'user' $text (Get-Date).ToString('h:mm tt') $null (Get-Date)
                 # Marked only if it really is the message just added (not,
                 # say, Claude's reply when nothing was added).
                 $newest = if ($script:chat.Count) { $script:chat[$script:chat.Count - 1] } else { $null }
@@ -3373,7 +3488,7 @@ try {
                         [MiniPlayer.Native]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero)
                         [MiniPlayer.Native]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero)
                         [MiniPlayer.Native]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
-                        $order = @('Manual', 'Edit automatically', 'Plan', 'Auto')
+                        $order = @('Manual', 'Accept edits', 'Plan', 'Auto')
                         $at = [Array]::IndexOf($order, "$($live.mode)")
                         if ($at -ge 0) { $live.mode = $order[($at + 1) % $order.Count]; $ui.ModeText.Text = Tr $live.mode }
                         try { Add-Content -Path (Join-Path $bridgeDir 'log.txt') -Value "$((Get-Date).ToUniversalTime().ToString('o')) [player] mode key pressed, now showing $($live.mode)" } catch { }
@@ -3441,6 +3556,7 @@ try {
         })
     $ui.MessageInput.Add_TextChanged({
             $ui.MessageHint.Visibility = if ($ui.MessageInput.Text) { 'Collapsed' } else { 'Visible' }
+            if (-not $script:working -and -not $script:attachments.Count) { $ui.SendButton.Opacity = if ($ui.MessageInput.Text.Trim()) { 1 } else { 0.4 } }
         })
     # Pasted text keeps its tabs (a WPF text box that does not take the Tab key
     # turns them into spaces; code and spreadsheet cells need them), and a text
@@ -3491,9 +3607,35 @@ try {
                 $e.Handled = $true
             }
         })
-    # The message box gets Claude's orange outline while you type in it.
-    $ui.MessageInput.Add_GotKeyboardFocus({ $ui.InputBorder.BorderBrush = '#FFF48771' })
-    $ui.MessageInput.Add_LostKeyboardFocus({ $ui.InputBorder.BorderBrush = '#FF474747' })
+    # Claude's panel colours by permission mode (dark theme): the send button
+    # and its icon (.sendButton), the message box edge while it has the cursor
+    # (.inputContainer:focus-within) and the 3 px ring around it (12% of the edge).
+    $modeLook = {
+        switch ("$($live.mode)") {
+            'Accept edits' { return @{ send = '#FFCCCCCC'; icon = '#FF1E1E1E'; edge = '#FFCCCCCC'; ring = '#1FCCCCCC' } }
+            'Plan' { return @{ send = '#FF0E639C'; icon = '#FFFFFFFF'; edge = '#FF007FD4'; ring = '#1F007FD4' } }
+            'Auto' { return @{ send = '#FFF48771'; icon = '#FF1E1E1E'; edge = '#FFF48771'; ring = '#1FF48771' } }
+            'Bypass permissions' { return @{ send = '#FFF48771'; icon = '#FF1E1E1E'; edge = '#FFF48771'; ring = '#1FF48771' } }
+        }
+        @{ send = '#FFC6613F'; icon = '#FFFAF9F5'; edge = '#FFD97757'; ring = '#1FD97757' }
+    }
+    # Painted only when the mode or the cursor changed (a new brush at every
+    # refresh makes Windows paint the window again).
+    $script:inputPainted = ''
+    $paintInput = {
+        $focused = $ui.MessageInput.IsKeyboardFocusWithin
+        $key = "$($live.mode)|$focused"
+        if ($key -eq $script:inputPainted) { return }
+        $script:inputPainted = $key
+        $m = & $modeLook
+        $ui.InputEdge.BorderBrush = & $brushOf $(if ($focused) { $m.edge } else { '#FF454545' })
+        $ui.InputBorder.BorderBrush = if ($focused) { & $brushOf $m.ring } else { $null }
+        $ui.SendButton.Background = & $brushOf $m.send
+        $iconBrush = & $brushOf $m.icon
+        $ui.SendIcon.Stroke = $iconBrush; $ui.StopIcon.Fill = $iconBrush
+    }
+    $ui.MessageInput.Add_GotKeyboardFocus({ & $paintInput })
+    $ui.MessageInput.Add_LostKeyboardFocus({ & $paintInput })
     # The slash button starts a slash command in the box.
     # It opens a list of commands; choosing one puts it in the box, and
     # Enter sends it to Claude like any message.
@@ -3694,7 +3836,7 @@ try {
         if ("$($entry.cwd)") { $live.cwd = "$($entry.cwd)" }
         if ("$($entry.sessionId)") { $live.session = "$($entry.sessionId)" }
         if ("$($entry.permissionMode)") {
-            $modes = @{ auto = 'Auto'; default = 'Manual'; acceptEdits = 'Edit automatically'; plan = 'Plan'; bypassPermissions = 'Bypass permissions' }
+            $modes = @{ auto = 'Auto'; default = 'Manual'; acceptEdits = 'Accept edits'; plan = 'Plan'; bypassPermissions = 'Bypass permissions' }
             $live.mode = if ($modes.ContainsKey("$($entry.permissionMode)")) { $modes["$($entry.permissionMode)"] } else { "$($entry.permissionMode)" }
         }
         if ("$($entry.message.model)" -match '^claude-([a-z]+)-(\d+)-(\d+)') {
@@ -3761,9 +3903,9 @@ try {
             # task, starts with a tag and is not a message of yours.)
             if (($queued.Trim() -and -not $queued.TrimStart().StartsWith('<')) -or (-not $queued.Trim() -and $pictures)) {
                 $live.user = & $shorten $queued 300
-                $sentAt = ''
-                if ("$($entry.timestamp)") { try { $sentAt = ([datetime]$entry.timestamp).ToLocalTime().ToString('h:mm tt') } catch { } }
-                & $addChat 'user' $queued.Trim() $sentAt $pictures
+                $sentAt = ''; $sentDay = $null
+                if ("$($entry.timestamp)") { try { $sentDay = ([datetime]$entry.timestamp).ToLocalTime(); $sentAt = $sentDay.ToString('h:mm tt') } catch { } }
+                & $addChat 'user' $queued.Trim() $sentAt $pictures $sentDay
                 $live.turnTokens = @{}; $live.lastTokens = 0
             }
             return
@@ -3887,14 +4029,16 @@ try {
                 $live.state = 'working'; $live.activity = Tr 'Thinking about the result'; $live.toolPending = $false; $live.asking = $false
             }
             elseif ($text.Trim() -match '^\[Request interrupted') {
-                [void]$script:chat.Add(@{ kind = 'interrupted'; text = 'Interrupted' }); & $trimChat; & $touchRow ($script:chat.Count - 1)
+                # Claude's panel (Cp map): "... by user for tool use]" is "Tool interrupted".
+                $cut = if ($text.Trim() -match 'for tool use\]') { 'Tool interrupted' } else { 'Interrupted' }
+                [void]$script:chat.Add(@{ kind = 'interrupted'; text = $cut }); & $trimChat; & $touchRow ($script:chat.Count - 1)
                 $live.state = 'waiting'; $live.activity = Tr 'Interrupted. Your turn.'; $live.toolPending = $false; $live.asking = $false
             }
             elseif (($text.Trim() -and -not $text.TrimStart().StartsWith('<')) -or (-not $text.Trim() -and $pictures)) {
                 $live.user = & $shorten $text 300
                 # The whole text goes in: it is compared with the copy the
                 # player showed when you sent it, and shortened after that.
-                & $addChat 'user' $text.Trim() $clock $pictures
+                & $addChat 'user' $text.Trim() $clock $pictures $stamp
                 $live.turnTokens = @{}; $live.lastTokens = 0
                 $live.state = 'working'; $live.activity = Tr 'Reading your message'; $live.toolPending = $false; $live.asking = $false
             }
@@ -4694,7 +4838,11 @@ namespace MiniPlayerLive {
         $script:toolRunning = [bool]$live.toolPending
         & $joinLine
         # As in Claude's panel: a different hint and a stop square while it works.
-        $ui.MessageHint.Text = if ($script:working) { (Tr 'Queue another message') + [char]0x2026 } else { Tr 'ctrl esc to focus or unfocus Claude' }
+        # (As the panel: a waiting request first, then busy; idle on Windows
+        # it says "Alt+Y to focus or unfocus Claude".)
+        $ui.MessageHint.Text = if ($permBox -and $permBox.Visibility -eq 'Visible') { Tr ('Waiting for permission' + [char]0x2026) }
+        elseif ($script:question -and -not $script:answered) { Tr ('Waiting for your answer' + [char]0x2026) }
+        elseif ($script:working) { (Tr 'Queue another message') + [char]0x2026 } else { Tr 'Alt+Y to focus or unfocus Claude' }
         # (The same two colours each time, not new ones: a new colour makes
         # Windows paint the window again at every refresh.)
         if (-not $script:hintBusy) { $script:hintBusy = & $brushOf '#FFA6A6A6' }
@@ -4705,6 +4853,11 @@ namespace MiniPlayerLive {
         $showStop = $script:working -and -not $ui.MessageInput.Text.Trim() -and -not $script:attachments.Count
         $ui.StopIcon.Visibility = if ($showStop) { 'Visible' } else { 'Collapsed' }
         $ui.SendIcon.Visibility = if ($showStop) { 'Collapsed' } else { 'Visible' }
+        # Colours by mode; dimmed to 0.4 as the panel's disabled button while
+        # there is nothing to send and nothing to stop.
+        & $paintInput
+        $sendDim = -not $script:working -and -not $ui.MessageInput.Text.Trim() -and -not $script:attachments.Count
+        $ui.SendButton.Opacity = if ($sendDim) { 0.4 } else { 1 }
 
         # Bottom row of the message box: the model and the permission mode.
         if ($live.model -and $script:shownModel -ne "$($live.model)|$($live.effort)") {
@@ -4713,7 +4866,7 @@ namespace MiniPlayerLive {
             [void]$ui.ModelText.Inlines.Add((New-Object System.Windows.Documents.Run($live.model)))
             if ($live.effort) {
                 $effort = New-Object System.Windows.Documents.Run(" $($live.effort)")
-                $effort.Foreground = '#FF9D9D9D'
+                $effort.Foreground = '#FFA5A5A5'
                 [void]$ui.ModelText.Inlines.Add($effort)
             }
             & $fitBottom
@@ -4756,7 +4909,7 @@ namespace MiniPlayerLive {
         # does the player (taken out on 2026-10-12).
         $ui.TokenText.Visibility = 'Collapsed'
         $script:refreshMarks += "work-row=$($script:refreshWatch.ElapsedMilliseconds)"
-        if (-not $live.mode -and -not $script:modeLoaded) { $script:modeLoaded = $true; try { $live.mode = (Get-Content (Join-Path $dir 'last_mode.txt') -Raw -ErrorAction Stop).Trim() } catch { } }
+        if (-not $live.mode -and -not $script:modeLoaded) { $script:modeLoaded = $true; try { $live.mode = (Get-Content (Join-Path $dir 'last_mode.txt') -Raw -ErrorAction Stop).Trim() -replace '^Edit automatically$', 'Accept edits' } catch { } }
         if ($live.mode) {
             if ($script:savedMode -ne $live.mode) { $script:savedMode = $live.mode; try { Set-Content -Path (Join-Path $dir 'last_mode.txt') -Value $live.mode -Encoding ascii } catch { } }
             $ui.ModeText.Text = Tr $live.mode; $ui.ModeRow.Visibility = 'Visible'
@@ -4996,6 +5149,9 @@ namespace MiniPlayerLive {
         elseif ($left -le 0) { '0m' }
         elseif ($left -lt 60) { "$([int]$left)s" }
         else { "$([int][Math]::Round($left / 60))m" }
+        # The panel's error colour once Claude's saved context has gone cold.
+        $cold = [bool]($live.path -and $left -le 0)
+        if ($cold -ne $script:timeCold) { $script:timeCold = $cold; $ui.TimeText.Foreground = & $brushOf $(if ($cold) { '#FFF48771' } else { '#FFCCCCCC' }) }
 
         # Reload the picture only when it changes. An empty "image" keeps the last one.
         $image = if ($statusFresh) { "$($status.image)" } else { '' }
@@ -5041,12 +5197,12 @@ namespace MiniPlayerLive {
     }
     & $drawSpin 0
     # The dots' colour follows the permission mode, as there (dark theme):
-    # Claude's orange; the text colour in Edit automatically; the button blue
+    # Claude's orange; the text colour in Accept edits; the button blue
     # in Plan; the error red in Auto and Bypass permissions.
     $script:spinColorOf = ''
     $spinColor = {
         $want = switch ("$($live.mode)") {
-            'Edit automatically' { '#FFCCCCCC' } 'Plan' { '#FF0E639C' }
+            'Accept edits' { '#FFCCCCCC' } 'Plan' { '#FF0E639C' }
             'Auto' { '#FFF48771' } 'Bypass permissions' { '#FFF48771' } default { '#FFD97757' }
         }
         if ($want -ne $script:spinColorOf) { $script:spinColorOf = $want; $b = & $brushOf $want; foreach ($d in $spinDots) { $d.Fill = $b } }
@@ -5118,8 +5274,8 @@ namespace MiniPlayerLive {
             }
             $ui.StateText.Text = (-join $script:sweepChars).TrimEnd()
         })
-    # (#BABABA is what the word measures in Claude's panel in VS Code.)
-    $ui.StateText.Foreground = & $brushOf '#FFBABABA'
+    # (Claude's panel 2.1.335: the word in the text colour, weight 500.)
+    $ui.StateText.Foreground = & $brushOf '#FFCCCCCC'
     # (The animation's timer runs only while Claude works; the refresh starts and stops it.)
 
     $timer = New-Object System.Windows.Threading.DispatcherTimer

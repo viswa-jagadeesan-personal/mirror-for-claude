@@ -104,7 +104,7 @@ foreach ($lang in $Languages) {
     Check "${lang}: the language loads with its words" ($r.lang -eq $lang -and $r.keys -gt 400) "$r"
     # The main window, its Close tooltip and the message hint.
     $m = RigJson '[void][MiniPlayerLang.Words]::Tick($true); @{ close = "$($ui.CloseButton.ToolTip)"; hint = $ui.MessageHint.Text; send = "$($ui.SendButton.ToolTip)" } | ConvertTo-Json -Compress'
-    Check "${lang}: main window labels translated (Close, Send, message hint)" ((Plain $m.close) -eq $tab.'Close' -and (Plain $m.send) -eq $tab.'Send to Claude in VS Code (Enter)' -and $m.hint -ne 'ctrl esc to focus or unfocus Claude') "$($m | ConvertTo-Json -Compress)"
+    Check "${lang}: main window labels translated (Close, Send, message hint)" ((Plain $m.close) -eq $tab.'Close' -and (Plain $m.send) -eq $tab.'Send to Claude in VS Code (Enter)' -and $m.hint -ne 'Alt+Y to focus or unfocus Claude') "$($m | ConvertTo-Json -Compress)"
     # The chat stays as the people wrote it.
     $chat = Rig '(@($ui.ChatPanel.Children) | ForEach-Object { & $script:langLabels $_ }) -join "|"'
     Check "${lang}: the user's and Claude's words are NOT translated (Cancel, Done, Allow this?, Settings saved.)" ($chat -match '(T|B|R):Cancel' -and $chat -match 'Done' -and $chat -match 'Allow this\?' -and $chat -match 'Settings saved\.' -and $chat -notmatch [regex]::Escape($tab.'Cancel')) $chat.Substring(0, [Math]::Min(300, $chat.Length))

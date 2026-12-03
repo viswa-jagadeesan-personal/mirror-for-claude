@@ -20,6 +20,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const crypto = require('crypto');
 
 const here = __dirname;
 const projectsRoot = () => process.env.MINI_PLAYER_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
@@ -687,7 +688,7 @@ function exportChat(file, format, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
   const base = path.join(outDir, `${format === 'story' ? 'Claude session story' : 'Claude chat'} - ${safeName(title)} - ${stamp()}`);
   if (format === 'md') { fs.writeFileSync(`${base}.md`, text); return `${base}.md`; }
-  const htmlFile = path.join(os.tmpdir(), `mirror-export-${process.pid}.html`);
+  const htmlFile = path.join(os.tmpdir(), `mirror-export-${process.pid}-${threadId}-${crypto.randomBytes(4).toString('hex')}.html`);
   fs.writeFileSync(htmlFile, `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>${require('./app_icon.js').faviconHtml()}<style>${PAGE_STYLE}</style></head><body>${require('./app_icon.js').brandHtml()}${mdToHtml(text)}</body></html>`);
   try {
     headless([`--print-to-pdf=${base}.pdf`, '--no-pdf-header-footer', `file:///${htmlFile.replace(/\\/g, '/')}`], 90000);
@@ -798,7 +799,7 @@ function git(cwd, args, env) {
 }
 function repoRoot(folder) { try { return git(folder, ['rev-parse', '--show-toplevel']).replace(/\//g, path.sep); } catch { return ''; } }
 function treeOf(root) {
-  const tmpIndex = path.join(os.tmpdir(), `mirror-index-${process.pid}-${Date.now()}`);
+  const tmpIndex = path.join(os.tmpdir(), `mirror-index-${process.pid}-${threadId}-${Date.now()}`);
   try {
     // The real index is copied so unchanged files need not be read again,
     // WITH its own time: a copy stamped "now" made git trust its saved sizes
@@ -863,7 +864,7 @@ function undo(id) {
   const backup = snapshot(s.root, s.session, `before undo to ${s.label || s.id}`);
   const nowTree = treeOf(s.root);
   const c = changesBetween(s.root, nowTree, s.tree);
-  const tmpIndex = path.join(os.tmpdir(), `mirror-undo-${process.pid}-${Date.now()}`);
+  const tmpIndex = path.join(os.tmpdir(), `mirror-undo-${process.pid}-${threadId}-${Date.now()}`);
   try {
     git(s.root, ['read-tree', s.tree], { GIT_INDEX_FILE: tmpIndex });
     git(s.root, ['checkout-index', '-a', '-f'], { GIT_INDEX_FILE: tmpIndex });
@@ -925,7 +926,7 @@ function putBack(id, file) {
     let dir = path.dirname(full);
     while (dir.length > s.root.length) { try { fs.rmdirSync(dir); } catch { break; } dir = path.dirname(dir); }
   } else {
-    const tmpIndex = path.join(os.tmpdir(), `mirror-file-${process.pid}-${Date.now()}`);
+    const tmpIndex = path.join(os.tmpdir(), `mirror-file-${process.pid}-${threadId}-${Date.now()}`);
     try {
       git(s.root, ['read-tree', s.tree], { GIT_INDEX_FILE: tmpIndex });
       git(s.root, ['checkout-index', '-f', '--', f.file], { GIT_INDEX_FILE: tmpIndex });
@@ -941,7 +942,7 @@ function putBack(id, file) {
 // more (measured 2026-12-03: changes 944 ms, search 785 ms, undo preview 727 ms of a
 // frozen server). The terminal player and the hooks keep the plain calls above.
 //   await smart.inWorker('changes', id)  -> same value as smart.changes(id)
-const { isMainThread, parentPort, workerData } = (() => { try { return require('worker_threads'); } catch { return { isMainThread: true }; } })();
+const { isMainThread, parentPort, workerData, threadId = 0 } = (() => { try { return require('worker_threads'); } catch { return { isMainThread: true }; } })();
 const IN_WORKER = new Set(['handoff', 'search', 'summary', 'status', 'exportChat', 'weekly', 'snapshots', 'undoPreview', 'undo', 'changes', 'keepFile', 'putBack']);
 const idleWorkers = [];
 function inWorker(name, ...args) {

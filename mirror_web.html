@@ -22,7 +22,7 @@
   --pill-working: #4A3835; --pill-approval: #4A4330; --failed: #F48771; --pill-failed: #4B2B27; --pill-done: #394A3F; --pill-compacting: #443D4C; --pill-waiting: #34404B; --pill-idle: #3A3A3A;
   --chip: #4A4A4A; --send: #865A51; --focus: #007FD4; --track: #3C3C3C; --usage: #D97757; --listedge: #3A3A3A;
   /* Claude's panel (VS Code 2.1.335, Dark+): input border, disabled grey, inline code, code block, mode colours */
-  --inborder: #454545; --disabled: #797979; --icode: #D7BA7D; --icodebg: #3B3B3C; --codeblock: #1A1A1B; --clay: #C6613F; --ivory: #FAF9F5; --onfailed: #1E1E1E; --boxhint: #A1A1A1;
+  --inborder: #454545; --disabled: #797979; --icode: #D7BA7D; --icodebg: #3B3B3C; --codeblock: #1A1A1B; --clay: #C6613F; --ivory: #FAF9F5; --onfailed: #1E1E1E; --boxhint: #A8A8A8;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]):not([data-theme="colorblind"]) {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
@@ -76,6 +76,7 @@ header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: n
 header .pill { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 380px) { header .pill { flex-shrink: 1; } }
 header .name { flex-shrink: 1000; }
+@media (max-width: 480px) { body.bigtext header .beta { display: none; } }
 header .beta { flex: none; font-size: 9px; font-weight: 600; letter-spacing: .04em; line-height: 1; padding: 2px 4px; border-radius: 3px; background: #D97757; color: #252526; }   /* the chat's title gives way first, the tag only when the title has none left */
 header .grow { flex: 1 1 0; min-width: 0; }
 .icon { background: none; border: 0; border-radius: 4px; padding: 0; color: var(--text); cursor: pointer; line-height: 1; font-size: 13px; height: 18px; min-width: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -186,7 +187,7 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 /* a reply's time, top right (.stamp, .inPadding) */
 .body > .stamp { position: absolute; top: 6px; right: 0; color: var(--dim); font-size: .85em; line-height: 16px; white-space: nowrap; user-select: none; cursor: default; }
 /* Copy response (.copyResponseButton): under Claude's last reply of a turn */
-.acts { display: flex; align-items: center; gap: 2px; height: 16px; }
+.acts { display: flex; align-items: center; gap: 2px; height: 16px; position: relative; z-index: 3; }   /* above the pinned prompt while a turn scrolls away under it */
 .copyr { width: 20px; height: 20px; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 @media (hover: hover) { .copyr:hover { color: var(--text); background: var(--bar); } }
 /* Reply text as the panel's markdown (.root): browser sizes for headings and lists */
@@ -1347,6 +1348,7 @@ function setPrefs() {
   $('bList').setAttribute('aria-pressed', prefs.list);
   // Text size: the whole page scales (sizes are in px, as in the design).
   document.body.style.zoom = prefs.scale && prefs.scale !== 1 ? String(prefs.scale) : '';
+  document.body.classList.toggle('bigtext', (prefs.scale || 1) > 1.15);
   document.body.classList.toggle('share', !!prefs.share);
   // Draw everything again (turning screen-share mode off brings the real text back).
   convKey = ''; boxKey = ''; outqKey = '';

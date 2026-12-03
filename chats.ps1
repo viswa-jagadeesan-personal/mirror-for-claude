@@ -787,8 +787,13 @@ $chatsDelete = {
     $now = @($script:chatsList | Where-Object { "$($_.path)".Replace('/', '\').ToLower() -eq $k }) | Select-Object -First 1
     $state = if ($now) { "$($now.state)" } else { "$($chat.state)" }
     if ("$($live.path)".Replace('/', '\').ToLower() -eq $k -and "$($live.state)" -eq 'working') { $state = 'working' }
-    $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state $state 2>$null
-    $r = $null; try { $r = "$out" | ConvertFrom-Json } catch { }
+    # The kept-running helper first (a few ms; a new Node took ~150 ms), else the old way.
+    $r = $null
+    if ($parServeAsk) { try { $r = & $parServeAsk @{ deleteChat = @{ path = "$($chat.path)"; projects = "$projectsRoot"; bridge = "$(Join-Path $dir 'bridge')"; state = "$state" } } } catch { $r = $null }; if ($r -and -not $r.ContainsKey('ok')) { $r = $null } }
+    if (-not $r) {
+        $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state $state 2>$null
+        try { $r = "$out" | ConvertFrom-Json } catch { }
+    }
     if ($r -and $r.ok) {
         & $say 'Chat deleted'
         if ("$($live.pinned)" -eq "$($chat.path)") { $live.pinned = $null }
@@ -803,6 +808,13 @@ $chatsDelete = {
 $chatsPastQuery = {
     param($q)
     if (-not $script:smartNode) { return $null }
+    # Through the kept-running helper (parity.ps1, `node catalog.js serve`): a few ms instead of a
+    # new Node per look (2026-12-03: ~150 ms of a frozen window at each search key). Its answer is
+    # a dictionary; the rows are read the same way ($it.title). Any trouble: the old way.
+    if ($parServeAsk) {
+        $r = $null; try { $r = & $parServeAsk @{ past = @{ projects = "$projectsRoot"; bridge = "$(Join-Path $dir 'bridge')"; q = "$q"; limit = 200 } } } catch { }
+        if ($r -and $r.ContainsKey('items')) { return $r }
+    }
     $out = & $script:smartNode (Join-Path $dir 'past_chats.js') "$q" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --limit 200 2>$null
     try { return ("$out" | ConvertFrom-Json) } catch { return $null }
 }

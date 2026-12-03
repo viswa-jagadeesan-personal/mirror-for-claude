@@ -48,18 +48,49 @@ function look(file, size) {
   return out;
 }
 
-function list({ projects, bridge, q = '', offset = 0, limit = 50, names } = {}) {
-  const t0 = Date.now();
-  const indexFile = bridge ? path.join(bridge, 'past_index.json') : '';
-  let index = {}; try { index = JSON.parse(fs.readFileSync(indexFile, 'utf8')) || {}; } catch {}
-  const next = {}; const items = []; let changed = false;
+// Every record with its size and time: [{ folder, file, st }].
+function records(projects) {
+  const out = [];
   let folders = []; try { folders = fs.readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
   for (const d of folders) {
     const dir = path.join(projects, d.name);
     let files = []; try { files = fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && /\.jsonl$/i.test(f.name)); } catch {}
-    for (const f of files) {
-      const file = path.join(dir, f.name);
-      let st; try { st = fs.statSync(file); } catch { continue; }
+    for (const f of files) { const file = path.join(dir, f.name); try { out.push({ folder: d.name, file, st: fs.statSync(file) }); } catch {} }
+  }
+  return out;
+}
+// The same without waiting (the browser player's server, 2026-12-03): ~660 records took 66 to
+// 92 ms of a frozen server at each Past chats look or search key; the looks now run side by side.
+async function recordsAsync(projects) {
+  const fsp = fs.promises;
+  let folders = []; try { folders = (await fsp.readdir(projects, { withFileTypes: true })).filter((d) => d.isDirectory()); } catch {}
+  const lists = await Promise.all(folders.map(async (d) => {
+    const dir = path.join(projects, d.name);
+    let files = []; try { files = (await fsp.readdir(dir, { withFileTypes: true })).filter((f) => f.isFile() && /\.jsonl$/i.test(f.name)); } catch {}
+    return Promise.all(files.map(async (f) => { const file = path.join(dir, f.name); try { return { folder: d.name, file, st: await fsp.stat(file) }; } catch { return null; } }));
+  }));
+  return lists.flat().filter(Boolean);
+}
+// The index, kept in memory while its file is unchanged (it was parsed again at every look).
+let indexMemo = { file: '', mtime: 0, data: null };
+function readIndex(indexFile) {
+  let mtime = 0; try { mtime = fs.statSync(indexFile).mtimeMs; } catch { return {}; }
+  if (indexMemo.file === indexFile && indexMemo.mtime === mtime && indexMemo.data) return indexMemo.data;
+  let data = {}; try { data = JSON.parse(fs.readFileSync(indexFile, 'utf8')) || {}; } catch {}
+  indexMemo = { file: indexFile, mtime, data };
+  return data;
+}
+
+function list(opts = {}) { return build(opts, records(opts.projects)); }
+async function listAsync(opts = {}) { return build(opts, await recordsAsync(opts.projects), Date.now()); }
+function build({ projects, bridge, q = '', offset = 0, limit = 50, names } = {}, recs, started) {
+  const t0 = started || Date.now();
+  const indexFile = bridge ? path.join(bridge, 'past_index.json') : '';
+  const index = indexFile ? readIndex(indexFile) : {};
+  const next = {}; const items = []; let changed = false;
+  {
+    for (const { folder, file, st } of recs) {
+      const d = { name: folder };
       if (!st.size) continue;
       const k = file; let rec = index[k];
       if (!rec || rec.size !== st.size || rec.mtime !== st.mtimeMs) { rec = { size: st.size, mtime: st.mtimeMs, ...look(file, st.size) }; changed = true; }
@@ -69,7 +100,7 @@ function list({ projects, bridge, q = '', offset = 0, limit = 50, names } = {}) 
     }
   }
   if (Object.keys(index).length !== Object.keys(next).length) changed = true;
-  if (changed && indexFile) { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFileSync(`${indexFile}.tmp`, JSON.stringify(next)); fs.renameSync(`${indexFile}.tmp`, indexFile); } catch {} }
+  if (changed && indexFile) { try { fs.mkdirSync(bridge, { recursive: true }); fs.writeFileSync(`${indexFile}.tmp`, JSON.stringify(next)); fs.renameSync(`${indexFile}.tmp`, indexFile); indexMemo = { file: indexFile, mtime: fs.statSync(indexFile).mtimeMs, data: next }; } catch {} }
   // Your own names (chat_names.js) win, as in the live list.
   let own = names; if (!own && bridge) { try { own = require('./chat_names.js').all(bridge); } catch { own = {}; } }
   if (own) for (const it of items) { const l = own[String(it.path).replace(/\\/g, '/').toLowerCase()]; if (l && l.name) it.title = l.name; if (l) { it.pinned = !!l.pinned; it.color = l.color || ''; it.note = l.note || ''; } }
@@ -79,7 +110,7 @@ function list({ projects, bridge, q = '', offset = 0, limit = 50, names } = {}) 
   return { total: items.length, found: hits.length, items: hits.slice(Number(offset) || 0, (Number(offset) || 0) + Math.min(200, Number(limit) || 50)), ms: Date.now() - t0 };
 }
 
-module.exports = { list, look };
+module.exports = { list, listAsync, look };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const opt = (n) => { const i = a.indexOf(n); return i >= 0 ? a[i + 1] : ''; };

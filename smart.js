@@ -931,10 +931,51 @@ function putBack(id, file) {
   return { ok: true, file: f.file, was: f.status, backupId: backup.id || '' };
 }
 
-// ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot };
+// ------------------------------------------------------------------ off the main thread
+// The browser player's server (mirror_web.js) runs the slow calls (git for undo and
+// changes, reading big records for search / hand-off) in a worker thread: done in the
+// server itself one click made every page, phone and the live link wait 0.1 to 1 s and
+// more (measured 2026-12-03: changes 944 ms, search 785 ms, undo preview 727 ms of a
+// frozen server). The terminal player and the hooks keep the plain calls above.
+//   await smart.inWorker('changes', id)  -> same value as smart.changes(id)
+const { isMainThread, parentPort, workerData } = (() => { try { return require('worker_threads'); } catch { return { isMainThread: true }; } })();
+const IN_WORKER = new Set(['handoff', 'search', 'summary', 'status', 'exportChat', 'weekly', 'snapshots', 'undoPreview', 'undo', 'changes', 'keepFile', 'putBack']);
+const idleWorkers = [];
+function inWorker(name, ...args) {
+  if (!IN_WORKER.has(name)) return Promise.reject(new Error(`${name} cannot run apart`));
+  let Worker; try { ({ Worker } = require('worker_threads')); } catch { Worker = null; }
+  if (!Worker) { try { return Promise.resolve(module.exports[name](...args)); } catch (e) { return Promise.reject(e); } }
+  return new Promise((done, fail) => {
+    // A kept worker answers in ~1 ms; a new one costs ~40 ms (loading this file). Two are
+    // kept; calls made together each get their own, so a long undo never holds a search.
+    let w = idleWorkers.pop();
+    if (!w) {
+      w = new Worker(__filename, { workerData: { smartWorker: true } });
+      w.on('exit', () => { const i = idleWorkers.indexOf(w); if (i >= 0) idleWorkers.splice(i, 1); });
+      w.on('error', () => {});   // an idle worker that breaks must not end the server
+      w.unref();
+    }
+    const finish = (reply) => {
+      w.removeListener('error', broke);
+      if (idleWorkers.length < 2) idleWorkers.push(w); else w.terminate();
+      if (reply.error !== undefined) fail(new Error(reply.error)); else done(reply.value);
+    };
+    const broke = (e) => { w.removeListener('message', finish); fail(e); };
+    w.once('message', finish); w.once('error', broke);
+    w.postMessage({ name, args });
+  });
+}
+if (!isMainThread && workerData && workerData.smartWorker) {
+  parentPort.on('message', ({ name, args }) => {
+    let reply; try { reply = { value: module.exports[name](...args) }; } catch (e) { reply = { error: String(e && e.message || e) }; }
+    parentPort.postMessage(reply);
+  });
+}
 
-if (require.main === module) {
+// ------------------------------------------------------------------ command line
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot, inWorker };
+
+if (require.main === module && isMainThread) {
   const [cmd, a, b, c] = process.argv.slice(2);
   const print = (x) => process.stdout.write(typeof x === 'string' ? `${x}\n` : `${JSON.stringify(x)}\n`);
   try {

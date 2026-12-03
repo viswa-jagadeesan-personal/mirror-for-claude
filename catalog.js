@@ -228,7 +228,7 @@ if (require.main === module) {
       // line in ({ patch }), one answer line out, so Save needs no new program (~120 ms).
       // Ends when the player closes its input, or answers { restart: true } once this
       // file or catalog.json changed (the player then starts a fresh one).
-      const stamp = () => [__filename, path.join(here, 'catalog.json')].map((f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } }).join('|');
+      const stamp = () => [__filename, path.join(here, 'catalog.json'), path.join(here, 'past_chats.js'), path.join(here, 'chat_delete.js'), path.join(here, 'chat_names.js')].map((f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } }).join('|');
       const started = stamp();
       let buf = '';
       let idle = null;
@@ -247,6 +247,10 @@ if (require.main === module) {
           try {
             // { whyAll: true }: why each tool cannot run here ('' = it can), for the Tools window.
             if (q.whyAll) { const whys = {}; for (const id of tools.keys()) whys[id] = why(id); print({ ok: true, whys }); }
+            // Past chats and Delete of the Windows player (2026-12-03): a node start per search key
+            // and per delete held its window 100 to 200 ms; through this kept one a few ms.
+            else if (q.past) print(require('./past_chats.js').list(q.past));
+            else if (q.deleteChat) print(require('./chat_delete.js').remove(q.deleteChat));
             else print(save(q.patch || {}));
           } catch (e) { print({ ok: false, error: e.message }); }
         }

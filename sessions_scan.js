@@ -143,6 +143,11 @@ function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8').
 // Every record file is looked at every 5 s (there can be hundreds); in
 // between only the recent ones are, plus any folder that changed (a new chat).
 let allFiles = []; let lastFull = 0; const folderTimes = new Map();
+// A caller that watches the projects folder itself (mirror_web.js) names each changed record
+// (hint) and needs the full look only every 30 s: with configure() every look was full, all
+// records stat-ed every 0.4 s (2026-12-03: ~4% of a core with one page open and nothing new).
+let watched = false;
+function hint(file) { if (/\.jsonl$/i.test(String(file || '')) && !allFiles.includes(file)) allFiles.push(file); }
 
 // More places with Claude chats besides this computer's own folder:
 //  - setting "extraProjects" (settings.json, a list) or MINI_PLAYER_EXTRA_PROJECTS
@@ -193,12 +198,14 @@ function projectRoots() {
   const cfg = readJson(process.env.MINI_PLAYER_SETTINGS || path.join(__dirname, 'settings.json'));
   if (cfg && Array.isArray(cfg.extraProjects)) for (const p of cfg.extraProjects) if (String(p).trim()) roots.push(String(p).trim());
   lookForWsl(args.includes('--once'));
-  return [...new Set([...roots, ...wsl.roots])];
+  const all = [...new Set([...roots, ...wsl.roots])];
+  projectRoots.count = all.length;
+  return all;
 }
 function listFiles(t) {
   let folders = [];
   for (const r of projectRoots()) { try { folders.push(...fs.readdirSync(r, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(r, d.name))); } catch {} }
-  const full = once || Date.now() - lastFull > 5000;
+  const full = (once && !watched) || Date.now() - lastFull > (watched && projectRoots.count === 1 ? 30000 : 5000);
   if (full) lastFull = Date.now();
   const files = new Set(full ? [] : allFiles);
   for (const folder of folders) {
@@ -310,7 +317,7 @@ function scan() {
 }
 
 // Used as a building block (the terminal player, mirror.js): scan() on demand.
-module.exports = { scan, configure: (o) => { if (o.projects) projects = o.projects; if (o.bridge) bridge = o.bridge; if (o.now) fixedNow = o.now; once = true; } };
+module.exports = { scan, hint, watching: (on) => { watched = !!on; }, configure: (o) => { if (o.projects) projects = o.projects; if (o.bridge) bridge = o.bridge; if (o.now) fixedNow = o.now; once = true; } };
 if (!isMain) return;
 if (once) { process.stdout.write(JSON.stringify({ time: new Date(now()).toISOString(), chats: scan() }, null, 1)); process.exit(0); }
 

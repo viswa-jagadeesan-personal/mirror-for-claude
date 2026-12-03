@@ -122,10 +122,16 @@ function limitForecast(week, now = Date.now(), locale) {
 // Money: dollars (API prices) in the user's own currency, with US$ in small print.
 const REGION_CURRENCY = { IN: 'INR', US: 'USD', GB: 'GBP', JP: 'JPY', CN: 'CNY', BR: 'BRL', CA: 'CAD', AU: 'AUD', MX: 'MXN', KR: 'KRW', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN', TR: 'TRY', SA: 'SAR', AE: 'AED', EG: 'EGP', ZA: 'ZAR', SG: 'SGD', NZ: 'NZD', RU: 'RUB', ID: 'IDR', PK: 'PKR', BD: 'BDT', NG: 'NGN' };
 const EURO = new Set(['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK']);
+// Kept per locale (2026-12-03): Intl's look-up cost ~1 ms, and the browser player asks four times a second.
+const currencyMemo = new Map();
 function currencyFor(locale) {
+  const key = String(locale || '');
+  if (currencyMemo.has(key)) return currencyMemo.get(key);
   const tag = String(locale || Intl.DateTimeFormat().resolvedOptions().locale || 'en-US');
   let region = ''; try { region = new Intl.Locale(tag).maximize().region || ''; } catch {}
-  return EURO.has(region) ? 'EUR' : REGION_CURRENCY[region] || 'USD';
+  const cur = EURO.has(region) ? 'EUR' : REGION_CURRENCY[region] || 'USD';
+  if (currencyMemo.size < 50) currencyMemo.set(key, cur);
+  return cur;
 }
 // amount in US$ -> { text: '₹140', usd: 'US$1.68', currency } (rates: { INR: 83.2, ... } per 1 USD).
 function money(usd, opts = {}) {

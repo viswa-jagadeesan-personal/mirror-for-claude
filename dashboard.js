@@ -10,48 +10,64 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync, spawn, execFile } = require('child_process');
 
-// Reads the record from the end (big records: only the last 8 MB).
-function lines(file, max = 8 * 1024 * 1024) {
+// Reads the record from the end (big records: only the last 8 MB). Kept per record
+// (2026-12-03): the browser player asked for the whole 8 MB again at each Dashboard
+// click (58 ms of a frozen server on a 9 MB record); now only what was added since is read.
+const MAX = 8 * 1024 * 1024;
+let ofCache = null;   // { file, done (bytes read up to the last whole line), cwd, files, tasks }
+function take(c, e) {
+  if (e.cwd) c.cwd = e.cwd;
+  if (e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) return;
+  for (const b of e.message.content) {
+    if (!b || b.type !== 'tool_use' || !b.input || typeof b.input !== 'object') continue;
+    const name = b.name; const inp = b.input;
+    const f = String(inp.file_path || inp.notebook_path || '');
+    if (f && ['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name)) {
+      const it = c.files.get(f) || { path: f, read: 0, changed: 0, at: '' };
+      if (name === 'Read') it.read++; else it.changed++;
+      it.at = e.timestamp || it.at;
+      c.files.delete(f); c.files.set(f, it);
+      if (c.files.size > 400) c.files.delete(c.files.keys().next().value);
+    } else if (name === 'TodoWrite' && Array.isArray(inp.todos)) {
+      c.tasks = inp.todos.map((t, i) => ({ id: String(i + 1), text: String(t.content || ''), status: String(t.status || 'pending') }));
+    } else if (name === 'TaskCreate') {
+      c.tasks.push({ id: String(c.tasks.length + 1), text: String(inp.subject || inp.description || ''), status: 'pending' });
+    } else if (name === 'TaskUpdate') {
+      for (const t of c.tasks) if (t.id === String(inp.taskId) && inp.status) t.status = String(inp.status);
+    }
+  }
+}
+function of(file) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    const from = Math.max(0, size - max);
-    const buf = Buffer.alloc(size - from);
-    fs.readSync(fd, buf, 0, buf.length, from);
-    const text = buf.toString('utf8');
-    return (from ? text.slice(text.indexOf('\n') + 1) : text).split('\n');
-  } catch { return []; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
-}
-
-function of(file) {
-  const files = new Map(); let tasks = []; let cwd = '';
-  for (const line of lines(file)) {
-    if (!line.trim()) continue;
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (e.cwd) cwd = e.cwd;
-    if (e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
-    for (const b of e.message.content) {
-      if (!b || b.type !== 'tool_use' || !b.input || typeof b.input !== 'object') continue;
-      const name = b.name; const inp = b.input;
-      const f = String(inp.file_path || inp.notebook_path || '');
-      if (f && ['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name)) {
-        const it = files.get(f) || { path: f, read: 0, changed: 0, at: '' };
-        if (name === 'Read') it.read++; else it.changed++;
-        it.at = e.timestamp || it.at;
-        files.delete(f); files.set(f, it);
-        if (files.size > 400) files.delete(files.keys().next().value);
-      } else if (name === 'TodoWrite' && Array.isArray(inp.todos)) {
-        tasks = inp.todos.map((t, i) => ({ id: String(i + 1), text: String(t.content || ''), status: String(t.status || 'pending') }));
-      } else if (name === 'TaskCreate') {
-        tasks.push({ id: String(tasks.length + 1), text: String(inp.subject || inp.description || ''), status: 'pending' });
-      } else if (name === 'TaskUpdate') {
-        for (const t of tasks) if (t.id === String(inp.taskId) && inp.status) t.status = String(inp.status);
-      }
+    let c = ofCache;
+    // A new record, a shorter one (rewritten) or more than 8 MB added: read afresh.
+    if (!c || c.file !== file || size < c.done || size - c.done > MAX) {
+      const from = Math.max(0, size - MAX);
+      c = { file, done: from, cut: from > 0, cwd: '', files: new Map(), tasks: [] };
     }
-  }
-  return { cwd, files: [...files.values()].reverse(), tasks };
+    if (size > c.done) {
+      const buf = Buffer.alloc(size - c.done);
+      fs.readSync(fd, buf, 0, buf.length, c.done);
+      let start = 0;
+      if (c.cut) { const nl = buf.indexOf(10); if (nl < 0) { ofCache = c; return out(c); } start = nl + 1; c.cut = false; }
+      const end = buf.lastIndexOf(10) + 1;   // only whole lines; the rest is read next time
+      if (end > start) {
+        for (const line of buf.toString('utf8', start, end).split('\n')) {
+          if (!line.trim()) continue;
+          let e; try { e = JSON.parse(line); } catch { continue; }
+          take(c, e);
+        }
+      }
+      c.done += Math.max(end, start);
+    }
+    ofCache = c;
+    return out(c);
+  } catch { return { cwd: '', files: [], tasks: [] }; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
 }
+const out = (c) => ({ cwd: c.cwd, files: [...c.files.values()].reverse().map((x) => ({ ...x })), tasks: c.tasks.map((t) => ({ ...t })) });
 
 const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
 function gitState(cwd) {
@@ -65,6 +81,25 @@ function gitState(cwd) {
   r.upstream = up.status === 0;
   r.ahead = r.upstream ? Number((up.stdout || '0').trim()) : Number((git(cwd, ['rev-list', '--count', 'HEAD']).stdout || '0').trim());
   r.log = (git(cwd, ['log', '-8', '--pretty=format:%h  %s  (%cr)']).stdout || '').split('\n').filter(Boolean);
+  return r;
+}
+// The same for the browser player's server, without waiting: the git calls run side by side
+// (2026-12-03: one after another they froze the server ~0.6 s at each Project tab click).
+const gitA = (cwd, args) => new Promise((done) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 15000 }, (e, so) => done({ status: e ? (typeof e.code === 'number' ? e.code : 1) : 0, stdout: so || '' })));
+async function gitStateAsync(cwd) {
+  if (!cwd || !fs.existsSync(cwd)) return { inside: false };
+  // One round of four: status --branch gives the branch, its upstream and how far ahead
+  // (the sync version asks rev-parse, status and rev-list one by one).
+  const [status, remote, all, log] = await Promise.all([
+    gitA(cwd, ['status', '--porcelain=v2', '--branch']), gitA(cwd, ['remote', 'get-url', 'origin']),
+    gitA(cwd, ['rev-list', '--count', 'HEAD']), gitA(cwd, ['log', '-8', '--pretty=format:%h  %s  (%cr)'])]);
+  if (status.status !== 0) return { inside: false };
+  const lines = status.stdout.split('\n').filter(Boolean);
+  const head = (k) => { const l = lines.find((x) => x.startsWith(`# branch.${k} `)); return l ? l.slice(`# branch.${k} `.length).trim() : ''; };
+  const branch = head('head'); const ab = /^\+(\d+)/.exec(head('ab'));
+  const r = { inside: true, branch: branch === '(detached)' ? 'HEAD' : branch, remote: remote.stdout.trim(), changed: lines.filter((x) => !x.startsWith('#')).length, upstream: !!head('upstream') && !!ab };
+  r.ahead = r.upstream ? Number(ab[1]) : Number(all.stdout.trim() || '0');
+  r.log = log.stdout.split('\n').filter(Boolean);
   return r;
 }
 
@@ -103,4 +138,4 @@ function usageAsync(here = __dirname) {
   }));
 }
 
-module.exports = { of, git: gitState, push, usage, usageAsync };
+module.exports = { of, git: gitState, gitAsync: gitStateAsync, push, usage, usageAsync };

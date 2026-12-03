@@ -9,11 +9,16 @@
 // Same rules as the Windows window (send.ps1) and the terminal (mirror_menu.js).
 (function () {
   const css = document.createElement('style');
-  css.textContent = '#sendBar { flex: none; margin: 0 10px 4px; display: flex; flex-direction: column; gap: 3px; } #sendTo { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #sendTo:empty { display: none; } #quick { display: flex; flex-wrap: wrap; gap: 4px; } #quick:empty { display: none; } #quick button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--list); color: var(--text); cursor: pointer; } #quick button:hover { border-color: var(--focus); } @media (pointer: coarse) { #quick button { padding: 5px 10px; } } #sheet .lib .hit b { display: block; } #sheet .lib .hit span { color: var(--boxdim); font-size: 12px; }';
+  css.textContent = '#sendBar { flex: none; margin: 0 10px 4px; display: flex; flex-direction: column; gap: 3px; } #sendHead { display: flex; align-items: center; gap: 4px; min-width: 0; } #sendHead:has(#sendTo:empty):has(#bQuickFold[hidden]) { display: none; } #sendTo { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bQuickFold { margin-left: auto; width: 18px; height: 15px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; color: var(--dim); flex: none; cursor: pointer; } #bQuickFold[hidden] { display: none; } #bQuickFold svg { width: 10px; height: 6px; overflow: visible; } @media (hover: hover) { #bQuickFold:hover { background: var(--pick); color: var(--strong); } } @media (pointer: coarse) { #bQuickFold { width: 28px; height: 28px; } } #sendTo:empty { display: none; } #quick { display: flex; flex-wrap: wrap; gap: 4px; } #quick:empty { display: none; } #quick button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--list); color: var(--text); cursor: pointer; } #quick button:hover { border-color: var(--focus); } @media (pointer: coarse) { #quick button { padding: 5px 10px; } } #sheet .lib .hit b { display: block; } #sheet .lib .hit span { color: var(--boxdim); font-size: 12px; }';
   document.head.appendChild(css);
   const mbox = $('mbox'); if (!mbox) return;
   const bar = document.createElement('div'); bar.id = 'sendBar';
-  bar.innerHTML = '<div id="sendTo" aria-live="polite"></div><div id="quick"></div>';
+  bar.innerHTML = '<div id="sendHead"><div id="sendTo" aria-live="polite"></div><button type="button" class="fold" id="bQuickFold" hidden></button></div><div id="quick"></div>';
+  // Minimize / show the quick replies: the arrow at the right end of the "Sending to" line,
+  // drawn like the chat list's; remembered on this device.
+  const FKEY = 'mirror.repliesFolded';
+  let folded = false; try { folded = localStorage.getItem(FKEY) === '1'; } catch {}
+  let foldShown = '';
   mbox.parentElement.insertBefore(bar, mbox);
   const project = () => { const c = S && S.chats && S.chats.find((x) => x.path === S.followed); return c ? (c.project || '') : ''; };
   let typingFor = ''; let warned = false; let chipsKey = ''; let shownTo = null;
@@ -26,13 +31,22 @@
     // reply: the chips step aside so the message box stays on a small phone's screen (360 x 740:
     // it was pushed 70 px below the bottom, Send and the mic out of reach).
     const waiting = !!(S && (S.permission || S.question));
-    $('quick').style.display = waiting ? 'none' : '';
+    $('quick').style.display = waiting || folded ? 'none' : '';
+    const hasChips = list.some((q) => String(q).trim());
+    const fk = folded + '|' + hasChips + '|' + LANG;
+    if (fk !== foldShown) {
+      foldShown = fk;
+      const b = $('bQuickFold'); const label = folded ? t('Show the quick replies') : t('Minimize the quick replies');
+      b.hidden = !hasChips; b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-expanded', String(!folded));
+      b.innerHTML = '<svg viewBox="0 0 8 4" aria-hidden="true"><path d="' + (folded ? 'M0 0 L4 4 L8 0' : 'M0 4 L4 0 L8 4') + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
     const key = list.join('|') + LANG;
     if (key !== chipsKey) {
       chipsKey = key;
       $('quick').innerHTML = list.filter((q) => String(q).trim()).slice(0, 8).map((q) => '<button type="button" data-quick="' + esc(q) + '" title="' + esc(t('Send this to Claude now')) + '">' + esc(t(q)) + '</button>').join('');
     }
   }
+  $('bQuickFold').addEventListener('click', () => { folded = !folded; try { localStorage.setItem(FKEY, folded ? '1' : '0'); } catch {} draw(); });
   $('quick').addEventListener('click', (e) => { const b = e.target.closest('[data-quick]'); if (!b) return; $('msg').value = b.dataset.quick; sendMessage(); });
   $('msg').addEventListener('input', () => { if ($('msg').value.trim()) { if (!typingFor) typingFor = project(); } else { typingFor = ''; warned = false; } });
 

@@ -861,5 +861,7 @@
  "Type your first message",
  "New chat in {x}: type your first message",
  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.",
- "Sending to: a new chat in {x}"
+ "Sending to: a new chat in {x}",
+ "Minimize the quick replies",
+ "Show the quick replies"
 ]

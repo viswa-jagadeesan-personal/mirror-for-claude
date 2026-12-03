@@ -11,7 +11,36 @@ $sendProject = { $c = "$script:featCwd"; if ($c) { Split-Path $c -Leaf } else { 
 $sendBar = New-Object System.Windows.Controls.StackPanel; $sendBar.Name = 'SendBar'; $sendBar.Margin = '2,0,0,4'
 $sendTo = & $featText '' 11 '#FF9A9A9A'; $sendTo.Name = 'LangSkip'; $sendTo.TextTrimming = 'CharacterEllipsis'
 $sendChips = New-Object System.Windows.Controls.WrapPanel; $sendChips.Name = 'QuickReplies'; $sendChips.Margin = '0,2,0,0'
-[void]$sendBar.Children.Add($sendTo); [void]$sendBar.Children.Add($sendChips)
+# Minimize / show the quick replies: an arrow at the right end of the
+# "Sending to" line, drawn like the chat list's (setting repliesFolded).
+$sendFold = New-Object System.Windows.Controls.Border; $sendFold.Name = 'RepliesFold'
+$sendFold.Width = 18; $sendFold.Height = 15; $sendFold.CornerRadius = 3; $sendFold.Margin = '4,0,2,0'; $sendFold.Cursor = 'Hand'
+$sendFold.Background = & $featBrush '#00000000'; $sendFold.VerticalAlignment = 'Center'
+$sendFoldArrow = New-Object System.Windows.Shapes.Path
+$sendFoldArrow.Stroke = & $featBrush '#FF9A9A9A'; $sendFoldArrow.StrokeThickness = 1.4
+$sendFoldArrow.StrokeStartLineCap = 'Round'; $sendFoldArrow.StrokeEndLineCap = 'Round'; $sendFoldArrow.StrokeLineJoin = 'Round'
+$sendFoldArrow.HorizontalAlignment = 'Center'; $sendFoldArrow.VerticalAlignment = 'Center'
+$sendFold.Child = $sendFoldArrow
+$sendFold.Add_MouseEnter({ param($s, $e) $s.Background = & $featBrush '#40808080' })
+$sendFold.Add_MouseLeave({ param($s, $e) $s.Background = & $featBrush '#00000000' })
+$sendShowFold = {
+    $folded = [bool]$script:featCfg.repliesFolded
+    $sendFoldArrow.Data = [System.Windows.Media.Geometry]::Parse($(if ($folded) { 'M0,0 L4,4 L8,0' } else { 'M0,4 L4,0 L8,4' }))
+    $sendFold.ToolTip = Tr $(if ($folded) { 'Show the quick replies' } else { 'Minimize the quick replies' })
+    $sendChips.Visibility = $(if (-not $folded -and $sendChips.Children.Count) { 'Visible' } else { 'Collapsed' })
+    $sendFold.Visibility = $(if ($sendChips.Children.Count) { 'Visible' } else { 'Collapsed' })
+}
+$sendFold.Add_MouseLeftButtonUp({
+        param($s, $e)
+        $e.Handled = $true
+        $script:featCfg.repliesFolded = -not [bool]$script:featCfg.repliesFolded
+        & $featSave
+        & $sendShowFold
+    })
+$sendHead = New-Object System.Windows.Controls.DockPanel; $sendHead.LastChildFill = $true
+[System.Windows.Controls.DockPanel]::SetDock($sendFold, 'Right')
+[void]$sendHead.Children.Add($sendFold); [void]$sendHead.Children.Add($sendTo)
+[void]$sendBar.Children.Add($sendHead); [void]$sendBar.Children.Add($sendChips)
 try {
     $holder = $ui.InputBorder.Parent
     $at = $holder.Children.IndexOf($ui.InputBorder)
@@ -35,7 +64,7 @@ $sendDrawChips = {
         $b.Add_Click({ param($s, $e) $ui.MessageInput.Text = "$($s.Tag)"; & $sendMessage })
         [void]$sendChips.Children.Add($b)
     }
-    $sendChips.Visibility = $(if ($sendChips.Children.Count) { 'Visible' } else { 'Collapsed' })
+    & $sendShowFold
 }
 # The line and chips follow the chat and the settings (once a second, only when something changed).
 $script:sendToShown = $null

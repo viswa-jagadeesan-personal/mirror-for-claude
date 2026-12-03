@@ -156,8 +156,10 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 .dot { width: 7px; height: 7px; flex: none; position: relative; }
 .dot img { width: 7px; height: 7px; }
 .dot.bad::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--red); }
-.dot.run img { animation: blink 1s steps(2) infinite; }
-.dot.think::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--faint); }
+/* As Claude's panel: every dot without a result (reply, thinking, a running step) is the description grey; a running one blinks */
+.dot.run::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--dim); animation: dotblink 1s linear infinite; }
+@keyframes dotblink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+.dot.think::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--dim); }
 @keyframes blink { 50% { opacity: .25; } }
 .body { flex: 1 1 0; min-width: 0; padding-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
 .item:last-child .body { padding-bottom: 0; }
@@ -638,10 +640,10 @@ function drawConv() {
   const closeTl = () => { if (tl) { h += '<div class="timeline">' + tl + '</div>'; tl = ''; } };
   for (const it of S.items) {
     if (it.kind === 'user') { closeTl(); if (it.time) h += '<div class="when">' + esc(clock(it.time)) + '</div>'; h += '<div class="user">' + esc(it.text) + '</div>'; }
-    else if (it.kind === 'claude') tl += row(img('text', 'text'), '<div class="reply">' + markdown(it.text) + '</div>');
+    else if (it.kind === 'claude') tl += row('<span class="dot think"></span>', '<div class="reply">' + markdown(it.text) + '</div>');
     else if (it.kind === 'thought') tl += row('<span class="dot think"></span>', '<div class="thought">' + esc(it.ms == null ? t('Thinking') : t('Thought for {n}s').replace('{n}', Math.max(1, Math.round(it.ms / 1000)))) + '</div>');
     else if (it.kind === 'tool') {
-      const dot = it.done ? (it.failed ? '<span class="dot bad"></span>' : img('ok', 'ok')) : img('run', 'run');
+      const dot = it.done ? (it.failed ? '<span class="dot bad"></span>' : img('ok', 'ok')) : '<span class="dot run"></span>';
       const io = (it.input ? '<div class="in"><span>IN</span><pre>' + esc(it.input) + '</pre></div>' : '') + (it.output ? '<div class="out"><span>OUT</span><pre>' + esc(it.output) + '</pre></div>' : '');
       tl += row(dot, (typeof stepHead === 'function' ? stepHead(it) : '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>') + (io ? '<div class="io mono">' + io + '</div>' : ''));
     } else tl += row('<span class="dot think"></span>', '<div class="note">' + esc(it.text) + '</div>');

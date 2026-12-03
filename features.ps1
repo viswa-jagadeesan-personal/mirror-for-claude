@@ -52,7 +52,7 @@ $featDefaults = [ordered]@{
     sound = $true; toast = $false; flash = $true; nudge = $false; speak = $false; ntfy = ''
     alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
     # Weekly usage bar under the top bar (usage.ps1) and the minimized chat list.
-    usageBar = $true; chatsFolded = $false; failAlerts = $true; autoContinue = $false; autoContinueText = 'continue'; trayIcon = $true
+    usageBar = $true; chatsFolded = $false; repliesFolded = $false; failAlerts = $true; autoContinue = $false; autoContinueText = 'continue'; trayIcon = $true
     # Quiet hours and chat-app alerts (notify.js uses the same settings).
     quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval', 'cap')
     # Spending caps in percent of the plan's limits (caps.js; 0 = off), and what happens at a cap.

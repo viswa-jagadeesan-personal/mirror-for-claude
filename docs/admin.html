@@ -144,6 +144,26 @@ input.num:focus, input.txt:focus { outline:none; border-color:var(--accent); }
   <div class="card"><h2>GitHub pages looked at</h2><table><thead><tr><th>Page</th><th class="n">Visits</th><th class="n">People</th></tr></thead><tbody id="ghPaths"></tbody></table></div>
 </div></div>
 
+<div class="card"><h2>Google Analytics <span class="dim">(G-TMBT1LWT25, website; follows the 24 h / 7 / 30 days / All choice)</span></h2>
+<div class="links" id="gaLinks"></div>
+<div class="add"><input class="txt" id="gaProp" placeholder="Property id (numbers, GA: Admin, Property details)" autocomplete="off"><input class="txt" id="gaClient" placeholder="OAuth client id (….apps.googleusercontent.com)" autocomplete="off"><button id="gaSave">Save</button><button id="gaConnect">Connect Google</button><button id="gaForget">Forget</button></div>
+<div class="dim" id="gaNote">Links open Google Analytics itself. To see its numbers here too, save the property id and an OAuth client id (Google Cloud: enable "Google Analytics Data API", make an OAuth client of type Web application with the website's address as an allowed JavaScript origin), then Connect Google. Only read access is asked; the sign-in lasts about an hour and stays only in this browser.</div>
+<div class="tiles" style="margin-top:12px">
+  <div class="tile"><div class="lbl">Active now (30 min)</div><div class="val" id="gaNow">–</div></div>
+  <div class="tile"><div class="lbl">People</div><div class="val" id="gaUsers">–</div></div>
+  <div class="tile"><div class="lbl">New people</div><div class="val" id="gaNew">–</div></div>
+  <div class="tile"><div class="lbl">Visits (sessions)</div><div class="val" id="gaSess">–</div></div>
+  <div class="tile"><div class="lbl">Page views</div><div class="val" id="gaViews">–</div></div>
+  <div class="tile"><div class="lbl">Avg time engaged</div><div class="val" id="gaEng">–</div></div>
+</div>
+<div class="grid">
+  <div class="card"><h2>Pages</h2><table><thead><tr><th>Page</th><th class="n">Views</th><th class="n">People</th></tr></thead><tbody id="gaPages"></tbody></table></div>
+  <div class="card"><h2>Countries</h2><table><thead><tr><th>Country</th><th class="n">People</th><th class="n">Visits</th></tr></thead><tbody id="gaCountries"></tbody></table></div>
+  <div class="card"><h2>Came from</h2><table><thead><tr><th>Source / medium</th><th class="n">Visits</th><th class="n">People</th></tr></thead><tbody id="gaSources"></tbody></table></div>
+  <div class="card"><h2>Events <span class="dim">(downloads, clicks)</span></h2><table><thead><tr><th>Event</th><th class="n">Count</th><th class="n">People</th></tr></thead><tbody id="gaEvents"></tbody></table></div>
+  <div class="card"><h2>Devices</h2><table><thead><tr><th>Device / system</th><th class="n">People</th></tr></thead><tbody id="gaDevices"></tbody></table></div>
+</div></div>
+
 <div class="card"><h2>Visits and other clicks</h2>
 <table><thead><tr><th>When</th><th>Where</th><th>Page / click</th><th>System</th><th>Came from</th><th>Language</th></tr></thead><tbody id="vis"></tbody></table></div>
 
@@ -664,6 +684,90 @@ $('refresh').onclick = function () { pull().then(draw); github(); social(); };
 setInterval(function () { pull().then(draw); }, 30000);
 setInterval(social, 300000);
 setInterval(github, ghKey() ? 300000 : 600000);
+</script>
+<script>
+// Google Analytics 4 numbers through the GA Data API (read-only sign-in with Google Identity Services).
+(function () {
+  var PK = 'mfc-admin-ga-prop', CK = 'mfc-admin-ga-client', TK = 'mfc-admin-ga-token';
+  var SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+  function get(k) { try { return localStorage[k] || ''; } catch (e) { return ''; } }
+  function set(k, v) { try { if (v) localStorage[k] = v; else delete localStorage[k]; } catch (e) {} }
+  function tok() { try { var t = JSON.parse(sessionStorage[TK] || 'null'); return t && t.exp > Date.now() ? t.v : ''; } catch (e) { return ''; } }
+  function note(s, bad) { $('gaNote').innerHTML = bad ? '<span class="err">' + esc(s) + '</span>' : esc(s); }
+  function links() {
+    var p = get(PK), b = 'https://analytics.google.com/analytics/web/', h = p ? b + '#/p' + p + '/' : b;
+    var L = p ? [['Open Google Analytics', h + 'reports/intelligenthome'], ['Realtime', h + 'realtime/overview'], ['Pages', h + 'reports/explorer?r=all-pages-and-screens'],
+      ['Traffic sources', h + 'reports/explorer?r=lifecycle-traffic-acquisition'], ['Events', h + 'reports/explorer?r=top-events'], ['Countries', h + 'reports/explorer?r=user-demographics-detail']]
+      : [['Open Google Analytics', b]];
+    $('gaLinks').innerHTML = L.map(function (l) { return '<a href="' + l[1] + '" target="_blank" rel="noopener"><button>' + l[0] + '</button></a>'; }).join('');
+    $('gaProp').placeholder = p ? 'Property id saved: ' + p : 'Property id (numbers, GA: Admin, Property details)';
+    $('gaClient').placeholder = get(CK) ? 'OAuth client id saved' : 'OAuth client id (….apps.googleusercontent.com)';
+  }
+  var gsi = null;
+  function loadGsi() {
+    if (gsi) return gsi;
+    gsi = new Promise(function (ok, no) {
+      var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = ok; s.onerror = function () { gsi = null; no(new Error('Could not load Google sign-in')); }; document.head.appendChild(s);
+    });
+    return gsi;
+  }
+  function connect() {
+    var c = get(CK); if (!get(PK) || !c) { note('Save the property id and the OAuth client id first.', true); return; }
+    loadGsi().then(function () {
+      google.accounts.oauth2.initTokenClient({ client_id: c, scope: SCOPE, callback: function (r) {
+        if (r.error || !r.access_token) { note('Google sign-in failed: ' + (r.error_description || r.error || 'no token'), true); return; }
+        try { sessionStorage[TK] = JSON.stringify({ v: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }); } catch (e) {}
+        pullGa();
+      } }).requestAccessToken();
+    }, function (e) { note(e.message, true); });
+  }
+  function api(path, body) {
+    return fetch('https://analyticsdata.googleapis.com/v1beta/properties/' + get(PK) + path, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + tok(), 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); });
+  }
+  function rows(rep) { return (rep && rep.rows || []).map(function (r) { return { d: (r.dimensionValues || []).map(function (x) { return x.value; }), m: r.metricValues.map(function (x) { return +x.value; }) }; }); }
+  function table(id, list, fmt) { $(id).innerHTML = list.length ? list.map(fmt).join('') : '<tr><td class="empty" colspan="3">Nothing yet</td></tr>'; }
+  function dur(s) { s = Math.round(s); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; }
+  function pullGa() {
+    if (!get(PK) || !tok()) return;
+    var dr = [{ startDate: range === 1 ? 'yesterday' : range ? range + 'daysAgo' : '2026-11-01', endDate: 'today' }];
+    function rep(dims, mets, lim) { return { dateRanges: dr, dimensions: dims.map(function (d) { return { name: d }; }), metrics: mets.map(function (m) { return { name: m }; }), limit: lim || 25, orderBys: [{ metric: { metricName: mets[0] }, desc: true }] }; }
+    note('Reading Google Analytics…');
+    Promise.all([
+      api(':batchRunReports', { requests: [
+        rep([], ['totalUsers', 'newUsers', 'sessions', 'screenPageViews', 'userEngagementDuration']),
+        rep(['pagePath'], ['screenPageViews', 'totalUsers']),
+        rep(['country'], ['totalUsers', 'sessions']),
+        rep(['sessionSourceMedium'], ['sessions', 'totalUsers']),
+        rep(['eventName'], ['eventCount', 'totalUsers'])] }),
+      api(':batchRunReports', { requests: [rep(['deviceCategory', 'operatingSystem'], ['totalUsers'])] }),
+      api(':runRealtimeReport', { metrics: [{ name: 'activeUsers' }] })
+    ]).then(function (a) {
+      var R = a[0].reports, t = rows(R[0])[0] || { m: [0, 0, 0, 0, 0] };
+      $('gaUsers').textContent = n(t.m[0]); $('gaNew').textContent = n(t.m[1]); $('gaSess').textContent = n(t.m[2]);
+      $('gaViews').textContent = n(t.m[3]); $('gaEng').textContent = t.m[0] ? dur(t.m[4] / t.m[0]) : '0s';
+      var now = rows(a[2])[0]; $('gaNow').textContent = n(now ? now.m[0] : 0);
+      table('gaPages', rows(R[1]), function (r) { return '<tr><td>' + esc(r.d[0]) + '</td><td class="n">' + n(r.m[0]) + '</td><td class="n">' + n(r.m[1]) + '</td></tr>'; });
+      table('gaCountries', rows(R[2]), function (r) { return '<tr><td>' + esc(r.d[0]) + '</td><td class="n">' + n(r.m[0]) + '</td><td class="n">' + n(r.m[1]) + '</td></tr>'; });
+      table('gaSources', rows(R[3]), function (r) { return '<tr><td>' + esc(r.d[0]) + '</td><td class="n">' + n(r.m[0]) + '</td><td class="n">' + n(r.m[1]) + '</td></tr>'; });
+      table('gaEvents', rows(R[4]), function (r) { return '<tr><td>' + esc(r.d[0]) + '</td><td class="n">' + n(r.m[0]) + '</td><td class="n">' + n(r.m[1]) + '</td></tr>'; });
+      table('gaDevices', rows(a[1].reports[0]), function (r) { return '<tr><td>' + esc(r.d[0] + ' / ' + r.d[1]) + '</td><td class="n">' + n(r.m[0]) + '</td></tr>'; });
+      note('Google Analytics read ' + new Date().toLocaleTimeString() + '. GA shows new visits after a few hours (Realtime: at once). Sign-in lasts about an hour, then press Connect Google again.');
+    }, function (e) { note('Google Analytics: ' + e.message, true); });
+  }
+  $('gaSave').onclick = function () {
+    var p = $('gaProp').value.trim().replace(/^properties\//, ''), c = $('gaClient').value.trim();
+    if (p && !/^\d+$/.test(p)) { note('The property id is only numbers (GA: Admin, Property details), not the G-… id.', true); return; }
+    if (p) set(PK, p); if (c) set(CK, c); $('gaProp').value = ''; $('gaClient').value = ''; links(); note('Saved. Now press Connect Google.');
+  };
+  $('gaConnect').onclick = connect;
+  $('gaForget').onclick = function () { set(PK, ''); set(CK, ''); try { delete sessionStorage[TK]; } catch (e) {} links(); note('Forgotten.'); };
+  document.querySelectorAll('[data-r]').forEach(function (b) { b.addEventListener('click', pullGa); });
+  $('refresh').addEventListener('click', pullGa);
+  links(); pullGa(); setInterval(pullGa, 300000);
+})();
 </script>
 </body>
 </html>

@@ -294,6 +294,8 @@ function scan() {
         ...[...s.bg.values()].filter((b) => t - b.at < 6 * 3600000).map((b) => ({ kind: b.kind, text: b.text }))].slice(0, 8),
       lastPrompt: s.lastPrompt || '', error: state === 'failed' ? String(failed.error || '') : '', failedAt: state === 'failed' ? failed.time : '', changed: new Date(f.mtime).toISOString(), folder: f.folder,
       named: !!(s.customTitle || s.aiTitle || c.head.first),
+      // Lines added / removed by Claude's file tools, as the counter in the header of Claude's panel.
+      diff: (() => { try { return require('./diff_stats.js').of(f.file, cwd); } catch { return null; } })(),
     });
   }
   for (const chat of chats) {
@@ -338,7 +340,7 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js', 'speech.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js', 'speech.js', 'diff_stats.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');

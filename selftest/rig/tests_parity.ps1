@@ -17,6 +17,12 @@ $errBefore = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
 $featLog = Join-Path $script:rigHome 'features.log'
 $featBefore = if (Test-Path $featLog) { (Get-Item $featLog).Length } else { 0 }
 
+# The round arrow's menu on a message of yours (as Claude's panel in VS Code 2.1.335): its three
+# actions are there and Claude Code's checkpoints helper is in the player's folder.
+$msgActs = RigT 'if ($hdrRewind -and $hdrFork -and $hdrForkNow -and $hdrAskAddon -and (Test-Path (Join-Path $dir "checkpoints.js"))) { "yes" } else { "no" }'
+Check 'parity: message actions Fork session from here / Rewind code to here / Fork session and rewind code are wired' ($msgActs -eq 'yes') $msgActs
+$msgWords = RigT '((Tr "Fork session from here"), (Tr "Rewind code to here"), (Tr "Fork session and rewind code")) -join "|"'
+Check 'parity: message actions have their words' ($msgWords -eq 'Fork session from here|Rewind code to here|Fork session and rewind code') $msgWords
 Check 'parity: parity.ps1 loaded (catalog handlers present)' ((RigT 'if ($catalogAct) { "yes" } else { "no" }') -eq 'yes') (RigT '"$catalogAct"')
 
 # ---- 1) every catalog button has a handler

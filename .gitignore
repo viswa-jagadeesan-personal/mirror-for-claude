@@ -31,3 +31,6 @@ meetings/
 
 # Full output of failed test files (selftest/run_node_tests.js)
 selftest/logs/
+
+docs/launch/ih_autopost.log
+docs/launch/ih_autopost.done

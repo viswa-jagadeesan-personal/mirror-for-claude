@@ -118,7 +118,7 @@ Use the r/ClaudeAI text; for r/androidapps lead with the widget, tile and push a
 ## X / Twitter thread
 
 ```
-1/ I kept missing Claude Code asking "Allow this command?" while I was in
+1/ Never miss Claude Code asking "Allow this?" again. I kept missing it while I was in
 another window. So I built Mirror for Claude (now in beta): a mini player for every
 Claude Code chat. 🧵
 [attach docs/player-demo.gif]

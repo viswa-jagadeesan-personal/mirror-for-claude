@@ -956,7 +956,7 @@ function putBack(id, file) {
 // frozen server). The terminal player and the hooks keep the plain calls above.
 //   await smart.inWorker('changes', id)  -> same value as smart.changes(id)
 const { isMainThread, parentPort, workerData, threadId = 0 } = (() => { try { return require('worker_threads'); } catch { return { isMainThread: true }; } })();
-const IN_WORKER = new Set(['handoff', 'search', 'summary', 'status', 'exportChat', 'weekly', 'snapshots', 'undoPreview', 'undo', 'changes', 'keepFile', 'putBack']);
+const IN_WORKER = new Set(['handoff', 'search', 'summary', 'status', 'exportChat', 'weekly', 'snapshots', 'undoPreview', 'undo', 'changes', 'keepFile', 'putBack', 'rewindPreview']);
 const idleWorkers = [];
 function inWorker(name, ...args) {
   if (!IN_WORKER.has(name)) return Promise.reject(new Error(`${name} cannot run apart`));
@@ -989,8 +989,37 @@ if (!isMainThread && workerData && workerData.smartWorker) {
   });
 }
 
+// ------------------------------------------------------------------ rewind to a message
+// The round arrow beside a message of yours in Claude's panel (VS Code 2.1.335) offers
+// "Rewind code to here": the files go back to how they were when you sent that message.
+// Here that is the undo snapshot saved when the message was sent (snapshot_hook.js, the
+// same chat, within a minute after it); a message whose snapshot was skipped because
+// nothing had changed uses the newest snapshot before it of the same project.
+function rewindPoint(folder, session, time) {
+  const at = Date.parse(time || '');
+  if (!folder || !at) return null;
+  const list = snapshots(folder).filter((s) => !/^before (undo|putting back)/.test(s.label || ''));
+  const near = list.filter((s) => (!session || s.session === session) && Date.parse(s.time) >= at - 2000 && Date.parse(s.time) <= at + 60000)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))[0];
+  return near || list.find((s) => Date.parse(s.time) <= at + 2000) || null;
+}
+// What a rewind would do, with line counts as VS Code's "Rewind code" box:
+// "N lines will be removed and M lines will be added across K files".
+function rewindPreview(folder, session, time) {
+  const s = rewindPoint(folder, session, time);
+  if (!s) return { ok: false, error: 'No checkpoint for this message. One is saved each time you send Claude a message in a git project.' };
+  const p = undoPreview(s.id);
+  let added = 0; let removed = 0; const files = [];
+  if (!p.same) {
+    const now = treeOf(s.root);
+    const out = git(s.root, ['diff', '--numstat', '--no-renames', now, s.tree]);
+    for (const l of out ? out.split('\n') : []) { const [a, r, ...f] = l.split('\t'); added += Number(a) || 0; removed += Number(r) || 0; files.push(f.join('\t')); }
+  }
+  return { ok: true, id: s.id, time: s.time, label: s.label, same: !!p.same, added, removed, files };
+}
+
 // ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, findBrowser, headless, repoRoot, unquoted, shot, inWorker };
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, rewindPoint, rewindPreview, findBrowser, headless, repoRoot, unquoted, shot, inWorker };
 
 if (require.main === module && isMainThread) {
   const [cmd, a, b, c] = process.argv.slice(2);
@@ -1013,6 +1042,7 @@ if (require.main === module && isMainThread) {
       case 'changes': print(changes(a)); break;
       case 'putback': print(putBack(a, b)); break;
       case 'keep': print(keepFile(a, b)); break;
+      case 'rewind-preview': print(rewindPreview(a, b, c)); break;
       default: print('usage: node smart.js status|summary|handoff|block|search|export|weekly|danger|snapshot|snapshots|undo-preview|undo ...'); process.exit(2);
     }
   } catch (error) { print({ error: String(error && error.message || error) }); process.exit(1); }

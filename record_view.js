@@ -55,7 +55,7 @@ function recent(file, max, detail) {
         const clean = cleanUserText(words);
         // As Claude's panel: "Interrupted" / "Tool interrupted" (the window player shows it in italics, without a dot).
         if (/^\[Request interrupted/.test(clean)) items.push({ kind: 'note', interrupt: true, text: /for tool use/.test(clean) ? 'Tool interrupted' : 'Interrupted' });
-        else if (clean && !clean.startsWith('<')) items.push({ kind: 'user', text: clean, time: e.timestamp || '' });
+        else if (clean && !clean.startsWith('<')) items.push({ kind: 'user', text: clean, time: e.timestamp || '', uuid: e.uuid || '' });
       }
       for (const b of Array.isArray(content) ? content : []) {
         if (b.type === 'tool_result' && tools.has(b.tool_use_id)) {
@@ -72,7 +72,7 @@ function recent(file, max, detail) {
       }
     } else if (e.type === 'assistant') {
       for (const b of Array.isArray(content) ? content : []) {
-        if (b.type === 'text' && String(b.text || '').trim()) items.push({ kind: 'claude', text: b.text.trim(), time: e.timestamp || '' });
+        if (b.type === 'text' && String(b.text || '').trim()) items.push({ kind: 'claude', text: b.text.trim(), time: e.timestamp || '', uuid: e.uuid || '', mid: (e.message && e.message.id) || e.uuid || '' });
         else if (b.type === 'tool_use') {
           const inp = b.input || {};
           const about = inp.description || (inp.file_path ? leaf(inp.file_path) : '') || inp.pattern || inp.query || inp.url || '';

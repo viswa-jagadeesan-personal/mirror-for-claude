@@ -2,6 +2,15 @@
 rem Mirror for Claude: double-click to set it up (Windows).
 title Mirror for Claude setup
 cd /d "%~dp0"
+rem Opened straight from inside the zip, Windows unpacks only this one file.
+if exist "%~dp0setup.js" goto unzipped
+echo.
+echo   Please unzip first: right-click mirror-for-claude.zip, choose "Extract All",
+echo   then double-click Install.cmd inside the unzipped folder.
+echo.
+pause
+exit /b 1
+:unzipped
 set "NODE=node"
 where node >nul 2>nul
 if errorlevel 1 if exist "%ProgramFiles%\nodejs\node.exe" set "NODE=%ProgramFiles%\nodejs\node.exe"

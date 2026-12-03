@@ -61,7 +61,15 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 It ticks off what it needs (Node.js, Claude Code, an editor), offers a Fix for
 anything missing, sets everything up and opens the best player for your
 computer: the window on Windows, the browser player on macOS and Linux.
-To take it out again: `Uninstall.cmd` / `Uninstall.command`.
+No admin rights needed (only installing Node.js itself may ask). Keep the
+folder where it is: Claude Code uses it. Moved it? Run the installer again.
+To take it out again: `Uninstall.cmd` (Windows), `Uninstall.command` (macOS)
+or `sh Uninstall.command` (Linux).
+
+- **Windows** may ask "Do you want to run this file?" the first time: choose **Run**.
+- **macOS** may say the file "cannot be opened" (it is not from the App Store):
+  open **System Settings > Privacy & Security** and click **Open Anyway**, or
+  open Terminal, type `sh ` and drag `Install.command` into the window, then press Enter.
 
 On your phone: in the player open the menu, choose **Phone** and scan the code.
 
@@ -74,14 +82,16 @@ node setup.js            # set up (node setup.js --check only looks)
 node setup.js --uninstall
 ```
 
-`node install.js` is the engine underneath (for scripts and IT):
-
-Without git (once the repository is public), `npx` runs it straight from GitHub:
+Without the zip or git, `npx` runs it straight from GitHub (it copies the
+player to a `mirror-for-claude` folder in your home folder first, because
+npm's cache is only temporary):
 
 ```sh
 npx -p github:viswa-jagadeesan-personal/mirror-for-claude mirror-for-claude-setup   # set up
-npx github:viswa-jagadeesan-personal/mirror-for-claude                              # open the window player
 ```
+
+`node install.js` is the engine underneath (for scripts and IT); its options
+are in the table below.
 
 `node install.js --check` also says when a newer version is out.
 

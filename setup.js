@@ -131,21 +131,60 @@ function header(title) {
   say();
 }
 
+// A zip unpacked by Windows marks every file "from the internet": each double-click
+// of Start Mirror for Claude.cmd then asks "Are you sure?". Set up means the user
+// trusts this folder, so the mark is taken off (as Properties > Unblock does).
+function unblock() {
+  if (!win) return 0;
+  let n = 0;
+  const skip = new Set(['.git', 'node_modules', 'tools', 'bridge', 'cache', 'attachments', 'meetings', 'reports']);
+  const walk = (dir, depth) => {
+    let list = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!skip.has(e.name) && depth < 4) walk(p, depth + 1); continue; }
+      try { fs.unlinkSync(`${p}:Zone.Identifier`); n++; } catch {}
+    }
+  };
+  walk(folder, 0);
+  return n;
+}
+
+// Run through npx, this copy sits in npm's cache, which npm may empty at any time:
+// Claude Code would then point at files that are gone. Set up from a lasting copy instead.
+function npxCopy() {
+  if (!/[\\/]_npx[\\/]/.test(folder)) return null;
+  const target = path.join(os.homedir(), 'mirror-for-claude');
+  // A git copy of your own there is used as it is, never written over.
+  if (fs.existsSync(path.join(target, '.git'))) { say(`  Using your copy in ${target}`); return target; }
+  say(`  Copying Mirror for Claude to ${target} (npm's cache is only temporary)...`);
+  if (!has('--dry-run')) fs.cpSync(folder, target, { recursive: true, force: true, filter: (src) => !/[\\/](\.git|node_modules)$/.test(src) });
+  return target;
+}
+
 // ---------------------------------------------------------------- the flows
 async function setup() {
   const t0 = Date.now();
+  const moved = npxCopy();
+  if (moved && !has('--dry-run')) {
+    const r = spawnSync(process.execPath, [path.join(moved, 'setup.js'), ...args], { stdio: 'inherit' });
+    return r.status === null ? 1 : r.status;
+  }
   header('setup');
   let items = look();
   draw(items);
   const must = items.filter((i) => i.ok === false && i.id !== 'setup');
   for (const it of must) {
-    if (!it.fix) continue;
+    // --yes, or no one to ask (no keyboard): fix nothing, as promised above. (ask() answers
+    // its default then, so a missing Claude Code used to be installed without asking.)
+    if (!it.fix || !asking) continue;
     const a = await ask(`\n  ${it.what}. ${it.fix.label}? [Y/n] `);
     if (a.startsWith('y')) runFix(it);
   }
   if (items.find((i) => i.id === 'node').ok === false) { say('\n  Install Node.js, then double-click the installer again.'); return 1; }
   say();
   say(`  Setting up${has('--dry-run') ? ' (dry run)' : ''}...`);
+  if (!has('--dry-run')) unblock();
   const passOn = ['--config', configDir, ...['--dry-run', '--no-addon'].filter(has)];
   const r = spawnSync(process.execPath, [path.join(folder, 'install.js'), ...passOn], { encoding: 'utf8', windowsHide: true, timeout: 180000, env: { ...process.env, NO_COLOR: '1' } });
   const out = String(r.stdout || '') + String(r.stderr || '');
@@ -155,8 +194,11 @@ async function setup() {
     return 1;
   }
   const lines = out.split(/\r?\n/).filter((l) => /^\s+✓/.test(l)).map((l) => l.replace(/^\s+✓\s*/, ''));
-  say(`  ${TICK} Added to Claude Code (it keeps your other settings; a backup was saved)`);
-  if (lines.some((l) => /add-on|installed|copied/i.test(l))) say(`  ${TICK} Mirror button added to your editor ${dim('(reload VS Code once: Ctrl+Shift+P, "Reload Window")')}`);
+  if (has('--dry-run')) { say(dim(out.trim().split(/\r?\n/).map((l) => '    ' + l.trim()).join('\n'))); say(`\n  Dry run: nothing was changed.`); return 0; }
+  const backup = lines.some((l) => /^backup of your settings/.test(l));
+  say(`  ${TICK} ${lines.some((l) => /already up to date/.test(l)) ? 'Already connected to Claude Code' : 'Added to Claude Code'} ${dim(`(it keeps your other settings${backup ? '; a backup was saved' : ''})`)}`);
+  if (lines.some((l) => /add-on|installed|copied/i.test(l))) say(`  ${TICK} Mirror button added to your editor ${dim(`(reload VS Code once: ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+Shift+P, "Reload Window")`)}`);
+  say(dim(`  Keep this folder where it is: Claude Code uses it. Moved it? Run the installer again.`));
   say();
   say(`  ${paint('32', 'Ready')} in ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s.`);
   say(`  Open it any time: click ${paint('1', 'Mirror')} at the bottom right of VS Code${win ? '' : ', or run: node mirror_web.js'}.`);
@@ -174,8 +216,12 @@ async function uninstall() {
   if (!a.startsWith('y')) { say('  Nothing changed.'); return 0; }
   const r = spawnSync(process.execPath, [path.join(folder, 'install.js'), '--uninstall', '--config', configDir, ...['--dry-run', '--no-addon'].filter(has)], { encoding: 'utf8', windowsHide: true, timeout: 120000, env: { ...process.env, NO_COLOR: '1' } });
   if (r.status !== 0) { say(`  ${CROSS} ${String(r.stderr || r.stdout).trim().split('\n').pop()}`); return 1; }
-  say(`  ${TICK} Removed from Claude Code (your other settings stay)`);
-  say(`  ${TICK} Mirror button removed from your editor`);
+  const out = String(r.stdout || '');
+  const dry = has('--dry-run') ? dim(' (dry run: nothing changed)') : '';
+  say(`  ${TICK} Removed from Claude Code (your other settings stay)${dry}`);
+  if (/add-on removed|removed .*claude-mini-player/i.test(out)) say(`  ${TICK} Mirror button removed from your editor${dry}`);
+  // The store copy updates itself and is not ours to remove: say where it goes.
+  for (const l of out.split(/\r?\n/)) { const m = /^\s+\S+ (.+?) still has the add-on from the store/.exec(l); if (m) say(`  ${MAYBE} ${m[1]} keeps the Mirror button from its store: remove it in its Extensions view if you like`); }
   say(dim(`\n  This folder was left as it is; delete it if you like:\n  ${folder}`));
   return 0;
 }

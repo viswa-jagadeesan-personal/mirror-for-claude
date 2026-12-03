@@ -12,7 +12,8 @@ if ! command -v node >/dev/null 2>&1; then
     case "$a" in n*|N*) ;; *) brew install node ;; esac
   fi
   if ! command -v node >/dev/null 2>&1; then
-    echo "  Opening the Node.js download page. Install it, then run this again."
+    echo "  Opening the Node.js download page: https://nodejs.org/en/download"
+    echo "  Install it, then run this again."
     (open "https://nodejs.org/en/download" || xdg-open "https://nodejs.org/en/download") >/dev/null 2>&1
     exit 1
   fi

@@ -32,6 +32,10 @@ function findPlayerDir() {
 }
 let playerDir = findPlayerDir();
 let bridgeDir = path.join(playerDir, 'bridge');
+// Is the player really in that folder? (Only the folder is not enough: an empty
+// guess folder made the first click start nothing, with no word why.)
+const playerReady = (dir = playerDir) => fs.existsSync(path.join(dir, 'mirror_web.js'));
+let restartBridge = null;
 const requestFile = () => path.join(bridgeDir, 'request.json');
 const ackFile = () => path.join(bridgeDir, 'ack.json');
 
@@ -368,6 +372,22 @@ function nodePath() {
   const note = readNote();
   return note.node && fs.existsSync(note.node) ? note.node : 'node';
 }
+// Node.js there? Asked only on a click (~50-150 ms). Says so with a download button if not.
+function nodeMissing() {
+  const r = require('child_process').spawnSync(nodePath(), ['-v'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+  if (!r.error && r.status === 0) return false;
+  vscode.window.showErrorMessage('Mirror for Claude needs Node.js 18 or newer (free). Install it, restart VS Code, then click Mirror again.', 'Download Node.js')
+    .then((pick) => { if (pick) vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/en/download')); });
+  return true;
+}
+// A terminal that runs Node itself, with no shell in between: typed into PowerShell
+// (VS Code's usual terminal on Windows) `"node" setup.js` is a syntax error.
+function nodeTerminal(name, script) {
+  if (nodeMissing()) return null;
+  const term = vscode.window.createTerminal({ name, cwd: playerDir, shellPath: nodePath(), shellArgs: [script] });
+  term.show();
+  return term;
+}
 
 // Installed from the store, the add-on is only the button: the player itself
 // is a download. Say so with buttons instead of an error that leads nowhere.
@@ -397,10 +417,7 @@ async function chooseFolder() {
   playerDir = dir;
   bridgeDir = path.join(playerDir, 'bridge');
   // Set up once (hooks, note), in a terminal the user can watch; it ends by offering to open the player.
-  const term = vscode.window.createTerminal({ name: 'Mirror for Claude setup', cwd: dir });
-  term.sendText(`"${nodePath()}" setup.js`);
-  term.show();
-  log('setup: folder chosen ' + dir + ', setup.js started');
+  if (nodeTerminal('Mirror for Claude setup', 'setup.js')) log('setup: folder chosen ' + dir + ', setup.js started');
 }
 
 // ---------------------------------------------------------------- sharing and rating
@@ -477,22 +494,22 @@ async function promoAfterOpen() {
 let lastStart = 0;
 function openPlayer() {
   promoAfterOpen().catch(() => {});
-  const kind = chosenPlayer();
-  if (!fs.existsSync(playerDir)) {
-    askForPlayer();
-    return;
+  if (!playerReady()) {
+    // Set up from the zip while VS Code was open: the installer's note names the folder now.
+    const found = findPlayerDir();
+    if (found !== playerDir && playerReady(found)) { playerDir = found; bridgeDir = path.join(playerDir, 'bridge'); if (restartBridge) restartBridge(); log(`folder found from the installer's note: ${playerDir}`); }
+    else { askForPlayer(); return; }
   }
+  const kind = chosenPlayer();
   if (kind === 'terminal') {
-    const term = vscode.window.createTerminal({ name: 'Mirror for Claude', cwd: playerDir });
-    term.sendText(`"${nodePath()}" mirror.js`);
-    term.show();
-    log('open: terminal player started in a VS Code terminal');
+    if (nodeTerminal('Mirror for Claude', 'mirror.js')) log('open: terminal player started in a VS Code terminal');
     return;
   }
   if (kind === 'web') {
     // mirror_web.js reuses a copy that is already running and only shows it.
     const child = spawn(nodePath(), [path.join(playerDir, 'mirror_web.js')], { cwd: playerDir, detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', (error) => vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${error.message}. Is Node.js installed?`));
+    // No Node.js: the same plain message with a download button (asked only now, so clicks stay fast).
+    child.on('error', (error) => { if (!nodeMissing()) vscode.window.showErrorMessage(`Could not open Mirror for Claude: ${error.message}`); });
     child.unref();
     log('open: window player for any system (mirror_web.js) asked to show');
     return;
@@ -560,9 +577,8 @@ function activate(context) {
   const warm = setTimeout(startKeyHelper, 3000); if (warm.unref) warm.unref();
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.open', openPlayer));
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.openTerminal', () => {
-    const term = vscode.window.createTerminal({ name: 'Mirror for Claude', cwd: playerDir });
-    term.sendText(`"${nodePath()}" mirror.js`);
-    term.show();
+    if (!playerReady()) { askForPlayer(); return; }
+    nodeTerminal('Mirror for Claude', 'mirror.js');
   }));
   extContext = context;
   context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.chooseFolder', chooseFolder));
@@ -590,7 +606,8 @@ function activate(context) {
   let watcher = null;
   let timer = null;
   const startBridge = () => {
-    try { fs.mkdirSync(bridgeDir, { recursive: true }); } catch {}
+    // Only inside a real player: an empty guess folder must not be made (the first click then took it for the player).
+    if (playerReady()) try { fs.mkdirSync(bridgeDir, { recursive: true }); } catch {}
     if (timer) clearInterval(timer);
     timer = setInterval(() => {
       checkForRequest().catch(() => {});
@@ -607,6 +624,7 @@ function activate(context) {
     }
   };
   startBridge();
+  restartBridge = startBridge;
   log(`add-on ${context.extension.packageJSON.version} started (${process.platform}, folder ${playerDir})`);
   context.subscriptions.push({ dispose: () => { clearInterval(timer); if (watcher) watcher.close(); } });
   // The folder setting can change while VS Code runs.

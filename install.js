@@ -279,6 +279,8 @@ function uninstallAddon() {
       if (!dryRun) fs.rmSync(path.join(ed.dir, old), { recursive: true, force: true });
       say(`  ${OK} removed ${path.join(ed.dir, old)}`);
     }
+    // Installed from the store: the editor's own to remove (its Extensions view).
+    if (storeAddons(ed.dir).length) say(`  ${WARN} ${ed.name} still has the add-on from the store; remove it in the editor's Extensions view if you like`);
   }
 }
 

@@ -76,7 +76,9 @@ function look() {
     why: 'Optional: with VS Code you get the Mirror button and can type to Claude from the player. Without it, the player still shows everything.',
     fix: { label: 'Open the VS Code download page', url: 'https://code.visualstudio.com/download' },
   });
-  items.push({ id: 'chats', ok: records ? true : 'warn', what: records ?'Claude chats found' : 'No Claude chats yet', why: 'Start one chat with Claude Code; it shows in the player at once. Until then the player plays a sample chat.', fix: null });
+  // An empty projects folder (Claude Code installed, no chat yet) is not "chats found".
+  const chats = records && (() => { try { return fs.readdirSync(path.join(configDir, 'projects'), { withFileTypes: true }).some((d) => d.isDirectory() && fs.readdirSync(path.join(configDir, 'projects', d.name)).some((f) => f.endsWith('.jsonl'))); } catch { return false; } })();
+  items.push({ id: 'chats', ok: chats ? true : 'warn', what: chats ? 'Claude chats found' : 'No Claude chats yet', why: 'Start one chat with Claude Code; it shows in the player at once. Until then the player plays a sample chat.', fix: null });
   // Set up already? (the engine's own check, quiet)
   const chk = spawnSync(process.execPath, [path.join(folder, 'install.js'), '--check', '--config', configDir], { encoding: 'utf8', windowsHide: true, timeout: 60000, env: { ...process.env, NO_COLOR: '1', MIRROR_NO_UPDATE_CHECK: '1' } });
   const problems = String(chk.stdout || '').split(/\r?\n/).filter((l) => /^\s+✗/.test(l)).map((l) => l.replace(/^\s+✗\s*/, ''));
@@ -203,7 +205,9 @@ async function setup() {
   say(dim(`  Keep this folder where it is: Claude Code uses it. Moved it? Run the installer again.`));
   say();
   say(`  ${paint('32', 'Ready')} in ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s.`);
-  say(`  Open it any time: click ${paint('1', 'Mirror')} at the bottom right of VS Code${win ? '' : ', or run: node mirror_web.js'}.`);
+  // No editor (a Linux server, a Mac without VS Code): there is no Mirror button to click.
+  if (items.find((i) => i.id === 'editor').ok === true) say(`  Open it any time: click ${paint('1', 'Mirror')} at the bottom right of VS Code${win ? '' : ', or run: node mirror_web.js'}.`);
+  else say(`  Open it any time: run ${paint('1', 'node mirror_web.js')} (a window) or ${paint('1', 'node mirror.js')} (in this terminal).`);
   say(`  On your phone: in the player open the menu, then ${paint('1', 'Phone')}, and scan the code.`);
   if (!has('--no-open') && asking) {
     const a = await ask(`\n  Open Mirror for Claude now? [Y/n] `);

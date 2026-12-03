@@ -315,9 +315,14 @@ function uninstall() {
   const removed = removeOurHooks(settings);
   if (removed) { saveSettings(settings, raw); say(`  ${OK} ${removed} hook(s) removed from ${settingsFile}`); } else say(`  ${OK} no player hooks in ${settingsFile}`);
   if (fs.existsSync(noteFile)) { if (!dryRun) fs.unlinkSync(noteFile); say(`  ${OK} removed ${noteFile}`); }
-  // The editors' add-ons belong to the user, not to one Claude folder: a test with a throwaway folder must not remove the real add-on.
-  const customDir = configDir !== path.resolve(path.join(os.homedir(), '.claude'));
-  if (customDir && !has('--addon')) say(`  ${WARN} add-on left in place (another Claude folder was chosen); add --addon to remove it too`);
+  // The editors' add-ons serve every Claude folder: while another one still has the player set up
+  // (its mirror-for-claude.json note: ~/.claude, or CLAUDE_CONFIG_DIR when --config chose another),
+  // taking out a second or test setup must not remove the add-on the main one uses. When no other
+  // setup is left (the user's own CLAUDE_CONFIG_DIR folder being taken out, say), it goes too.
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const others = [path.join(os.homedir(), '.claude'), process.env.CLAUDE_CONFIG_DIR].filter(Boolean).map((d) => path.resolve(d)).filter((d) => !same(d, configDir));
+  const stillUsed = others.find((d) => fs.existsSync(path.join(d, 'mirror-for-claude.json')));
+  if (stillUsed && !has('--addon')) say(`  ${WARN} add-on left in place (the player is still set up for ${stillUsed}); add --addon to remove it too`);
   else if (!has('--no-addon')) uninstallAddon();
   say('Done. The player\'s folder itself was left as it is; delete it if you want.');
 }

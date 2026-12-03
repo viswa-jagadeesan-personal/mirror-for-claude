@@ -21,7 +21,10 @@ const extDir = path.join(tmp, 'editor', 'extensions');
 fs.mkdirSync(path.dirname(extDir), { recursive: true });
 fs.mkdirSync(path.join(config, 'projects'), { recursive: true });
 const settingsFile = path.join(config, 'settings.json');
-const env = { ...process.env, NO_COLOR: '1', MIRROR_EDITORS: `Test Editor==${extDir}` };
+// A made-up home too: the real ~/.claude (its player note) must not decide what a test uninstall does.
+const home = path.join(tmp, 'home'); fs.mkdirSync(home, { recursive: true });
+const env = { ...process.env, NO_COLOR: '1', MIRROR_EDITORS: `Test Editor==${extDir}`, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
 const run = (...a) => spawnSync(process.execPath, [installer, '--config', config, ...a], { encoding: 'utf8', env, timeout: 60000 });
 const read = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
 const backups = () => fs.readdirSync(config).filter((n) => n.startsWith('settings.json.mirror-backup-'));
@@ -140,6 +143,21 @@ try {
   check('uninstall removes the note and the add-on', !fs.existsSync(path.join(config, 'mirror-for-claude.json')) && !fs.existsSync(copied));
   r = run('--uninstall');
   check('second uninstall is harmless', r.status === 0 && /no player hooks/.test(r.stdout), r.stdout);
+
+  // ---- the add-on serves every Claude folder: a second setup taken out leaves it while another still uses it
+  const mainNote = path.join(home, '.claude', 'mirror-for-claude.json');
+  fs.mkdirSync(path.dirname(mainNote), { recursive: true }); fs.writeFileSync(mainNote, '{}');
+  run(); r = run('--uninstall');
+  check('uninstall of a second setup leaves the add-on while ~/.claude still has the player', r.status === 0 && fs.existsSync(copied) && /add-on left in place/.test(r.stdout), r.stdout);
+  r = run('--uninstall', '--addon');
+  check('--addon removes it anyway', r.status === 0 && !fs.existsSync(copied), r.stdout);
+  fs.unlinkSync(mainNote);
+  // The user's own setup lives in CLAUDE_CONFIG_DIR (no ~/.claude setup): its uninstall removes the add-on.
+  const own = { ...env, CLAUDE_CONFIG_DIR: config };
+  spawnSync(process.execPath, [installer], { encoding: 'utf8', env: own, timeout: 60000 });
+  check('install through CLAUDE_CONFIG_DIR copies the add-on', fs.existsSync(copied));
+  r = spawnSync(process.execPath, [installer, '--uninstall'], { encoding: 'utf8', env: own, timeout: 60000 });
+  check('uninstall of your own CLAUDE_CONFIG_DIR setup removes the add-on too', r.status === 0 && !fs.existsSync(copied) && !fs.existsSync(path.join(config, 'mirror-for-claude.json')), r.stdout);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

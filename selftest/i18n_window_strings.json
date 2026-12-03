@@ -944,5 +944,11 @@
  "x hide",
  "Node.js was not found, so it cannot update.",
  "The update took too long and was stopped.",
- "This copy has changes of its own, so it was not updated. Save or undo them, then try again."
+ "This copy has changes of its own, so it was not updated. Save or undo them, then try again.",
+ "No chat.",
+ "The VS Code add-on is not running. Run node install.js, then reload VS Code.",
+ "VS Code did not answer in time.",
+ "That message is not in the chat any more.",
+ "Unknown chat",
+ "Unknown reply"
 ]

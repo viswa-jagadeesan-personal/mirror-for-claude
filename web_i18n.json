@@ -1344,7 +1344,12 @@
   "x hide": "x ocultar",
   "Node.js was not found, so it cannot update.": "No se encontró Node.js, así que no se puede actualizar.",
   "The update took too long and was stopped.": "La actualización tardó demasiado y se detuvo.",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Esta copia tiene cambios propios, así que no se actualizó. Guárdalos o deshazlos y vuelve a intentarlo."
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Esta copia tiene cambios propios, así que no se actualizó. Guárdalos o deshazlos y vuelve a intentarlo.",
+  "No chat.": "No hay chat.",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "El complemento de VS Code no está en marcha. Ejecuta node install.js y vuelve a cargar VS Code.",
+  "That message is not in the chat any more.": "Ese mensaje ya no está en el chat.",
+  "Unknown chat": "Chat desconocido",
+  "Unknown reply": "Respuesta desconocida"
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2691,7 +2696,12 @@
   "x hide": "x ocultar",
   "Node.js was not found, so it cannot update.": "O Node.js não foi encontrado, então não dá para atualizar.",
   "The update took too long and was stopped.": "A atualização demorou demais e foi interrompida.",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Esta cópia tem alterações próprias, então não foi atualizada. Salve ou desfaça-as e tente de novo."
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Esta cópia tem alterações próprias, então não foi atualizada. Salve ou desfaça-as e tente de novo.",
+  "No chat.": "Nenhum chat.",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "O complemento do VS Code não está em execução. Execute node install.js e recarregue o VS Code.",
+  "That message is not in the chat any more.": "Essa mensagem não está mais no chat.",
+  "Unknown chat": "Chat desconhecido",
+  "Unknown reply": "Resposta desconhecida"
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -4038,7 +4048,12 @@
   "x hide": "x masquer",
   "Node.js was not found, so it cannot update.": "Node.js est introuvable, la mise à jour est impossible.",
   "The update took too long and was stopped.": "La mise à jour a pris trop de temps et a été arrêtée.",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Cette copie a ses propres modifications, elle n'a donc pas été mise à jour. Enregistrez-les ou annulez-les, puis réessayez."
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Cette copie a ses propres modifications, elle n'a donc pas été mise à jour. Enregistrez-les ou annulez-les, puis réessayez.",
+  "No chat.": "Aucune discussion.",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "Le module VS Code ne tourne pas. Lancez node install.js, puis rechargez VS Code.",
+  "That message is not in the chat any more.": "Ce message n'est plus dans la discussion.",
+  "Unknown chat": "Discussion inconnue",
+  "Unknown reply": "Réponse inconnue"
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5385,7 +5400,12 @@
   "x hide": "x ausblenden",
   "Node.js was not found, so it cannot update.": "Node.js wurde nicht gefunden, daher geht kein Update.",
   "The update took too long and was stopped.": "Das Update hat zu lange gedauert und wurde gestoppt.",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Diese Kopie hat eigene Änderungen und wurde deshalb nicht aktualisiert. Sichere oder verwirf sie und versuche es noch einmal."
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "Diese Kopie hat eigene Änderungen und wurde deshalb nicht aktualisiert. Sichere oder verwirf sie und versuche es noch einmal.",
+  "No chat.": "Kein Chat.",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "Das VS-Code-Add-on läuft nicht. Führen Sie node install.js aus und laden Sie VS Code neu.",
+  "That message is not in the chat any more.": "Diese Nachricht ist nicht mehr im Chat.",
+  "Unknown chat": "Unbekannter Chat",
+  "Unknown reply": "Unbekannte Antwort"
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6732,7 +6752,12 @@
   "x hide": "x 隠す",
   "Node.js was not found, so it cannot update.": "Node.js が見つからないため、更新できません。",
   "The update took too long and was stopped.": "更新に時間がかかりすぎたため、停止しました。",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "このコピーには独自の変更があるため、更新しませんでした。変更を保存するか元に戻してから、もう一度お試しください。"
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "このコピーには独自の変更があるため、更新しませんでした。変更を保存するか元に戻してから、もう一度お試しください。",
+  "No chat.": "チャットがありません。",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code のアドオンが動いていません。node install.js を実行してから VS Code を再読み込みしてください。",
+  "That message is not in the chat any more.": "そのメッセージはもうチャットにありません。",
+  "Unknown chat": "不明なチャット",
+  "Unknown reply": "不明な応答"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -8079,7 +8104,12 @@
   "x hide": "x 隐藏",
   "Node.js was not found, so it cannot update.": "找不到 Node.js，无法更新。",
   "The update took too long and was stopped.": "更新用时太长，已停止。",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "这个副本有自己的更改，所以没有更新。请保存或撤销这些更改后再试。"
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "这个副本有自己的更改，所以没有更新。请保存或撤销这些更改后再试。",
+  "No chat.": "没有聊天。",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code 插件没有运行。请运行 node install.js，然后重新加载 VS Code。",
+  "That message is not in the chat any more.": "该消息已不在聊天中。",
+  "Unknown chat": "未知的聊天",
+  "Unknown reply": "未知的回复"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -9426,7 +9456,12 @@
   "x hide": "x छिपाएँ",
   "Node.js was not found, so it cannot update.": "Node.js नहीं मिला, इसलिए अपडेट नहीं हो सकता।",
   "The update took too long and was stopped.": "अपडेट में बहुत समय लगा, इसलिए रोक दिया गया।",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "इस कॉपी में अपने बदलाव हैं, इसलिए यह अपडेट नहीं हुई। उन्हें सहेजें या वापस लें, फिर दोबारा कोशिश करें।"
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "इस कॉपी में अपने बदलाव हैं, इसलिए यह अपडेट नहीं हुई। उन्हें सहेजें या वापस लें, फिर दोबारा कोशिश करें।",
+  "No chat.": "कोई चैट नहीं।",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code ऐड-ऑन नहीं चल रहा है। node install.js चलाएँ, फिर VS Code को दोबारा लोड करें।",
+  "That message is not in the chat any more.": "वह संदेश अब चैट में नहीं है।",
+  "Unknown chat": "अज्ञात चैट",
+  "Unknown reply": "अज्ञात जवाब"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10773,6 +10808,11 @@
   "x hide": "x إخفاء",
   "Node.js was not found, so it cannot update.": "لم يتم العثور على Node.js، لذا لا يمكن التحديث.",
   "The update took too long and was stopped.": "استغرق التحديث وقتًا طويلًا فتم إيقافه.",
-  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "هذه النسخة فيها تغييرات خاصة بها، لذا لم يتم تحديثها. احفظها أو تراجع عنها ثم حاول مرة أخرى."
+  "This copy has changes of its own, so it was not updated. Save or undo them, then try again.": "هذه النسخة فيها تغييرات خاصة بها، لذا لم يتم تحديثها. احفظها أو تراجع عنها ثم حاول مرة أخرى.",
+  "No chat.": "لا توجد محادثة.",
+  "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "إضافة VS Code لا تعمل. شغّل node install.js ثم أعد تحميل VS Code.",
+  "That message is not in the chat any more.": "لم تعد هذه الرسالة في المحادثة.",
+  "Unknown chat": "محادثة غير معروفة",
+  "Unknown reply": "رد غير معروف"
  }
 }

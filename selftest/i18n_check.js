@@ -10,7 +10,7 @@ const keys = [...new Set(JSON.parse(fs.readFileSync(path.join(__dirname, 'i18n_w
 let checks = 0; let fails = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { fails++; console.log(`FAIL  ${name}${detail !== undefined ? '   -> ' + String(detail).slice(0, 500) : ''}`); } };
 const holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join(' ');
-const KEY_HINTS = { 'q quit  t tiny  c chats  s sound': ['q', 't', 'c', 's'], 'q quit  t tiny  s sound': ['q', 't', 's'], 'a allow  A always  d deny': ['a', 'A', 'd'], '(c shows them)': ['c'], '(t for the full view)': ['t'], 'n: follow newest': ['n'], 'Chats minimized (c shows them)': ['c'] };
+const KEY_HINTS = { 'q quit  t tiny  c chats  s sound': ['q', 't', 'c', 's'], 'q quit  t tiny  s sound': ['q', 't', 's'], 'a allow  A always  d deny': ['a', 'A', 'd'], '(c shows them)': ['c'], '(t for the full view)': ['t'], 'n: follow newest': ['n'], 'Chats minimized (c shows them)': ['c'], 'U update  x hide': ['U', 'x'], 'x hide': ['x'] };
 const langs = Object.keys(words);
 check('nine languages (English is the key)', langs.length === 8, langs.join(','));
 for (const l of langs) {

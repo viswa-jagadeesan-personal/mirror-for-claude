@@ -927,5 +927,22 @@
  "Couldn’t rewind: no checkpoint for this message",
  "No checkpoint for this message. One is saved each time you send Claude a message in a git project.",
  "That checkpoint changed. Try again.",
- "No project for this chat."
+ "No project for this chat.",
+ "Mirror for Claude {v} is out",
+ "Update",
+ "Updating...",
+ "Updated to {v}. Restart the player to use it.",
+ "Restart",
+ "Restarting...",
+ "Hide until the next version",
+ "Type this in Claude Code: {x}",
+ "Check for updates",
+ "The player did not start again. Start it again yourself.",
+ "Updates work only on the computer itself.",
+ "Press q, then start it again: node mirror.js",
+ "U update  x hide",
+ "x hide",
+ "Node.js was not found, so it cannot update.",
+ "The update took too long and was stopped.",
+ "This copy has changes of its own, so it was not updated. Save or undo them, then try again."
 ]

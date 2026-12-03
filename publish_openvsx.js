@@ -42,7 +42,12 @@ try {
   pkg.homepage = top.homepage;
   pkg.bugs = { url: 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/issues' };
   fs.writeFileSync(path.join(work, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
-  fs.copyFileSync(path.join(root, 'README.md'), path.join(work, 'README.md'));
+  // The packer rewrites relative markdown links and pictures, not HTML <a href="...">;
+  // on the store page those (CONTRIBUTING.md, LICENSE) led nowhere.
+  const blob = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/HEAD/';
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
+    .replace(/href="(?![a-z]+:|#|\/)([^"]+)"/gi, (m, rel) => `href="${blob}${rel}"`);
+  fs.writeFileSync(path.join(work, 'README.md'), readme);
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(work, 'LICENSE'));
 
   // 2. Package with Microsoft's own packer (relative readme pictures become GitHub links).

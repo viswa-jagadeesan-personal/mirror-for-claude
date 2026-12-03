@@ -369,11 +369,45 @@ function nodePath() {
   return note.node && fs.existsSync(note.node) ? note.node : 'node';
 }
 
+// Installed from the store, the add-on is only the button: the player itself
+// is a download. Say so with buttons instead of an error that leads nowhere.
+const SITE = 'https://viswa-jagadeesan-personal.github.io/mirror-for-claude/';
+const ZIP = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip';
+async function askForPlayer() {
+  const pick = await vscode.window.showInformationMessage(
+    'Mirror for Claude: one more step. This button opens the player, which is a small free download. Download it, unzip it, then choose its folder here.',
+    'Download', 'Choose folder', 'How to set up');
+  if (pick === 'Download') vscode.env.openExternal(vscode.Uri.parse(ZIP));
+  else if (pick === 'How to set up') vscode.env.openExternal(vscode.Uri.parse(SITE));
+  else if (pick === 'Choose folder') chooseFolder();
+}
+async function chooseFolder() {
+  const got = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use this folder' });
+  if (!got || !got.length) return;
+  let dir = got[0].fsPath;
+  // The zip unpacks into a folder of the same name: accept either level.
+  if (!fs.existsSync(path.join(dir, 'mirror_web.js')) && fs.existsSync(path.join(dir, 'mirror-for-claude', 'mirror_web.js'))) dir = path.join(dir, 'mirror-for-claude');
+  if (!fs.existsSync(path.join(dir, 'mirror_web.js'))) {
+    const again = await vscode.window.showWarningMessage(`Mirror for Claude: no player in ${dir}. Choose the unzipped mirror-for-claude folder.`, 'Choose folder', 'Download');
+    if (again === 'Choose folder') chooseFolder();
+    else if (again === 'Download') vscode.env.openExternal(vscode.Uri.parse(ZIP));
+    return;
+  }
+  await settings().update('folder', dir, vscode.ConfigurationTarget.Global);
+  playerDir = dir;
+  bridgeDir = path.join(playerDir, 'bridge');
+  // Set up once (hooks, note), in a terminal the user can watch; it ends by offering to open the player.
+  const term = vscode.window.createTerminal({ name: 'Mirror for Claude setup', cwd: dir });
+  term.sendText(`"${nodePath()}" setup.js`);
+  term.show();
+  log('setup: folder chosen ' + dir + ', setup.js started');
+}
+
 let lastStart = 0;
 function openPlayer() {
   const kind = chosenPlayer();
   if (!fs.existsSync(playerDir)) {
-    vscode.window.showErrorMessage(`Mirror for Claude: folder not found (${playerDir}). Run "node install.js" in the player's folder.`);
+    askForPlayer();
     return;
   }
   if (kind === 'terminal') {
@@ -445,6 +479,10 @@ function warmPlayer() {
 }
 
 function activate(context) {
+  // Both the installer's copy (local.*) and the store copy installed: the store
+  // one wins, else both register the same commands (error) and show two buttons.
+  const selfId = String((context.extension && context.extension.id) || '').toLowerCase();
+  if (selfId.startsWith('local.') && vscode.extensions && vscode.extensions.getExtension('viswa-jagadeesan.claude-mini-player')) { log('the store copy of the add-on is installed too; this copy stays idle'); return; }
   const warmP = setTimeout(warmPlayer, 1500); if (warmP.unref) warmP.unref();
   // The key helper is ready before the first message from a phone or window player.
   const warm = setTimeout(startKeyHelper, 3000); if (warm.unref) warm.unref();

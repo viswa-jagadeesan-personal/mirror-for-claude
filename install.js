@@ -228,12 +228,19 @@ function runCli(cli, cliArgs) {
 function installedAddons(dir) {
   try { return fs.readdirSync(dir).filter((n) => n.toLowerCase().startsWith(`${addonId.toLowerCase()}-`)); } catch { return []; }
 }
+// The same add-on from the VS Code Marketplace / Open VSX (it updates itself).
+const storeId = 'viswa-jagadeesan.claude-mini-player';
+function storeAddons(dir) {
+  try { return fs.readdirSync(dir).filter((n) => n.toLowerCase().startsWith(`${storeId}-`)); } catch { return []; }
+}
 function installAddon(vsix) {
   let done = 0;
   for (const ed of editors()) {
     const cli = findCli(ed.cli);
     const present = ed.dir && fs.existsSync(path.dirname(ed.dir));
     if (!cli && !present) continue;
+    // A second copy would register the same commands twice (error, two buttons).
+    if (storeAddons(ed.dir).length) { say(`  ${OK} ${ed.name} already has the add-on from the store; kept that one`); done++; continue; }
     if (cli) {
       if (dryRun) { say(`  - would install the add-on into ${ed.name} with ${cli}`); done++; continue; }
       const r = runCli(cli, ['--install-extension', vsix, '--force']);
@@ -369,6 +376,7 @@ function check() {
   let anyEditor = false;
   for (const ed of editors()) {
     const found = installedAddons(ed.dir);
+    if (storeAddons(ed.dir).length) { anyEditor = true; line(true, `${ed.name} add-on from the store (updates itself)`); continue; }
     if (!found.length) continue;
     anyEditor = true;
     const num = (s) => s.split('.').map((x) => Number(x) || 0);

@@ -1,0 +1,19 @@
+{
+  "name": "mirror-for-claude",
+  "owner": { "name": "Viswa Jagadeesan", "url": "https://github.com/viswa-jagadeesan-personal" },
+  "metadata": { "description": "Mirror for Claude (beta): watch and answer every Claude Code chat from a mini window, browser, terminal or phone." },
+  "plugins": [
+    {
+      "name": "mirror-for-claude",
+      "source": "./",
+      "description": "See every Claude Code chat live; Allow/Deny commands and answer questions from a mini window, browser, terminal or phone. Usage bar, alerts, danger guard, undo.",
+      "version": "1.5.0",
+      "author": { "name": "Viswa Jagadeesan" },
+      "homepage": "https://viswa-jagadeesan-personal.github.io/mirror-for-claude/",
+      "repository": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "category": "productivity",
+      "keywords": ["monitor", "approvals", "notifications", "phone", "dashboard"]
+    }
+  ]
+}

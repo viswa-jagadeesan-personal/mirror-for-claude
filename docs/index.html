@@ -136,6 +136,7 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); letter-spacing: -.025em; line-height: 
 .panel[hidden] { display: none; }
 .panel ol { margin: 0 0 18px; padding-left: 20px; color: var(--dim); }
 .panel ol b { color: var(--text); }
+.panel ol code { font: 13px var(--mono); color: var(--text); background: #0f0f10; padding: 1px 5px; border-radius: 4px; }
 .code { position: relative; background: #0f0f10; border: 1px solid var(--line); border-radius: 10px; padding: 16px 52px 16px 18px; font: 14px/1.7 var(--mono); color: #d7d7d7; overflow-x: auto; white-space: pre; }
 .code .c { color: var(--faint); }
 .copy { position: absolute; top: 9px; right: 9px; background: var(--card); border: 1px solid var(--line); color: var(--dim); border-radius: 7px; padding: 5px 9px; font: 12px var(--sans); cursor: pointer; }
@@ -335,13 +336,13 @@ cd mirror-for-claude
 node install.js      <span class="c"># or double-click Install.cmd</span></div>
     </div>
     <div class="panel" id="p-mac" role="tabpanel" hidden>
-      <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip">Download the ZIP</a> and unzip it, or clone it.</li><li>Double-click <b>Install.command</b>.</li><li>The browser player opens in its own app window.</li></ol>
+      <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip">Download the ZIP</a> and unzip it, or clone it.</li><li>Double-click <b>Install.command</b>. If macOS says it “cannot be opened” (it is not from the App Store), open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>, or type <code>sh&nbsp;</code> in Terminal, drag <b>Install.command</b> into the window and press Enter.</li><li>The browser player opens in its own app window.</li></ol>
       <div class="code"><button class="copy">Copy</button>git clone https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git
 cd mirror-for-claude
 node install.js && npm start</div>
     </div>
     <div class="panel" id="p-linux" role="tabpanel" hidden>
-      <ol><li>Clone the repo.</li><li>Run <b>./install.sh</b>.</li><li>Open the browser player, or the terminal player for SSH and servers.</li></ol>
+      <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip">Download the ZIP</a> and unzip it (<code>unzip mirror-for-claude.zip</code>), or clone it.</li><li>In that folder run <b>./install.sh</b> (or <code>sh install.sh</code> if the unzip lost its run permission).</li><li>Open the browser player, or the terminal player for SSH and servers.</li></ol>
       <div class="code"><button class="copy">Copy</button>git clone https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git
 cd mirror-for-claude
 ./install.sh

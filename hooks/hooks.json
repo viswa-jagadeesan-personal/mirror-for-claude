@@ -1,0 +1,21 @@
+{
+  "description": "Mirror for Claude: shows Allow/Deny requests and Claude's questions in the Mirror window, browser or phone while one is open; says nothing when none is open.",
+  "hooks": {
+    "PermissionRequest": [
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" question_hook.js", "timeout": 3600 }] },
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" permission_hook.js", "timeout": 3600 }] }
+    ],
+    "PreCompact": [
+      { "matcher": "", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" compact_hook.js", "timeout": 10 }] }
+    ],
+    "StopFailure": [
+      { "matcher": "", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" failure_hook.js", "timeout": 15 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" guard_hook.js", "timeout": 15 }] }
+    ],
+    "UserPromptSubmit": [
+      { "matcher": "", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin_hook.js\" snapshot_hook.js", "timeout": 10 }] }
+    ]
+  }
+}

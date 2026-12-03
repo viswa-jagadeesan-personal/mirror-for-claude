@@ -23,7 +23,7 @@ fs.mkdirSync(path.join(projects, 'C--demo-site'), { recursive: true }); fs.mkdir
 const settingsFile = path.join(work, 'settings.json');
 fs.writeFileSync(settingsFile, JSON.stringify({ foreign: 'keep me', prompts: ['Continue', 'Run the tests'] }));
 const at = (min) => new Date(Date.now() - min * 60000).toISOString();
-const U = (text, m) => ({ type: 'user', timestamp: at(m), cwd: work, entrypoint: 'claude-vscode', permissionMode: 'auto', message: { role: 'user', content: text } });
+const U = (text, m) => ({ type: 'user', uuid: `00000000-0000-4000-8000-${String(1e11 + m)}`, timestamp: at(m), cwd: work, entrypoint: 'claude-vscode', permissionMode: 'auto', message: { role: 'user', content: text } });
 const A = (m, stop, content) => ({ type: 'assistant', timestamp: at(m), cwd: work, message: { model: 'claude-opus-5-5', stop_reason: stop, usage: { input_tokens: 2000, output_tokens: 300 }, content } });
 const R = (id, m, text) => ({ type: 'user', timestamp: at(m), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
 const longOut = Array.from({ length: 30 }, (_, i) => `line ${i + 1} of the test output`).join('\n');
@@ -197,6 +197,9 @@ const REACH = String(async function reach(cat, view) {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 }); await sleep(300);
   check('F1: keyboard shortcuts sheet with every browser shortcut of the list; F1 again closes it', await run(`!!$('kgrid') && $('kgrid').querySelectorAll('kbd').length === ${catalog.shortcuts.filter((s) => s.in.includes('web')).length}`) && await (async () => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F1', code: 'F1', windowsVirtualKeyCode: 112 }); await sleep(200); return run(`!$('sheet').classList.contains('on')`); })());
+  // The round arrow on a message of yours: the same three items as Claude's panel in VS Code 2.1.335.
+  const msgMenu = await run(`(async () => { const b = document.querySelector('[data-rewind]'); if (!b) return 'no arrow'; b.click(); await new Promise((r) => setTimeout(r, 150)); const m = [...document.querySelectorAll('.menu [data-menu]')].map((x) => x.textContent).join('|'); closeMenus(); return m; })()`);
+  check('Message actions: Fork session from here, Rewind code to here, Fork session and rewind code', msgMenu === 'Fork session from here|Rewind code to here|Fork session and rewind code', msgMenu);
   // Undo bar instead of Yes / No: runs after the time, Undo stops it.
   await run(`window.__u = 0; undoBar('Putting back a.txt', () => { window.__u++; }, 1)`);
   const ubar = await run(`$('undoBar').classList.contains('on') && /Putting back a\\.txt/.test($('undoText').textContent)`);

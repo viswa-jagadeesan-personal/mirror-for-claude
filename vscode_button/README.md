@@ -32,11 +32,13 @@ One **Mirror** button in the status bar. Zero dependencies. Everything stays on 
 
 ---
 
-## 🆕 New in the player 1.5.0
+## 🆕 New in the player 1.5.2
 
 - **Looks like Claude Code in VS Code**: the three-dot working line with Claude's words, "Thought for Ns", the effort beside the model, the mode names, the permission box as numbered options, your prompt pinned at the top, day separators and reply times.
-- **A header like Claude's panel**: lines changed in the chat (+N -M, click to review), **Bookmarks** shared with VS Code's own bookmarks, **Session history** and a new-chat button. Rewind code to a message (it asks first).
-- **Faster**: heavy actions run in the background, so the player never freezes; quick replies fold away with an arrow.
+- **A header like Claude's panel**: lines changed in the chat (+N -M, click to review), **Bookmarks** shared with VS Code's own bookmarks, **Session history** and a new-chat button. The line counter shows the same numbers as Claude's panel.
+- **Rewind and fork from any of your messages**, as in VS Code: **Rewind code to here** uses Claude Code's own checkpoints and shows what would change before you confirm; **Fork session from here** opens a new Claude Code chat in this panel with your message back in the box. Forking needs this add-on 0.3.7: after it updates, run **Reload Window** once.
+- **Update notice**: the player says when a newer version is out and updates itself the way you installed it.
+- **Faster**: PDF export in about 0.3 s, heavy actions in the background so the player never freezes; quick replies fold away with an arrow.
 
 To get it, download the new ZIP and run the installer again (or `git pull` and `node install.js`). [All changes](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/HEAD/CHANGELOG.md).
 

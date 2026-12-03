@@ -418,7 +418,7 @@ try {
           <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
             <Image x:Name="LogoMark" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Mirror for Claude"/>
             <Border x:Name="BetaTag" Background="#FFD97757" CornerRadius="3" Padding="4,0,4,1" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Beta: please report problems on GitHub">
-              <TextBlock Text="BETA" Foreground="#FF252526" FontSize="9" FontWeight="SemiBold"/>
+              <TextBlock x:Name="LangSkip" Text="BETA" Foreground="#FF252526" FontSize="9" FontWeight="SemiBold"/>
             </Border>
           </StackPanel>
           <TextBlock x:Name="TitleText" Grid.Column="1" Text="Waiting for Claude" Foreground="#FFCCCCCC" FontSize="13"

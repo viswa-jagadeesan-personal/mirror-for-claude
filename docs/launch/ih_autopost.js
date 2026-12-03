@@ -4,6 +4,11 @@
 // Chrome through remote debugging, in a background tab it closes again. After a
 // successful post it tells the phone (ntfy topic from the mini player settings) and
 // removes its scheduled task. Log: docs/launch/ih_autopost.log (git-ignored).
+//
+// It uses its OWN Chrome with a dedicated profile (docs/launch/ih_profile), NOT the
+// user's everyday Chrome: attaching to the main profile makes Chrome 136+ show an
+// "Allow remote debugging?" consent box, which must never be auto-clicked. Sign in to
+// Indie Hackers once in this profile (node ih_autopost.js --signin) and it persists.
 // node ih_autopost.js          check and post if allowed
 // node ih_autopost.js --check  only say whether posting is open
 const fs = require('fs');

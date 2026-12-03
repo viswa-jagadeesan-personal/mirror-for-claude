@@ -63,7 +63,9 @@ check('setup twice: helpers listed once', Object.values(s.hooks).flat().filter((
 // ---- remove
 r = spawnSync(process.execPath, [setup, '--config', config, '--uninstall'], { encoding: 'utf8', env, input: '' });
 check('uninstall without --yes and no answer: nothing changed', /Nothing changed/.test(r.stdout) && JSON.stringify(JSON.parse(fs.readFileSync(settingsFile, 'utf8'))).includes('permission_hook'), r.stdout);
-r = run('--uninstall', '--yes');
+// With a made-up home: the real ~/.claude (still set up) would rightly keep the add-on for itself.
+const home = path.join(tmp, 'home'); fs.mkdirSync(home, { recursive: true });
+r = spawnSync(process.execPath, [setup, '--config', config, '--uninstall', '--yes'], { encoding: 'utf8', env: { ...env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '' }, timeout: 180000, input: '' });
 check('uninstall: finishes', r.status === 0, r.stdout + r.stderr);
 s = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
 check('uninstall: helpers gone, the user\'s own hook kept', !JSON.stringify(s).includes('permission_hook') && JSON.stringify(s).includes('echo mine'));

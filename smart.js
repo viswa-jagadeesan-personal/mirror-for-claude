@@ -695,14 +695,23 @@ function storyMarkdown(st) {
   });
   return out.join('\n');
 }
-function exportChat(file, format, outDir) {
+// The page a PDF is printed from: { html (a file to print, delete it after), pdf (where the PDF goes) },
+// or { md } for Markdown (written already). The browser player prints the page with a browser it
+// keeps open (pdf_printer.js); exportChat below starts one for each file.
+function exportPage(file, format, outDir) {
   const { title, text } = format === 'story' ? (() => { const st = storyOf(file); return { title: st.title, text: storyMarkdown(st) }; })() : chatMarkdown(file);
   outDir = outDir || downloads();
   fs.mkdirSync(outDir, { recursive: true });
   const base = path.join(outDir, `${format === 'story' ? 'Claude session story' : 'Claude chat'} - ${safeName(title)} - ${stamp()}`);
-  if (format === 'md') { fs.writeFileSync(`${base}.md`, text); return `${base}.md`; }
+  if (format === 'md') { fs.writeFileSync(`${base}.md`, text); return { md: `${base}.md` }; }
   const htmlFile = path.join(os.tmpdir(), `mirror-export-${process.pid}-${threadId}-${crypto.randomBytes(4).toString('hex')}.html`);
   fs.writeFileSync(htmlFile, `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>${require('./app_icon.js').faviconHtml()}<style>${PAGE_STYLE}</style></head><body>${require('./app_icon.js').brandHtml()}${mdToHtml(text)}</body></html>`);
+  return { html: htmlFile, pdf: `${base}.pdf` };
+}
+function exportChat(file, format, outDir) {
+  const page = exportPage(file, format, outDir);
+  if (page.md) return page.md;
+  const htmlFile = page.html; const base = page.pdf.replace(/\.pdf$/, '');
   try {
     headless([`--print-to-pdf=${base}.pdf`, '--no-pdf-header-footer', `file:///${htmlFile.replace(/\\/g, '/')}`], 90000);
   } finally { try { fs.unlinkSync(htmlFile); } catch {} }
@@ -1019,7 +1028,7 @@ function rewindPreview(folder, session, time) {
 }
 
 // ------------------------------------------------------------------ command line
-module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, rewindPoint, rewindPreview, findBrowser, headless, repoRoot, unquoted, shot, inWorker };
+module.exports = { danger, secrets, check, writtenText, priceOf, costOf, tasksOf, entriesOf, alertsOf, estimateOf, contextOf, summaryOf, status, summary, block, search, chatMarkdown, exportChat, exportPage, storyOf, storyMarkdown, weekly, weeklyData, handoff, snapshot, snapshots, undoPreview, undo, changes, keepFile, putBack, rewindPoint, rewindPreview, findBrowser, headless, repoRoot, unquoted, shot, inWorker };
 
 if (require.main === module && isMainThread) {
   const [cmd, a, b, c] = process.argv.slice(2);
@@ -1032,6 +1041,7 @@ if (require.main === module && isMainThread) {
       case 'block': print(block()); break;
       case 'search': print(search(a, b)); break;
       case 'export': print(exportChat(a, b === 'md' || b === 'story' ? b : 'pdf', c)); break;
+      case 'export-page': print(exportPage(a, b === 'md' || b === 'story' ? b : 'pdf', c)); break;
       case 'weekly': print(weekly(a)); break;
       case 'shot': print(shot(a, b, c, process.argv[6])); break;
       case 'danger': print(check(a, JSON.parse(b || '{}'), c)); break;

@@ -313,9 +313,24 @@ function jump(chatPath) {
   return { ok: true, how: plan.how };
 }
 // The followed chat saved as a PDF by `node smart.js export` in its own program (see /smart).
-function exportApart(format) {
+// The page is made by `node smart.js export-page` (a big record takes a moment, off this thread)
+// and printed by the browser kept open by pdf_printer.js (starting a browser for every PDF took
+// 2-3 s); when that cannot print, `node smart.js export` makes it the old way.
+async function exportApart(format) {
   const followed = pinned || viewCache.path;
-  if (!followed) return Promise.resolve({ ok: false, error: 'No chat to save yet.' });
+  if (!followed) return { ok: false, error: 'No chat to save yet.' };
+  try { require('./pdf_printer.js').warm({ bridge }); } catch {}   // starts while the page is made
+  try {
+    const page = await new Promise((done, fail) => execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'export-page', followed, format], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, (e, so) => {
+      let p = null; try { p = JSON.parse(String(so || '').trim().split(/\r?\n/).pop()); } catch {}
+      if (e || !p || !p.html || !p.pdf) fail(new Error((p && p.error) || (e && e.message) || 'no page')); else done(p);
+    }));
+    try { await require('./pdf_printer.js').print(page.html, page.pdf, { bridge }); } finally { try { fs.unlinkSync(page.html); } catch {} }
+    if (fs.existsSync(page.pdf)) { note(`chat saved: ${page.pdf}`); return { ok: true, file: page.pdf }; }
+  } catch (e) { note(`PDF printer: ${e.message}; made the old way`); }
+  return exportOldWay(followed, format);
+}
+function exportOldWay(followed, format) {
   return new Promise((done) => execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'export', followed, format], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, (e, so) => {
     const last = String(so || '').trim().split(/\r?\n/).pop() || '';
     let err = ''; try { err = (JSON.parse(last) || {}).error || ''; } catch {}
@@ -1461,6 +1476,7 @@ async function main() {
 
   const leave = () => {
     remoteOff('player stopped');
+    try { require('./pdf_printer.js').stop(); } catch {}
     const now = readJson(instanceFile);
     if (now && now.pid === process.pid) { try { fs.unlinkSync(instanceFile); } catch {} }
     note('stopped');

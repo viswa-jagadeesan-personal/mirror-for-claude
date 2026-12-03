@@ -91,6 +91,7 @@
     "palette.ps1",
     "parity.ps1",
     "past_chats.js",
+    "pdf_printer.js",
     "permission_hook.js",
     "phone.js",
     "phone.ps1",

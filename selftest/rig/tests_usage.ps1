@@ -154,6 +154,85 @@ Check 'text size: back to 100%' ($a.back -match 'Identity|MatrixTransform|^$' ) 
 $names = RigJson '& $accessNames; $n = 0; $all = 0; $todo = New-Object System.Collections.Stack; $todo.Push($window); while ($todo.Count) { $el = $todo.Pop(); if ($el -is [System.Windows.Controls.Button] -and $el.IsVisible) { $all++; if ([System.Windows.Automation.AutomationProperties]::GetName($el) -or ($el.Content -is [string] -and "$($el.Content)".Trim().Length -gt 1)) { $n++ } }; if ($el -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) { $todo.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) } } }; [pscustomobject]@{ named = $n; all = $all } | ConvertTo-Json -Compress'
 Check 'screen readers: the visible buttons have names' ($names.all -gt 3 -and $names.named -ge ($names.all - 1)) "$($names.named) of $($names.all)"
 
+# ---------------------------------------------------------------- "Mirror for Claude <v> is out" (update.ps1)
+# Made-up bridge\update.json; Update runs a stand-in update.js in the test copy (never a real update).
+$updFile = Join-Path $script:rigHome 'bridge\update.json'
+$updJs = Join-Path $script:rigHome 'update.js'
+$rigSettings = Join-Path $script:rigHome 'settings.json'
+$settingsBefore = [System.IO.File]::ReadAllText($rigSettings)
+function UpdNotice($kind = 'npm', $command = '') { [System.IO.File]::WriteAllText($updFile, (J @{ current = '1.5.1'; latest = '9.9.9'; newer = $true; kind = $kind; how = 'x'; command = $command; at = 1 }), $script:utf8) }
+function UpdStandIn($answer, [int]$ms = 700) { [System.IO.File]::WriteAllText($updJs, "setTimeout(() => console.log(JSON.stringify($answer)), $ms);`n", $script:utf8) }
+function UpdState { RigJson '$script:updStamps = ""; & $updApply; $window.UpdateLayout(); [pscustomobject]@{ vis = "$($updStrip.Visibility)"; text = $updLabel.Text; btn = $(if ($updBtn.IsVisible) { "$($updBtn.Content)" } else { "" }); x = $updX.IsVisible; top = $updStrip.TranslatePoint((New-Object System.Windows.Point 0, 0), $window).Y; bottom = $updStrip.TranslatePoint((New-Object System.Windows.Point 0, $updStrip.ActualHeight), $window).Y; barBottom = $usageTop.TranslatePoint((New-Object System.Windows.Point 0, $usageTop.ActualHeight), $window).Y; usageTop = $usageStrip.TranslatePoint((New-Object System.Windows.Point 0, 0), $window).Y; labelColor = "$($updLabel.Foreground)"; btnColor = "$($updBtn.Foreground)"; h = $updStrip.ActualHeight; state = $script:updState; btnW = $updBtn.ActualWidth; btnNeed = $(if ($updBtn.IsVisible) { $f = New-Object System.Windows.Media.FormattedText ("$($updBtn.Content)", [Globalization.CultureInfo]::CurrentCulture, "LeftToRight", (New-Object System.Windows.Media.Typeface $updBtn.FontFamily), $updBtn.FontSize, [System.Windows.Media.Brushes]::Black); $f.Width } else { 0 }) } | ConvertTo-Json -Compress' }
+Rig '$script:featCfg.theme = "dark"; & $featApplyTheme; $script:updState = ""; "ok"' | Out-Null
+Limits 40 0 '' 12; Apply
+UpdNotice
+$u = UpdState
+Check 'update line: shows "Mirror for Claude 9.9.9 is out" with Update and x' ($u.vis -eq 'Visible' -and $u.text -eq 'Mirror for Claude 9.9.9 is out' -and $u.btn -eq 'Update' -and $u.x) ($u | ConvertTo-Json -Compress)
+Check 'update line: right under the top bar, above the weekly usage bar' ($u.top -ge $u.barBottom - 0.5 -and $u.top - $u.barBottom -le 3 -and $u.usageTop -ge $u.bottom - 0.5) "top $($u.top) bar $($u.barBottom) bottom $($u.bottom) usage $($u.usageTop)"
+Check 'update line: slim (one line of small text)' ($u.h -le 26) "height $($u.h)"
+Check 'update line: the Update word is not cut off' ($u.btnW -ge $u.btnNeed) "button $($u.btnW) px, word $($u.btnNeed) px"
+Check 'update line: dark colours (label #9A9A9A as the usage label, link blue)' ($u.labelColor -eq '#FF9A9A9A' -and $u.btnColor -eq '#FF3795FF') "$($u.labelColor) $($u.btnColor)"
+Shot 'update_dark'
+Rig '$script:featCfg.theme = "light"; & $featApplyTheme; "ok"' | Out-Null
+$u = UpdState
+Check 'update line: light theme swaps its colours' ($u.labelColor -eq '#FF5F5F5F' -and $u.btnColor -eq '#FF0B6BB5') "$($u.labelColor) $($u.btnColor)"
+Shot 'update_light'
+Rig '$script:featCfg.theme = "dark"; & $featApplyTheme; "ok"' | Out-Null
+# x: hidden until the next version (settings.json updateDismissed, other settings kept)
+Rig '& $parClick $updX; "ok"' | Out-Null
+$u = UpdState
+$saved = [System.IO.File]::ReadAllText($rigSettings) | ConvertFrom-Json
+Check 'update line: x hides it and remembers the version' ($u.vis -eq 'Collapsed' -and "$($saved.updateDismissed)" -eq '9.9.9' -and $saved.hotkeys -eq $false) "vis $($u.vis) saved $($saved.updateDismissed)"
+[System.IO.File]::WriteAllText($updFile, (J @{ current = '1.5.1'; latest = '9.9.10'; newer = $true; kind = 'npm'; how = 'x'; command = ''; at = 2 }), $script:utf8)
+$u = UpdState
+Check 'update line: the next version shows again' ($u.vis -eq 'Visible' -and $u.text -match '9\.9\.10') $u.text
+[System.IO.File]::WriteAllText($rigSettings, $settingsBefore, $script:utf8)
+# Plugin copy: Update only shows the command to type
+UpdNotice 'plugin' '/plugin marketplace update mirror-for-claude'
+[void](UpdState)
+Rig '& $parClick $updBtn; "ok"' | Out-Null
+$u = UpdState
+Check 'update line: a plugin copy shows the Claude Code command, runs nothing' ($u.text -eq 'Type this in Claude Code: /plugin marketplace update mirror-for-claude' -and -not $u.btn -and $u.state -eq 'cmd') ($u | ConvertTo-Json -Compress)
+Rig '& $parClick $updX; "ok"' | Out-Null
+[System.IO.File]::WriteAllText($rigSettings, $settingsBefore, $script:utf8)
+# Update (stand-in update.js): Updating... then Updated to <v> + Restart; Restart is recorded, not done
+UpdNotice
+UpdStandIn '{ ok: true, kind: "npm", words: "Updated.", version: "9.9.9" }'
+[void](UpdState)
+Rig '$script:updRestarted = 0; $script:updRestart = { $script:updRestarted++ }; & $parClick $updBtn; "ok"' | Out-Null
+$u = UpdState
+Check 'update line: Update shows "Updating..." at once (no x, no button) and the window stays usable' ($u.text -eq 'Updating...' -and -not $u.btn -and -not $u.x) ($u | ConvertTo-Json -Compress)
+$done = Wait-Rig '$script:updState -eq "done"' 15000
+$u = UpdState
+Check 'update line: done -> "Updated to 9.9.9. Restart the player to use it." with Restart' ($done -and $u.text -eq 'Updated to 9.9.9. Restart the player to use it.' -and $u.btn -eq 'Restart') ($u | ConvertTo-Json -Compress)
+Check 'update line: the Restart word is not cut off' ($u.btnW -ge $u.btnNeed) "button $($u.btnW) px, word $($u.btnNeed) px"
+Shot 'update_done'
+Rig '& $parClick $updBtn; "ok"' | Out-Null
+$r = RigJson '[pscustomobject]@{ n = $script:updRestarted; state = $script:updState } | ConvertTo-Json -Compress'
+Check 'update line: Restart starts the player again (recorded here)' ($r.n -eq 1 -and $r.state -eq 'restarting') ($r | ConvertTo-Json -Compress)
+# An error in plain words
+Rig '$script:updState = ""; "ok"' | Out-Null
+UpdStandIn '{ ok: false, kind: "git", words: "This copy has changes of its own, so it was not updated. Save or undo them, then try again." }' 200
+[void](UpdState)
+Rig '& $parClick $updBtn; "ok"' | Out-Null
+[void](Wait-Rig '$script:updState -eq "error"' 15000)
+$u = UpdState
+Check 'update line: an error in plain words, red, with x' ($u.state -eq 'error' -and $u.text -match '^This copy has changes of its own' -and $u.labelColor -eq '#FFF48772' -and $u.x) ($u | ConvertTo-Json -Compress)
+Rig '& $parClick $updX; "ok"' | Out-Null
+$u = UpdState
+Check 'update line: x after an error goes back to the line' ($u.state -eq '' -and $u.text -eq 'Mirror for Claude 9.9.9 is out') ($u | ConvertTo-Json -Compress)
+# Not shown: nothing newer, or a file about another version than the one on disk
+[System.IO.File]::WriteAllText($updFile, (J @{ current = '1.5.1'; latest = '1.5.1'; newer = $false; kind = 'npm'; how = 'x'; command = ''; at = 3 }), $script:utf8)
+$u = UpdState
+Check 'update line: hidden when nothing newer is out' ($u.vis -eq 'Collapsed') $u.vis
+[System.IO.File]::WriteAllText((Join-Path $script:rigHome 'package.json'), '{"version":"1.6.0"}', $script:utf8)
+UpdNotice
+$u = UpdState
+Check 'update line: hidden when the file speaks of another version than the one on disk (updated meanwhile)' ($u.vis -eq 'Collapsed') $u.vis
+Remove-Item (Join-Path $script:rigHome 'package.json'), $updFile, $updJs -ErrorAction SilentlyContinue
+[System.IO.File]::WriteAllText($rigSettings, $settingsBefore, $script:utf8)
+Rig '$script:updState = ""; $script:updStamps = ""; & $updApply; "ok"' | Out-Null
+
 # ---------------------------------------------------------------- no errors
 $errAfter = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
 Check 'usage: no new errors in mini_player_error.log' ($errAfter -eq $errBefore) $(if ($errAfter -ne $errBefore) { (Get-Content $errLog -Tail 5) -join ' | ' })

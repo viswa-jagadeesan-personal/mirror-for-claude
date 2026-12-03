@@ -53,6 +53,8 @@ $featDefaults = [ordered]@{
     alertOnAsk = $true; permissionBox = $true; hotkeys = $true; theme = 'dark'; view = 'normal'; chatList = 'auto'; buttonLabels = $false; soundKind = 'claude'
     # Weekly usage bar under the top bar (usage.ps1) and the minimized chat list.
     usageBar = $true; chatsFolded = $false; repliesFolded = $false; failAlerts = $true; autoContinue = $false; autoContinueText = 'continue'; trayIcon = $true
+    # The "is out" line's x (update.ps1): the version hidden until the next one (the terminal player writes it too).
+    updateDismissed = ''
     # Quiet hours and chat-app alerts (notify.js uses the same settings).
     quietFrom = ''; quietTo = ''; quietAllowApproval = $true; webhookUrl = ''; notifyOn = @('failed', 'approval', 'cap')
     # Spending caps in percent of the plan's limits (caps.js; 0 = off), and what happens at a cap.
@@ -1120,6 +1122,8 @@ if ($startPump) { & $startPump }
 # Weekly usage bar under the top bar (limits.js writes bridgelimits.json).
 $usageApply = $null
 try { . (Join-Path $dir 'usage.ps1') } catch { & $featNote "usage.ps1 failed to load: $_" }
+# "Mirror for Claude <v> is out" + Update, under the top bar (update.ps1).
+try { . (Join-Path $dir 'update.ps1') } catch { & $featNote "update.ps1 failed to load: $_" }
 if ($startPump) { & $startPump }
 # Tray dot with the most urgent state (tray.ps1).
 try { . (Join-Path $dir 'tray.ps1') } catch { & $featNote "tray.ps1 failed to load: $_" }

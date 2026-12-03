@@ -14,13 +14,37 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const HERE = __dirname;
 const LOG = path.join(HERE, 'ih_autopost.log');
 const DONE = path.join(HERE, 'ih_autopost.done');
+const PROFILE = path.join(HERE, 'ih_profile');   // the auto-poster's own Chrome profile
+const DEBUG_PORT = 9333;                          // its own debug port, never the main browser's
 const TASK = 'MirrorIndieHackersPost';
 const checkOnly = process.argv.includes('--check');
+const signinOnly = process.argv.includes('--signin'); // open the profile visibly to sign in once
+
+function chromePath() {
+  const cands = [
+    path.join(process.env['PROGRAMFILES'] || '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(process.env['PROGRAMFILES(X86)'] || '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'),
+  ];
+  return cands.find((p) => p && fs.existsSync(p)) || 'chrome';
+}
+
+// Start Chrome on its OWN profile + debug port (no consent dialog, no touch of the
+// user's main browser). Returns the spawned process; caller reads DevToolsActivePort.
+function startOwnChrome(headless) {
+  const flags = [
+    `--user-data-dir=${PROFILE}`,
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-sync',
+  ];
+  if (headless) flags.push('--headless=new', '--disable-gpu', 'about:blank');
+  return spawn(chromePath(), flags, { stdio: 'ignore', windowsHide: headless, detached: !headless });
+}
 
 function log(msg) { const line = new Date().toISOString() + '  ' + msg; fs.appendFileSync(LOG, line + '\n'); console.log(line); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,16 +81,32 @@ function removeTask() {
 }
 
 async function main() {
+  if (signinOnly) {
+    log('opening the auto-poster profile so you can sign in to Indie Hackers; close the window when done');
+    const vis = startOwnChrome(false);
+    vis.unref();
+    return;
+  }
   if (fs.existsSync(DONE)) { log('already posted, removing the task'); await removeTask(); return; }
-  const portFile = path.join(process.env.LOCALAPPDATA, 'Google/Chrome/User Data/DevToolsActivePort');
-  if (!fs.existsSync(portFile)) { log('Chrome remote debugging is off; will try next time'); return; }
-  const [port, wsPath] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/);
-  const ws = new WebSocket('ws://127.0.0.1:' + port + wsPath);
+
+  // Launch our OWN Chrome (dedicated profile + port). No attach to the user's main
+  // browser, so Chrome never shows the "Allow remote debugging?" consent dialog.
+  const chrome = startOwnChrome(true);
+  let ws = null;
+  const cleanup = () => { try { if (ws) ws.close(); } catch {} try { chrome.kill(); } catch {} };
+  const portFile = path.join(PROFILE, 'DevToolsActivePort');
+  let port, wsPath;
+  for (let i = 0; i < 100 && !port; i++) {
+    await sleep(100);
+    try { [port, wsPath] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/); } catch {}
+  }
+  if (!port) { log('our Chrome did not open a debug port; will try next time'); cleanup(); return; }
+  ws = new WebSocket('ws://127.0.0.1:' + port + wsPath);
   let id = 0; const waits = {};
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && waits[d.id]) { waits[d.id](d); delete waits[d.id]; } };
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; waits[i] = (d) => d.error ? rej(new Error(method + ': ' + d.error.message)) : res(d.result); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
-  try { await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('cannot reach Chrome (is it open?)')); setTimeout(() => rej(new Error('Chrome did not answer')), 60000); }); }
-  catch (e) { log(e.message + '; will try next time'); return; }
+  try { await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('cannot reach Chrome')); setTimeout(() => rej(new Error('Chrome did not answer')), 60000); }); }
+  catch (e) { log(e.message + '; will try next time'); cleanup(); return; }
 
   let targetId;
   try {
@@ -77,7 +117,7 @@ async function main() {
     await sleep(9000);
     const text = await ev('document.body.innerText');
     const signedIn = await ev("!!document.querySelector('[aria-label^=\"Account menu\"]')");
-    if (!signedIn) { log('not signed in to Indie Hackers in Chrome; will try next time'); return; }
+    if (!signedIn) { log('not signed in to Indie Hackers in the ih_profile Chrome; run: node ih_autopost.js --signin'); return; }
     if (/can.t post just yet/i.test(text)) { log('posting not open yet for this account'); return; }
     log('posting is open');
     if (checkOnly) return;
@@ -123,7 +163,7 @@ async function main() {
       await removeTask();
     }
   } catch (e) { log('error: ' + e.message); }
-  finally { if (targetId) await send('Target.closeTarget', { targetId }).catch(() => {}); ws.close(); }
+  finally { if (targetId) await send('Target.closeTarget', { targetId }).catch(() => {}); cleanup(); }
 }
 
 main().then(() => setTimeout(() => process.exit(0), 200));

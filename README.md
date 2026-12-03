@@ -139,6 +139,12 @@ your system: the Windows window player on Windows, the window player on macOS
 and Linux. Change it with the setting `claudeMiniPlayer.player` (`auto`,
 `window`, `web`, `terminal`).
 
+The terminal player (`node mirror.js`, made-up chats): Claude asks to run a
+step, you answer with `a`, the chat finishes, then Down and Enter follow
+another chat.
+
+<p align="center"><img src="docs/terminal-demo.gif" width="725" alt="The terminal player: a list of chats with their states, the followed chat's steps, an Allow / Always allow / Deny request, then the chat finishing"></p>
+
 ## What it does
 
 - **Every chat at once**, most urgent first, each with Claude's own spinner and

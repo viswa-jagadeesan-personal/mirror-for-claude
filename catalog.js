@@ -188,6 +188,8 @@ async function tool(id, arg = '', { bridge = path.join(here, 'bridge'), env = pr
     case 'doctor': return run(node, ['doctor.js', '--bridge', bridge], { env, ms: 300000 });
     case 'doctorFix': return run(node, ['doctor.js', '--fix', '--bridge', bridge], { env, ms: 300000 });
     case 'installCheck': return run(node, ['install.js', '--check'], { env });
+    // Asks now; the "is out" line of every player then shows (bridge/update.json).
+    case 'updateCheck': return run(node, ['update.js', '--check-words'], { env: { ...env, MINI_PLAYER_BRIDGE: bridge }, ms: 30000 });
     case 'installRepair': return run(node, ['install.js'], { env, ms: 300000 });
     case 'installReport': return run(node, ['install.js', '--report'], { env });
     case 'installUninstall': return run(node, ['install.js', '--uninstall'], { env });

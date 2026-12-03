@@ -563,6 +563,8 @@ async function runTool(id) {
   const argEl = $('arg_' + id);
   const out = $('toolOut'); out.textContent = t('Working...');
   const r = await post('/tool', { id, arg: argEl ? argEl.value : '' });
+  // Check for updates: a newer version shows its line again, even after its x.
+  if (id === 'updateCheck' && r.ok) { try { localStorage.removeItem('mirror.updateDismissed'); } catch {} if (typeof upd === 'object') upd.state = ''; if (typeof refreshNow === 'function') refreshNow(); }
   if (!$('toolOut')) return;
   out.textContent = (r.ok ? '✓ ' : '✗ ') + (r.out || r.error || (r.ok ? t('Done') : t('Could not do it')));
 }
@@ -602,7 +604,7 @@ Object.assign(ACT, {
   details: () => { const b = document.querySelector('#conv .whole'); if (b) b.click(); },
   queueFinish: () => sendLater('finish'), queueTime: () => sendLater('time'), compact: () => sendText('/compact'),
   undo: () => (local() ? openUndo() : toast(t('Undo works only on the computer itself.'))), changes: () => openChanges(), summary: () => showSummary(),
-  handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), story: () => exportChat('story'), fixProblems: () => toolSheet('doctorFix'), somethingWrong: () => toolSheet('installReport'), weekly: () => weekly(),
+  handoff: () => handoff(), search: () => openSearch(), pdf: () => exportChat('pdf'), md: () => exportChat('md'), story: () => exportChat('story'), fixProblems: () => toolSheet('doctorFix'), somethingWrong: () => toolSheet('installReport'), checkUpdates: () => toolSheet('updateCheck'), weekly: () => weekly(),
   room: () => roomSheet(), preview: () => previewSheet(), voice: () => voiceToggle(),
   openVSCode: async () => { if (!local()) return onlyHere(); const r = await post('/jump', { path: S && S.followed || '' }); toast(r.ok ? t('Brought to the front') : r.error); },
   nextView: () => nextView(), shareMode: () => { toggle('share'); toast(prefs.share ? t('Screen-share mode on: paths, emails and keys are hidden') : t('Screen-share mode off')); },

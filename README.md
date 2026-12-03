@@ -49,7 +49,7 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
 *Pictures made with made-up chats by `node selftest/make_demo.js`.*
 
-## What's new in 1.5.0
+## What's new in 1.5.2
 
 - **Looks like Claude Code in VS Code (2.1.335).** The three-dot working
   line with Claude's own words, "Thought for Ns", the effort beside the model
@@ -60,20 +60,35 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 - **A header like Claude's panel**: a line counter (+N -M lines changed in the
   chat; click it to review the changes), **Bookmarks** (the same list as VS
   Code's own bookmarks, both ways), **Session history** and a new-chat button.
-  A bookmark button under replies; the time and a rewind arrow on your own
-  messages (it asks before putting any file back).
+  A bookmark button under replies and the time on your own messages.
+- **Exact line counter.** The same numbers as Claude's panel in VS Code
+  (checked on 40 real chats), including files written by helper agents.
+- **Rewind code to here** uses Claude Code's own checkpoints. Like VS Code it
+  first shows what would change (lines removed and added across how many
+  files, with a warning) and puts files back only after you confirm. It works
+  only on the computer itself, not from the phone.
+- **Fork session from here** (and **Fork session and rewind code**) makes a
+  real Claude Code chat that opens in VS Code with your message back in the
+  box. Needs the VS Code add-on 0.3.7: after it updates, run **Reload Window**
+  once in VS Code.
+- **Update notice.** Every player says when a newer version is out. **Update**
+  updates it the way you installed it (git, npm / npx or the plugin command),
+  then **Restart**. "Check for updates" is in the Smart menu.
 - **Quick replies can be minimized** with an arrow; the player remembers it.
-- **Faster.** Undo, Changes, search, hand-off notes, past chats and the
-  dashboard run in the background, so the browser player never freezes while
-  they work. The server uses about half the processor time when idle, past
-  chats open in 30-40 ms in the Windows player, and PDF export is quicker.
+- **Faster.** PDF and story export take about 0.3 s, Windows player windows
+  open within about 150 ms, Fix problems answers in about 0.2 s, and the line
+  counter recounts only files that changed. Undo, Changes, search, hand-off
+  notes, past chats and the dashboard run in the background, so the browser
+  player never freezes while they work.
 - **What's new** box after an update, in all 9 languages.
-- **Fixes**: PDF and story export made no file; the welcome tour card could go
-  off screen; in a narrow window the BETA tag now gives way first, so `+` and
-  the title stay; readable hints and buttons on phones at large text sizes;
-  setup without an editor now points to the browser and terminal players
-  instead of a Mirror button that is not there; uninstalling with another
-  Claude folder no longer removes the editor add-on.
+- **Fixes**: helper agents no longer show up as chats in the browser player;
+  bookmarks made in VS Code can be removed from the player; rewind also puts
+  back files where only line endings changed and never leaves temporary files;
+  a message you send is never overwritten by another request; switching
+  language redoes every label; error messages are translated (9 languages);
+  uninstalling with a custom Claude folder removes or keeps the editor add-on
+  correctly; PDF and story export made no file; clearer Linux setup wording;
+  readable hints and buttons on phones at large text sizes.
 
 All changes: [CHANGELOG.md](CHANGELOG.md).
 

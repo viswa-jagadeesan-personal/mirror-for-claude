@@ -106,6 +106,7 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); letter-spacing: -.025em; line-height: 
 .feat .ic svg { width: 21px; height: 21px; }
 .feat h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -.01em; }
 .feat p { margin: 0; color: var(--dim); font-size: 15px; }
+.newin { margin-top: 84px; scroll-margin-top: 80px; }
 
 /* players */
 .players { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
@@ -188,6 +189,7 @@ footer a { color: var(--dim); }
     <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Mirror for Claude <span class="beta">BETA</span></a>
     <div class="links">
       <a href="#features">Features</a>
+      <a href="#new">What's new</a>
       <a href="#players">Players</a>
       <a href="#how">How it works</a>
       <a href="#install">Install</a>
@@ -248,6 +250,19 @@ footer a { color: var(--dim); }
       <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div><h3>Smart helpers</h3><p>Search across chats, export to PDF, a weekly report, a hand-off note for the next chat, past chats.</p></div>
       <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></div><h3>For everyone</h3><p>9 languages, dark, light and high-contrast themes, text size, screen-reader names and keyboard shortcuts.</p></div>
       <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8l-9-5-9 5v8l9 5 9-5z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></div><h3>Zero dependencies</h3><p>Plain Node 18, no npm packages. Hooks start in milliseconds and nothing extra lands on your machine.</p></div>
+    </div>
+    <div class="newin" id="new">
+      <div class="kicker">New in 1.5.0</div>
+      <h2>Feels like Claude Code in VS Code.</h2>
+      <p class="sub">A new look that matches Claude's own panel, a header with your changes and bookmarks, and buttons that answer faster.</p>
+      <div class="grid">
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="10" r="2"/><circle cx="19" cy="12" r="2"/></svg></div><h3>Claude Code's own look</h3><p>The three-dot working line with Claude's words, “Thought for Ns”, the effort beside the model, the mode names, the permission box as numbered options, a pinned prompt, day separators and reply times.</p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div><h3>Line counter</h3><p>+N −M lines Claude changed in the chat, in the header. Click it to review the changes.</p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></div><h3>Bookmarks and history</h3><p>Bookmark a reply and find it in VS Code too: the same list, both ways. Session history and a new-chat button in the header.</p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div><h3>Rewind code to here</h3><p>Your messages show their time and a rewind arrow. It shows what would change and asks before putting any file back.</p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>Faster</h3><p>Undo, changes, search, hand-off notes, past chats and the dashboard work in the background, so the player never freezes. About half the processor time when idle.</p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div><h3>Tidier and fixed</h3><p>Quick replies fold away with an arrow. Quicker PDF export, readable text on phones at large sizes, and a What's new box in 9 languages.</p></div>
+      </div>
     </div>
   </div>
 </section>
@@ -328,6 +343,7 @@ footer a { color: var(--dim); }
       <button class="tab" role="tab" aria-selected="false" data-p="mac">macOS</button>
       <button class="tab" role="tab" aria-selected="false" data-p="linux">Linux</button>
       <button class="tab" role="tab" aria-selected="false" data-p="phone">Phone</button>
+      <button class="tab" role="tab" aria-selected="false" data-p="plugin">Plugin / npx</button>
     </div>
     <div class="panel" id="p-win" role="tabpanel">
       <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip">Download the ZIP</a> and unzip it, or clone it.</li><li>Double-click <b>Install.cmd</b>.</li><li>Click <b>Mirror</b> in VS Code's status bar, or start <b>Start Mirror for Claude.cmd</b>.</li></ol>
@@ -351,6 +367,12 @@ node mirror.js       <span class="c"># terminal player</span></div>
     </div>
     <div class="panel" id="p-phone" role="tabpanel" hidden>
       <ol><li>In the player, open the menu and choose <b>Phone</b>.</li><li>Scan the QR code with your phone's camera (same Wi-Fi), or turn on <b>Anywhere</b> for a private link.</li><li>Optional: install the Android app from the <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest">latest release</a> for the widget, tile and push alerts. To get updates by themselves, <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/viswa-jagadeesan-personal/mirror-for-claude">add it to Obtainium</a>.</li></ol>
+    </div>
+    <div class="panel" id="p-plugin" role="tabpanel" hidden>
+      <ol><li>Inside Claude Code, add it as a <b>plugin</b> with the two commands below.</li><li>Or, without the ZIP or git, set it up with <b>npx</b>: it copies the player to a <code>mirror-for-claude</code> folder in your home folder first.</li></ol>
+      <div class="code"><button class="copy">Copy</button>/plugin marketplace add viswa-jagadeesan-personal/mirror-for-claude
+/plugin install mirror-for-claude@mirror-for-claude</div>
+      <div class="code" style="margin-top:12px"><button class="copy">Copy</button>npx -p github:viswa-jagadeesan-personal/mirror-for-claude mirror-for-claude-setup</div>
     </div>
   </div>
 </section>

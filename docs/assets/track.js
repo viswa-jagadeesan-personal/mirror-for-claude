@@ -13,7 +13,7 @@
 
   // Google Analytics 4: put the property's measurement id ("G-...") here; empty = off.
   // GA counts page views by itself; the events below (download, install-seen, ...) go to it too.
-  var GA_ID = '';
+  var GA_ID = 'G-TMBT1LWT25';
   var ga = function () {};
   if (/^G-[A-Z0-9]+$/.test(GA_ID)) {
     window.dataLayer = window.dataLayer || [];

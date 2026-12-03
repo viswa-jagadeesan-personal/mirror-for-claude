@@ -458,10 +458,14 @@ try {
               <TextBlock x:Name="ThinkText" Grid.Column="1" Text="Thinking..." Foreground="#FF828282" FontSize="13"
                          Margin="0,11,0,11" TextWrapping="Wrap"/>
             </Grid>
-            <!-- Claude's loading animation: the orange star at the left edge and a word with a moving shine -->
+            <!-- Claude's loading animation, as its panel in VS Code (2.1.335): three
+                 dots in a wave in a 24 px box (its 1.5em icon at 16 px), then the word -->
             <StackPanel x:Name="WorkRow" Orientation="Horizontal" Margin="0,12,0,6" Visibility="Collapsed">
-              <TextBlock x:Name="Spinner" Text="" Foreground="#FFDA7B67" FontFamily="Segoe UI Symbol" FontSize="16"
-                         Width="18" TextAlignment="Center" Margin="-5.5,-3,8.5,0"/>
+              <Canvas x:Name="Spinner" Width="24" Height="18" Margin="-8.5,0,5.5,0" VerticalAlignment="Center">
+                <Ellipse x:Name="SpinDot0" Fill="#FFD97757"/>
+                <Ellipse x:Name="SpinDot1" Fill="#FFD97757"/>
+                <Ellipse x:Name="SpinDot2" Fill="#FFD97757"/>
+              </Canvas>
               <TextBlock x:Name="StateText" Text="" Foreground="#FFBABABA" FontSize="13" FontWeight="SemiBold"/>
               <!-- Tokens used so far in this task, while a step is running -->
               <TextBlock x:Name="TokenText" Text="" Foreground="#FF828282" FontSize="13" Margin="6,0,0,0" Visibility="Collapsed"/>
@@ -672,7 +676,7 @@ try {
         'SendButton', 'MessageStatus', 'AttachRow', 'AttachText', 'AttachThumbs', 'AttachClear', 'AttachButton',
         'AttachMenu', 'MenuPaste', 'MenuUpload', 'MenuContext', 'MenuWeb', 'MenuWebText',
         'WorkRow', 'ThinkRow', 'ThinkText', 'TokenText', 'TimeBox','InputBorder', 'SlashButton', 'ModelChip', 'ModelText', 'ModeRow', 'ModeText',
-        'SlashMenu', 'SlashList', 'ThinkLine', 'SendIcon', 'StopIcon', 'RingBox', 'RingArc', 'QueuePanel', 'QuestionPanel', 'QuestionScroll', 'BottomRow') {
+        'SpinDot0', 'SpinDot1', 'SpinDot2', 'SlashMenu', 'SlashList', 'ThinkLine', 'SendIcon', 'StopIcon', 'RingBox', 'RingArc', 'QueuePanel', 'QuestionPanel', 'QuestionScroll', 'BottomRow') {
         $ui[$name] = $window.FindName($name)
     }
     # The Mirror for Claude logo (app_icon.js draws it into web_assets): in the
@@ -3775,11 +3779,21 @@ try {
             foreach ($block in @($entry.message.content)) {
                 if ($block.type -eq 'thinking') {
                     $live.activity = 'Thinking'; $live.toolPending = $false
-                    # "Thought for 4s": the time since the entry before it.
-                    $took = 0
-                    if ($before -and $stamp) { $took = [int][Math]::Round(($stamp - $before).TotalSeconds) }
+                    # "Thought for 4s", as Claude's panel: the record's own
+                    # thinkingDurationMs (older records: the time since the
+                    # entry before it). One reply's thinking pieces (an empty
+                    # one holding the time, then the summary) make ONE row.
+                    $ms = 0.0
+                    if ($null -ne $entry.thinkingDurationMs) { $ms = [double]$entry.thinkingDurationMs }
+                    elseif ($before -and $stamp) { $ms = ($stamp - $before).TotalMilliseconds }
+                    $msgId = "$($entry.message.id)"
+                    $last = if ($script:chat.Count) { $script:chat[$script:chat.Count - 1] } else { $null }
+                    $same = $last -and $last.kind -eq 'thought' -and $msgId -and $last.msg -eq $msgId
+                    if ($same) { $ms += [double]$last.ms }
+                    $took = [int][Math]::Round($ms / 1000)
                     $label = if ($took -lt 3600) { (Tr 'Thought for {n}s').Replace('{n}', "$([Math]::Max(1, $took))") } else { Tr 'Thought' }
-                    [void]$script:chat.Add(@{ kind = 'thought'; text = $label }); & $trimChat; & $touchRow ($script:chat.Count - 1)
+                    if ($same) { $last.ms = $ms; $last.text = $label; & $touchRow ($script:chat.Count - 1) }
+                    else { [void]$script:chat.Add(@{ kind = 'thought'; text = $label; ms = $ms; msg = $msgId }); & $trimChat; & $touchRow ($script:chat.Count - 1) }
                 }
                 elseif ($block.type -eq 'tool_use') {
                     $live.activity = & $describeTool "$($block.name)" $block.input
@@ -5008,38 +5022,65 @@ namespace MiniPlayerLive {
         }
     }
 
-    # Loading animation: a star that grows and shrinks, with a word that
-    # changes every few seconds.
-    # The same twelve shapes, in the same order, as Claude's panel in VS Code
-    # (read from its code on 2026-10-12): dot, small cross, asterisk, two
-    # stars, flower, and back again. A new shape every 120 ms, as there.
-    $frames = 0x00B7, 0x2722, 0x002A, 0x2736, 0x273B, 0x273D, 0x273D, 0x273B, 0x2736, 0x002A, 0x2722, 0x00B7 |
-        ForEach-Object { [string][char]$_ }
-    $words = 'Accomplishing', 'Baking', 'Brewing', 'Calculating', 'Cerebrating', 'Churning', 'Clauding', 'Coalescing',
-    'Cogitating', 'Computing', 'Conjuring', 'Considering', 'Cooking', 'Crafting', 'Creating', 'Crunching', 'Deliberating',
-    'Determining', 'Forging', 'Forming', 'Generating', 'Hatching', 'Herding', 'Hustling', 'Ideating', 'Inferring',
-    'Manifesting', 'Marinating', 'Moseying', 'Mulling', 'Mustering', 'Musing', 'Noodling', 'Percolating', 'Pondering',
-    'Puttering', 'Ruminating', 'Simmering', 'Spinning', 'Stewing', 'Synthesizing', 'Thinking', 'Transmuting', 'Vibing',
-    'Wandering', 'Working'
+    # Loading animation, as Claude's panel in VS Code (read from its code,
+    # Claude Code 2.1.335, 2026-12-03): three dots in a wave. Twelve steps of
+    # 120 ms; dot t has the radius 1.35 + 0.45 * cos((step - 3t) / 12 * 2 pi)
+    # in a 12-unit box drawn 12.8 px wide (0.8em at 16 px), so each dot grows
+    # and shrinks in turn. (Until 2.1.3xx it was twelve star shapes.)
+    $spinScale = 12.8 / 12
+    $spinDots = @($ui.SpinDot0, $ui.SpinDot1, $ui.SpinDot2)
+    $drawSpin = {
+        param($step)
+        for ($t = 0; $t -lt 3; $t++) {
+            $r = (1.35 + 0.45 * [Math]::Cos(($step - $t * 3) / 12 * 2 * [Math]::PI)) * $spinScale
+            $d = $spinDots[$t]
+            $d.Width = 2 * $r; $d.Height = 2 * $r
+            [System.Windows.Controls.Canvas]::SetLeft($d, 5.6 + (2 + 4 * $t) * $spinScale - $r)
+            [System.Windows.Controls.Canvas]::SetTop($d, 9 - $r)
+        }
+    }
+    & $drawSpin 0
+    # The dots' colour follows the permission mode, as there (dark theme):
+    # Claude's orange; the text colour in Edit automatically; the button blue
+    # in Plan; the error red in Auto and Bypass permissions.
+    $script:spinColorOf = ''
+    $spinColor = {
+        $want = switch ("$($live.mode)") {
+            'Edit automatically' { '#FFCCCCCC' } 'Plan' { '#FF0E639C' }
+            'Auto' { '#FFF48771' } 'Bypass permissions' { '#FFF48771' } default { '#FFD97757' }
+        }
+        if ($want -ne $script:spinColorOf) { $script:spinColorOf = $want; $b = & $brushOf $want; foreach ($d in $spinDots) { $d.Fill = $b } }
+    }
+    # Claude's own words (the same 82, kept in English as there); a new one,
+    # picked at random, after 2 seconds, then 3 more, then every 5 seconds.
+    $words = 'Accomplishing', 'Actioning', 'Actualizing', 'Baking', 'Booping', 'Brewing', 'Calculating', 'Cerebrating',
+    'Channeling', 'Churning', 'Clauding', 'Coalescing', 'Cogitating', 'Computing', 'Combobulating', 'Concocting',
+    'Considering', 'Contemplating', 'Cooking', 'Crafting', 'Creating', 'Crunching', 'Deciphering', 'Deliberating',
+    'Determining', 'Discombobulating', 'Doing', 'Effecting', 'Elucidating', 'Enchanting', 'Envisioning', 'Finagling',
+    'Flibbertigibbeting', 'Forging', 'Forming', 'Frolicking', 'Generating', 'Germinating', 'Hatching', 'Herding',
+    'Honking', 'Ideating', 'Imagining', 'Incubating', 'Inferring', 'Manifesting', 'Marinating', 'Meandering',
+    'Moseying', 'Mulling', 'Mustering', 'Noodling', 'Percolating', 'Perusing', 'Philosophizing', 'Pontificating',
+    'Pondering', 'Processing', 'Puttering', 'Puzzling', 'Reticulating', 'Ruminating', 'Schlepping', 'Shimmying',
+    'Simmering', 'Smooshing', 'Spelunking', 'Spinning', 'Stewing', 'Sussing', 'Synthesizing', 'Thinking',
+    'Tinkering', 'Transmuting', 'Unfurling', 'Unraveling', 'Vibing', 'Wandering', 'Whirring', 'Wibbling',
+    'Working', 'Wrangling'
     $script:working = $false
     $script:toolRunning = $false
     $script:shownShare = -1
-    $script:shownWord = ''; $script:sweep = 0
+    $script:shownWord = ''; $script:sweep = 0; $script:wordSlot = -1
     $script:frame = 0
     $spinTimer = New-Object System.Windows.Threading.DispatcherTimer
     $spinTimer.Interval = [TimeSpan]::FromMilliseconds(120)
     $spinTimer.Add_Tick({
             if (-not $script:working) { return }
             $script:frame++
-            $ui.Spinner.Text = $frames[$script:frame % $frames.Count]
-            # "Running..." while a tool runs; otherwise a word that changes
-            # about every 8 seconds (60 frames).
-            # A new word in a mixed-up order, at the pace of Claude's panel in
-            # VS Code: after 2 seconds, then 3 more, then every 5 seconds.
+            & $drawSpin ($script:frame % 12)
+            & $spinColor
             $seconds = $script:frame * 0.12
             $slot = if ($seconds -lt 2) { 0 } elseif ($seconds -lt 5) { 1 } else { 2 + [int][math]::Floor(($seconds - 5) / 5) }
-            $word = $words[($slot * 17 + 30) % $words.Count]
-            $word += '...'
+            if ($slot -eq $script:wordSlot) { return }
+            $script:wordSlot = $slot
+            $word = $words[$sweepRandom.Next($words.Count)] + '...'
             if ($word -ne $script:shownWord) {
                 # The new word is written over the old one by the sweep timer.
                 $old = "$($ui.StateText.Text)"
@@ -5048,12 +5089,13 @@ namespace MiniPlayerLive {
                 if (-not $sweepTimer.IsEnabled) { $sweepTimer.Start() }
             }
         })
-    # Writing a new word over the old one, the way Claude's panel in VS Code
-    # does it (read from its code): every 40 ms one more letter is settled,
-    # and the three places ahead of it flicker between a dot, an underscore
-    # and the letter that is coming.
+    # Writing a new word over the old one, the way Claude's panel does it:
+    # every 40 ms one more letter is settled; a block cursor leads, and the
+    # two places behind it flicker between a dot, an underscore and the
+    # letter that is coming.
     $script:sweepChars = [char[]]@()
     $sweepRandom = New-Object System.Random
+    $sweepCursor = [char]0x258C
     $sweepTimer = New-Object System.Windows.Threading.DispatcherTimer
     $sweepTimer.Interval = [TimeSpan]::FromMilliseconds(40)
     $sweepTimer.Add_Tick({
@@ -5071,8 +5113,8 @@ namespace MiniPlayerLive {
                 # Past the end of the new word, what is left of the old one is wiped.
                 $letter = if ($place -lt $target.Length) { $target[$place] } else { [char]' ' }
                 $script:sweepChars[$place] = if ($letter -eq [char]' ' -or $back -eq 3) { $letter }
-                elseif ($back -eq 2) { ([char]'.', [char]'_', $letter)[$sweepRandom.Next(3)] }
-                else { ([char]'.', [char]'_')[$sweepRandom.Next(2)] }
+                elseif ($back -eq 0) { $sweepCursor }
+                else { ([char]'.', [char]'_', $letter)[$sweepRandom.Next(3)] }
             }
             $ui.StateText.Text = (-join $script:sweepChars).TrimEnd()
         })

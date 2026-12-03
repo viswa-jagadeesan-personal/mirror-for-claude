@@ -80,7 +80,18 @@ function recent(file, max, detail) {
           if (plain) { t.step = plain.stepWords(b.name, inp); t.impact = plain.impact(b.name, inp); }
           if (detail) t.input = String(inp.command || inp.file_path || inp.pattern || inp.url || inp.query || '').slice(0, 2000);
           tools.set(b.id, t); items.push(t);
-        } else if (b.type === 'thinking') items.push({ kind: 'thought', text: 'Thinking' });
+        } else if (b.type === 'thinking') {
+          // "Thought for 4s" as Claude's panel, from the record's own time; one reply's
+          // pieces (an empty one holding the time, then the summary) make one row.
+          const msg = (e.message && e.message.id) || '';
+          const last = items[items.length - 1];
+          const has = typeof e.thinkingDurationMs === 'number';
+          if (last && last.kind === 'thought' && msg && last.msg === msg) {
+            if (has) last.ms = (last.ms || 0) + e.thinkingDurationMs;
+          } else items.push({ kind: 'thought', msg, ms: has ? e.thinkingDurationMs : null });
+          const it = items[items.length - 1];
+          it.text = it.ms == null ? 'Thinking' : 'Thought for ' + Math.max(1, Math.round(it.ms / 1000)) + 's';
+        }
       }
     }
   }

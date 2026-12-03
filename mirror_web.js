@@ -164,15 +164,17 @@ function metaOf(file) {
   let st; try { st = fs.statSync(file); } catch { return null; }
   if (metaCache.path === file && metaCache.size === st.size) return metaCache.value;
   const entries = smart.entriesOf(readTail(file, 300 * 1024));
-  let model = ''; let mode = ''; let lastUser = ''; let lastReply = '';
-  for (let i = entries.length - 1; i >= 0 && (!model || !mode || !lastReply); i--) {
+  let model = ''; let mode = ''; let lastUser = ''; let lastReply = ''; let effort = '';
+  for (let i = entries.length - 1; i >= 0 && (!model || !mode || !lastReply || !effort); i--) {
     const e = entries[i];
     if (!lastReply && e.type === 'assistant' && !e.isSidechain && e.timestamp) lastReply = e.timestamp;
+    // The effort Claude's panel shows beside the model ("Opus 5.5 Medium").
+    if (!effort && e.type === 'assistant' && !e.isSidechain && typeof e.effort === 'string' && e.effort) effort = e.effort[0].toUpperCase() + e.effort.slice(1);
     if (!model && e.type === 'assistant' && e.message && e.message.model && !/synthetic/.test(e.message.model)) model = e.message.model;
     if (!mode && e.permissionMode) mode = e.permissionMode;
     if (!lastUser && e.type === 'user' && typeof (e.message && e.message.content) === 'string') lastUser = e.timestamp || '';
   }
-  const value = { model: prettyModel(model), mode: MODES[mode] || mode || '', lastUser, lastReply };
+  const value = { model: prettyModel(model), effort: model ? effort : '', mode: MODES[mode] || mode || '', lastUser, lastReply };
   metaCache.path = file; metaCache.size = st.size; metaCache.value = value;
   return value;
 }

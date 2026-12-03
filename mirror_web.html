@@ -181,9 +181,15 @@ pre:hover .copy, .copy:focus { opacity: 1; }
 .io span { color: var(--label); font-size: 10px; width: 24px; flex: none; line-height: 15px; }
 .io pre { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 10em; overflow: auto; flex: 1; min-width: 0; color: var(--text); }
 .io .out pre { color: var(--dim); }
-.thought { color: var(--dim); font-style: italic; font-size: 13px; }
+.thought { color: var(--dim); font-size: 13px; }
 .note { color: var(--dim); font-size: 13px; }
-.busyword { color: var(--inktext); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busyword { color: var(--text); font-size: 13px; font-weight: 500; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+/* Claude's loading dots, as its panel in VS Code (2.1.335): 0.8em of 16 px, three dots in a wave */
+.dot.spin3 { width: 13px; height: 13px; margin-top: -3px; color: var(--ink); }
+.dot.spin3 svg { width: 12.8px; height: 12.8px; display: block; }
+.dot.spin3[data-mode="Edit automatically"] { color: var(--text); }
+.dot.spin3[data-mode="Plan"] { color: var(--blue); }
+.dot.spin3[data-mode="Auto"], .dot.spin3[data-mode="Bypass"] { color: var(--failed); }
 
 /* boxes: permission, question, menus */
 .box { flex: none; margin: 6px 10px 4px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; }
@@ -436,7 +442,8 @@ const swReady = (isSecureContext && 'serviceWorker' in navigator)
   : Promise.resolve(null);
 const $ = (id) => document.getElementById(id);
 const FRAMES = ['·', '✢', '*', '✶', '✻', '✽', '✽', '✻', '✶', '*', '✢', '·'];
-const WORDS = ['Pondering', 'Working', 'Thinking', 'Considering', 'Crafting', 'Mulling'];   // Claude's own words, kept in English
+// Claude's own words, kept in English (its panel's list, Claude Code 2.1.335)
+const WORDS = ['Accomplishing', 'Actioning', 'Actualizing', 'Baking', 'Booping', 'Brewing', 'Calculating', 'Cerebrating', 'Channeling', 'Churning', 'Clauding', 'Coalescing', 'Cogitating', 'Computing', 'Combobulating', 'Concocting', 'Considering', 'Contemplating', 'Cooking', 'Crafting', 'Creating', 'Crunching', 'Deciphering', 'Deliberating', 'Determining', 'Discombobulating', 'Doing', 'Effecting', 'Elucidating', 'Enchanting', 'Envisioning', 'Finagling', 'Flibbertigibbeting', 'Forging', 'Forming', 'Frolicking', 'Generating', 'Germinating', 'Hatching', 'Herding', 'Honking', 'Ideating', 'Imagining', 'Incubating', 'Inferring', 'Manifesting', 'Marinating', 'Meandering', 'Moseying', 'Mulling', 'Mustering', 'Noodling', 'Percolating', 'Perusing', 'Philosophizing', 'Pontificating', 'Pondering', 'Processing', 'Puttering', 'Puzzling', 'Reticulating', 'Ruminating', 'Schlepping', 'Shimmying', 'Simmering', 'Smooshing', 'Spelunking', 'Spinning', 'Stewing', 'Sussing', 'Synthesizing', 'Thinking', 'Tinkering', 'Transmuting', 'Unfurling', 'Unraveling', 'Vibing', 'Wandering', 'Whirring', 'Wibbling', 'Working', 'Wrangling'];
 const TAG = { approval: 'Approval', failed: 'Failed', working: 'Processing', compacting: 'Compacting', done: 'Done', waiting: 'Waiting', idle: 'Idle' };
 const ICON = { ok: '{{asset:dot_ok.svg}}', text: '{{asset:dot_text.svg}}', run: '{{asset:dot_read.svg}}', ring: '{{asset:dot_run.svg}}' };
 // Languages: the page's words in the browser's language, or the one picked in
@@ -581,7 +588,39 @@ function fitChats() {
 }
 addEventListener('resize', () => { if (S && prefs.list && !prefs.folded) fitChats(); });
 let convKey = '';
-function busyWord() { return WORDS[Math.floor(frame / 40) % WORDS.length] + '…'; }
+// The working line, as Claude's panel: three dots in a wave (12 steps of 120 ms, dot i has the radius
+// 1.35 + 0.45 cos((step - 3i) / 12 * 2 pi)), and a word that changes after 2 s, 3 s more, then every 5 s,
+// written over the old one at 40 ms a letter behind a block cursor with two flickering places.
+function dots3(step) { let c = ''; for (let i = 0; i < 3; i++) c += '<circle cx="' + (2 + i * 4) + '" cy="6" r="' + (1.35 + 0.45 * Math.cos((step - i * 3) / 12 * 2 * Math.PI)).toFixed(3) + '"/>'; return '<svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">' + c + '</svg>'; }
+const busy = { since: 0, slot: -1, word: '', chars: [], at: 0, timer: 0 };
+function busyWord() { return busy.chars.length ? busy.chars.join('').trimEnd() : busy.word; }
+function busyTick(on) {
+  if (!on) { busy.since = 0; busy.slot = -1; return; }
+  if (!busy.since) busy.since = frame;
+  const secs = (frame - busy.since) * 0.12;
+  const slot = secs < 2 ? 0 : secs < 5 ? 1 : 2 + Math.floor((secs - 5) / 5);
+  if (slot === busy.slot) return;
+  busy.slot = slot;
+  const next = WORDS[Math.floor(Math.random() * WORDS.length)] + '...';
+  if (next === busy.word) return;
+  const old = busyWord();
+  busy.word = next; busy.at = 0;
+  busy.chars = old.padEnd(Math.max(old.length, next.length)).split('');
+  clearInterval(busy.timer);
+  busy.timer = setInterval(() => {
+    const i = busy.at;
+    if (i - 3 >= busy.chars.length) { clearInterval(busy.timer); busy.chars = []; paintBusy(); return; }
+    busy.at++;
+    for (let back = 0; back <= 3; back++) {
+      const k = i - back; if (k < 0 || k >= busy.chars.length) continue;
+      const ch = k < busy.word.length ? busy.word[k] : ' ';
+      const pick = ['.', '_', ch];
+      busy.chars[k] = ch === ' ' || back === 3 ? ch : back === 0 ? '\u258C' : pick[Math.floor(Math.random() * 3)];
+    }
+    paintBusy();
+  }, 40);
+}
+function paintBusy() { const w = $('busyWord'); if (w && !w.dataset.fixed) { const word = busyWord(); if (w.textContent !== word) w.textContent = word; } }
 function drawConv() {
   const mine = S.chats.find((c) => c.path === S.followed);
   const el = $('conv');
@@ -600,14 +639,14 @@ function drawConv() {
   for (const it of S.items) {
     if (it.kind === 'user') { closeTl(); if (it.time) h += '<div class="when">' + esc(clock(it.time)) + '</div>'; h += '<div class="user">' + esc(it.text) + '</div>'; }
     else if (it.kind === 'claude') tl += row(img('text', 'text'), '<div class="reply">' + markdown(it.text) + '</div>');
-    else if (it.kind === 'thought') tl += row('<span class="dot think"></span>', '<div class="thought">Thinking</div>');
+    else if (it.kind === 'thought') tl += row('<span class="dot think"></span>', '<div class="thought">' + esc(it.ms == null ? t('Thinking') : t('Thought for {n}s').replace('{n}', Math.max(1, Math.round(it.ms / 1000)))) + '</div>');
     else if (it.kind === 'tool') {
       const dot = it.done ? (it.failed ? '<span class="dot bad"></span>' : img('ok', 'ok')) : img('run', 'run');
       const io = (it.input ? '<div class="in"><span>IN</span><pre>' + esc(it.input) + '</pre></div>' : '') + (it.output ? '<div class="out"><span>OUT</span><pre>' + esc(it.output) + '</pre></div>' : '');
       tl += row(dot, (typeof stepHead === 'function' ? stepHead(it) : '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>') + (io ? '<div class="io mono">' + io + '</div>' : ''));
     } else tl += row('<span class="dot think"></span>', '<div class="note">' + esc(it.text) + '</div>');
   }
-  if (working) tl += row(img('ring', 'ring'), '<div class="busyword" id="busyWord">' + (mine.state === 'compacting' ? t('Compacting conversation…') : busyWord()) + '</div>');
+  if (working) { const modeOf = (S.meta && S.meta.mode) || ''; tl += row('<span class="dot spin3" id="busyDots" data-mode="' + esc(modeOf) + '">' + dots3(frame % 12) + '</span>', mine.state === 'compacting' ? '<div class="busyword" id="busyWord" data-fixed="1">' + esc(t('Compacting conversation…')) + '</div>' : '<div class="busyword" id="busyWord">' + esc(busyWord()) + '</div>'); }
   closeTl();
   el.innerHTML = h;
   if (near || follow) el.scrollTop = el.scrollHeight;
@@ -617,7 +656,9 @@ function drawBusy() {
   const on = mine && (mine.state === 'working' || mine.state === 'compacting');
   const logo = document.querySelector('header .logo');
   logo.classList.toggle('busy', !!on); logo.lastChild.textContent = on ? FRAMES[frame % 12] : '';
-  const w = $('busyWord'); if (w && mine.state !== 'compacting') { const t = busyWord(); if (w.textContent !== t) w.textContent = t; }
+  busyTick(on && mine.state === 'working');
+  const dotsEl = $('busyDots'); if (dotsEl) dotsEl.innerHTML = dots3(frame % 12);
+  paintBusy();
   // tiny line
   const top = S && S.chats[0];
   let line = '';
@@ -720,6 +761,7 @@ async function sendLater(when) {
 function drawMeta() {
   const m = S && S.meta;
   $('model').textContent = (m && m.model) || 'Claude';
+  $('effort').textContent = m && m.model && m.effort ? ' ' + m.effort : '';
   $('mode').textContent = (m && m.mode) || '';
   $('modeBox').style.display = m && m.mode ? 'flex' : 'none';
   // The context Claude Code keeps cached for an hour after its last reply.

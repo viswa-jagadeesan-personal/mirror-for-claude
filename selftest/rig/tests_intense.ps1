@@ -88,8 +88,20 @@ Check 'animation: a working chat has Claude''s spinner' $r.found "$r"
 Check 'animation: about 8 shapes a second, as in Claude''s panel (120 ms each)' ($r.changes -ge 9 -and $r.changes -le 14) "$($r.changes) changes in 1.5 s"
 Check 'animation: only Claude''s own six shapes are used' (@($r.shapes | Where-Object { $claudeShapes -notcontains $_ }).Count -eq 0 -and @($r.shapes).Count -ge 5) "$($r.shapes -join ',')"
 Check 'animation: Claude''s orange (#DA7B67), same font as the working line' ($r.color -eq '#FFDA7B67' -and $r.font -eq 'Segoe UI Symbol') "$r"
-$r = RigJson '@{ main = "$($ui.Spinner.Foreground.Color)"; mainFont = "$($ui.Spinner.FontFamily)" } | ConvertTo-Json -Compress'
-Check 'animation: the list spinner matches the player''s working spinner' ($r.main -eq '#FFDA7B67' -and $r.mainFont -eq 'Segoe UI Symbol') "$r"
+# The working line: three dots in a wave, as Claude's panel in VS Code 2.1.335
+# (the chat list keeps the star shapes of Claude's tab icon).
+$r = RigJson @'
+$sizes = New-Object System.Collections.ArrayList
+foreach ($step in 0, 3, 6) { & $drawSpin $step; [void]$sizes.Add((@($ui.SpinDot0, $ui.SpinDot1, $ui.SpinDot2) | ForEach-Object { [Math]::Round($_.Width, 2) }) -join ' ') }
+$live.mode = 'Manual'; & $spinColor; $orange = "$($ui.SpinDot0.Fill.Color)"
+$live.mode = 'Plan'; & $spinColor; $plan = "$($ui.SpinDot2.Fill.Color)"
+$live.mode = 'Auto'; & $spinColor; $auto = "$($ui.SpinDot1.Fill.Color)"
+@{ kind = $ui.Spinner.GetType().Name; dots = $ui.Spinner.Children.Count; sizes = @($sizes); orange = $orange; plan = $plan; auto = $auto; words = $words.Count } | ConvertTo-Json -Compress
+'@
+Check 'animation: the working line has Claude''s three dots' ($r.kind -eq 'Canvas' -and $r.dots -eq 3) "$($r.kind) $($r.dots)"
+Check 'animation: the dots grow and shrink in turn (radius 1.35 + 0.45 cos)' ($r.sizes[0] -eq '3.84 2.88 1.92' -and $r.sizes[1] -eq '2.88 3.84 2.88' -and $r.sizes[2] -eq '1.92 2.88 3.84') "$($r.sizes -join ' | ')"
+Check 'animation: dot colour follows the mode as in the panel' ($r.orange -eq '#FFD97757' -and $r.plan -eq '#FF0E639C' -and $r.auto -eq '#FFF48771') "$r"
+Check 'animation: Claude''s own 82 words' ($r.words -eq 82) "$($r.words)"
 # No spinner on screen: the timer stops (no processor used for nothing).
 [void](Rig '$script:featCfg.chatList = "off"; & $chatsRender; "ok"')
 $stopped = Wait-Rig '-not $chatsSpinTimer.IsEnabled' 5000
@@ -127,7 +139,8 @@ foreach ($theme in 'dark', 'light', 'contrast') {
     $titleColor = (Rig '$row = @($chatsStack.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] })[0]; "$($row.Children[1].Children[0].Foreground.Color)"').Trim()
     $diff = [Math]::Abs((Lum ('#' + $titleColor.Substring(3))) - (Lum $list))
     Check "theme $theme`: chat titles are readable on the list (brightness gap $([int]$diff) > 90)" ($diff -gt 90) "title $titleColor on $list"
-    $tagColor = (Rig '"$($phaseHolder.Content.Child.Foreground.Color)"').Trim()
+    # (A narrow window shows the tag as a dot: then its fill is the colour.)
+    $tagColor = (Rig '$c = $phaseHolder.Content.Child; if ($c -is [System.Windows.Shapes.Shape]) { "$($c.Fill.Color)" } else { "$($c.Foreground.Color)" }').Trim()
     $tagGap = if ($tagColor.Length -ge 9) { [Math]::Abs((Lum ('#' + $tagColor.Substring(3))) - (Lum $win)) } else { 0 }
     Check "theme $theme`: the phase tag is readable on the top bar (gap $([int]$tagGap) > 60)" ($tagGap -gt 60) "tag $tagColor on $win"
     & (Join-Path $PSScriptRoot 'shot.ps1') -Out (Join-Path $script:rigWork "data\theme_$theme.png") | Out-Null

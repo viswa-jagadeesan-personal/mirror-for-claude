@@ -6,6 +6,7 @@
 # pointer is put back afterwards.
 param([string]$Out, [switch]$ScrollToEnd)
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class V {

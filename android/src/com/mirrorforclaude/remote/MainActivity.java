@@ -464,6 +464,7 @@ public class MainActivity extends Activity {
         lp.rightMargin = dp(12);
         brand.addView(logo, lp);
         brand.addView(text("Mirror for Claude", 24, 0xFFCCCCCC));
+        brand.addView(text("  BETA", 11, 0xFFD97757));
         box.addView(brand);
         // Connected before (logged out, or the computer was away): one tap, no QR code.
         again = null;

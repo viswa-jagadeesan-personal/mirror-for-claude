@@ -137,7 +137,7 @@ const ps = fs.readFileSync(path.join(root, 'mini_player.ps1'), 'utf8');
 check('Windows window: logo in the top bar and as window icon', /x:Name="LogoMark"/.test(ps) && /logo\.ico/.test(ps) && /\[MiniPlayer\.Brand\]::UseIcon/.test(ps) && /RegisterClassHandler\(typeof\(Window\), FrameworkElement\.SizeChangedEvent/.test(ps));
 check('Windows tray: drawn from the logo', /logo-64\.png/.test(fs.readFileSync(path.join(root, 'tray.ps1'), 'utf8')));
 const ext = JSON.parse(fs.readFileSync(path.join(root, 'vscode_button', 'package.json'), 'utf8'));
-check('VS Code add-on: brand name and icon', ext.displayName === 'Mirror for Claude' && ext.icon === 'logo.png');
+check('VS Code add-on: brand name and icon', ext.displayName === 'Mirror for Claude (Beta)' && ext.icon === 'logo.png');
 check('VS Code button: mirror icon, short label, full name for screen readers', /\$\(mirror\) Mirror'/.test(fs.readFileSync(path.join(root, 'vscode_button', 'extension.js'), 'utf8')) && /label: 'Mirror for Claude'/.test(fs.readFileSync(path.join(root, 'vscode_button', 'extension.js'), 'utf8')));
 check('phone app: brand name', /<string name="app_name">Mirror for Claude<\/string>/.test(fs.readFileSync(path.join(root, 'android', 'res', 'values', 'strings.xml'), 'utf8')));
 check('terminal: brand mark', fs.readFileSync(path.join(root, 'mirror.js'), 'utf8').includes("const LOGO = '▶|◁'") && /fg\(C\.orange, LOGO\)/.test(fs.readFileSync(path.join(root, 'mirror.js'), 'utf8')));

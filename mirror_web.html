@@ -70,7 +70,8 @@ header .name { font-size: 14px; color: var(--text); min-width: 0; white-space: n
    it may shrink only on a narrow screen. */
 header .pill { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 380px) { header .pill { flex-shrink: 1; } }
-header .name { flex-shrink: 1000; }   /* the chat's title gives way first, the tag only when the title has none left */
+header .name { flex-shrink: 1000; }
+header .beta { flex: none; font-size: 9px; font-weight: 600; letter-spacing: .04em; line-height: 1; padding: 2px 4px; border-radius: 3px; background: #D97757; color: #252526; }   /* the chat's title gives way first, the tag only when the title has none left */
 header .grow { flex: 1 1 0; min-width: 0; }
 .icon { background: none; border: 0; border-radius: 4px; padding: 0; color: var(--text); cursor: pointer; line-height: 1; font-size: 13px; height: 18px; min-width: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 @media (hover: hover) { .icon:hover { color: var(--strong); background: var(--pick); } }   /* a tap must not leave it lit */
@@ -359,6 +360,7 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
 <body>
 <header>
   <span class="logo" title="Mirror for Claude"><img src="{{asset:logo.svg}}" alt="Mirror for Claude"><span class="spin" aria-hidden="true"></span></span>
+  <span class="beta" title="Beta: please report problems on GitHub">BETA</span>
   <span class="name" id="topName">Mirror for Claude</span>
   <span class="pill" id="topPill" hidden></span>
   <span class="grow"></span>

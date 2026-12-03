@@ -411,7 +411,12 @@ try {
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <Image x:Name="LogoMark" Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Mirror for Claude"/>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <Image x:Name="LogoMark" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Mirror for Claude"/>
+            <Border x:Name="BetaTag" Background="#FFD97757" CornerRadius="3" Padding="4,0,4,1" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Beta: please report problems on GitHub">
+              <TextBlock Text="BETA" Foreground="#FF252526" FontSize="9" FontWeight="SemiBold"/>
+            </Border>
+          </StackPanel>
           <TextBlock x:Name="TitleText" Grid.Column="1" Text="Waiting for Claude" Foreground="#FFCCCCCC" FontSize="13"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,6,0"/>
           <StackPanel Grid.Column="2" Orientation="Horizontal">

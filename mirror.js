@@ -176,8 +176,8 @@ function picture() {
     return [s];
   }
   // Narrow terminals: shorter words first, so the line never wraps.
-  let head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))}${fg(C.dim, '  -  ' + t('terminal'))}`;
-  if (cols(head) + 10 > W) head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))}`;
+  let head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))} ${fg(C.orange, 'beta')}${fg(C.dim, '  -  ' + t('terminal'))}`;
+  if (cols(head) + 10 > W) head = `${fg(C.orange, LOGO)} ${bold(fg(C.text, 'Mirror for Claude'))} ${fg(C.orange, 'beta')}`;
   // The design's own key line (Figma section 5); m buttons, o settings, w write are in the help (top of this file).
   const keys = [t('q quit  t tiny  c chats  s sound'), t('q quit  t tiny  s sound'), 'q t c s', ''].find((k) => cols(head) + 1 + cols(k) <= W);
   lines.push(head + ' '.repeat(Math.max(1, W - cols(head) - cols(keys))) + fg(C.dimmer, keys));

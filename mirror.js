@@ -24,6 +24,9 @@ const os = require('os');
 const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
 const lang = require('./lang.js');
+// "Mirror for Claude <v> is out" (update.js): U updates, x hides it until the next version.
+const updates = (() => { try { return require('./update.js'); } catch { return null; } })();
+const upd = { state: '', words: '', version: '', notice: null };   // state: '' | busy | done | error | cmd
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
@@ -114,6 +117,8 @@ function followed() {
 }
 function refresh() {
   expert = !!savedSetting('expertView', false);
+  // The update line: bridge/update.json (any player's check), hidden after its x (setting updateDismissed).
+  try { const u = updates ? updates.read(bridge) : null; upd.notice = u && u.newer && u.latest !== updates.dismissed() ? u : null; } catch { upd.notice = null; }
   try { chats = scanner.scan(); } catch { chats = []; }
   if (pastOpen && pinned === pastOpen.path && !chats.some((c) => c.path === pastOpen.path)) chats.push(pastOpen);
   // Grouped by project (setting chatGroups, as in the other players): pinned first, each project together.
@@ -186,6 +191,7 @@ function picture() {
   if (u) lines.push(fg(C.dim, label) + u.bar + ' ' + fg(C.text, u.pct.padStart(4)));
   const lim = limits.read(bridge); const fc = lim && lim.seven_day ? plain.limitForecast(lim.seven_day) : null;
   if (u && fc && fc.level !== 'ok') lines.push(fg(fc.level === 'soon' || fc.level === 'over' ? C.approval : C.dim, cut(tv(fc), W)));
+  for (const l of updateLine(W)) lines.push(l);
   // No internet: Claude cannot work; the mini games (m, then Mini games) work offline.
   if (!netOk) {
     lines.push(fg(C.red, '▌ ') + bold(fg(C.text, t('No internet connection'))));
@@ -278,6 +284,42 @@ function picture() {
   return lines;
 }
 
+// ---------------------------------------------------------------- update line
+function updateLine(W) {
+  const hide = '  ' + t('x hide');
+  if (upd.state === 'busy') return [fg(C.dim, cut(t('Updating...'), W))];
+  // The terminal player cannot start itself again: it says how.
+  if (upd.state === 'done') return [fg(C.green, cut(t('Updated to {v}. Restart the player to use it.', { v: upd.version }), W)), fg(C.dim, cut(t('Press q, then start it again: node mirror.js'), W - cols(hide))) + fg(C.dimmer, hide)];
+  if (upd.state === 'error') return [fg(C.red, cut(upd.words, W - cols(hide))) + fg(C.dimmer, hide)];
+  if (upd.state === 'cmd') return [fg(C.text, cut(upd.words, W - cols(hide))) + fg(C.dimmer, hide)];
+  const u = upd.notice; if (!u) return [];
+  const keys = '  ' + t('U update  x hide');
+  return [fg(C.orange, '▲ ') + fg(C.text, cut(t('Mirror for Claude {v} is out', { v: u.latest }), W - 2 - cols(keys))) + fg(C.dimmer, keys)];
+}
+function updateKey(k) {
+  if (upd.state === 'busy') return false;
+  const shown = upd.state || upd.notice;
+  if (!shown) return false;
+  if (k === 'x') { if (upd.notice) updates.dismiss(upd.notice.latest); upd.state = ''; upd.notice = null; return true; }
+  if (k !== 'U' || upd.state) return false;
+  const u = upd.notice;
+  // Claude Code updates its plugins itself: the command to type, nothing is run.
+  if (u.kind === 'plugin') { upd.state = 'cmd'; upd.words = t('Type this in Claude Code: {x}', { x: u.command || u.how }); return true; }
+  upd.state = 'busy';
+  let out = '';
+  try {
+    const p = require('child_process').spawn(process.execPath, [path.join(__dirname, 'update.js'), '--run'], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge }, windowsHide: true });
+    p.stdout.on('data', (d) => { if (out.length < 40000) out += d; }); p.stderr.on('data', () => {});
+    p.on('error', (e) => { upd.state = 'error'; upd.words = e.message; });
+    p.on('close', () => {
+      let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch {}
+      if (r && r.ok) { upd.state = 'done'; upd.version = r.version || u.latest; } else { upd.state = 'error'; upd.words = t((r && r.words) || 'Could not do it'); }
+      if (typeof lastPicture === 'string') { lastPicture = ''; try { draw(); } catch {} }
+    });
+  } catch (e) { upd.state = 'error'; upd.words = e.message; }
+  return true;
+}
+
 // ---------------------------------------------------------------- answers
 function answerPermission(action) {
   const perm = readJson(path.join(bridge, 'permission.json'));
@@ -303,6 +345,7 @@ function answerQuestion(n) {
 function key(k) {
   if (!menu.isOpen() && tour.key(k)) return;
   if (menu.key(k)) return;
+  if ((k === 'U' || k === 'x') && updateKey(k)) return;
   if (k === '\x1b[A' || k === 'k') selected = Math.max(0, selected - 1);
   else if (k === '\x1b[B' || k === 'j') selected = Math.min(chats.length - 1, selected + 1);
   else if (k === '\r' || k === '\n') { if (chats[selected]) { pinned = chats[selected].path; say(t('Following: {x}', { x: cut(chats[selected].title, 50) })); } }
@@ -360,6 +403,8 @@ alive();
 setInterval(() => { frame++; draw(); }, 120);           // Claude's spinner pace
 setInterval(() => { refresh(); alive(); lastPicture = ''; draw(); }, 1000);
 if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
+// A newer Mirror for Claude? (asks at most every 6 h, shared with the other players; never in tests)
+if (updates) setInterval(() => { try { updates.tick(bridge); } catch {} }, 1000);
 draw();
 // Has this computer got the internet (Claude needs it)? A short connection to Claude's servers
 // every 15 s (5 s while down). MIRROR_NET_HOST / MIRROR_NET_PORT point it elsewhere (tests).

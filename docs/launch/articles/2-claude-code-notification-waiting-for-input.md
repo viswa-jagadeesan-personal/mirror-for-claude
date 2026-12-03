@@ -10,7 +10,7 @@ Claude Code is great at working on its own, until it needs you. Then it waits si
 
 There are two ways to fix this: a small hook you write yourself, or a ready-made player. I'll show both.
 
-## Option 1: a 5-line hook (one machine, one alert)
+## Option 1: a small hook (one machine, one alert)
 
 Claude Code runs a `Notification` hook when it waits for you. In `~/.claude/settings.json`:
 

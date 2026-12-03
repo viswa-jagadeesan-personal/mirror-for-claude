@@ -30,7 +30,7 @@ const CSS = `*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920
 body{background:radial-gradient(900px 700px at 50% 30%,#3a2018 0%,#141415 65%);color:#ececec;font-family:"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
 .brand{margin-top:110px;display:flex;align-items:center;gap:18px;font-size:38px;font-weight:600;color:#cfcfcf}.brand svg{width:56px;height:56px;border-radius:12px}
 h1{margin:44px 70px 0;font-size:84px;line-height:1.08;font-weight:800;text-align:center;letter-spacing:-.02em}h1 em{font-style:normal;color:#E8916F}
-.sub{margin:26px 90px 0;font-size:42px;line-height:1.3;color:#b9b9b9;text-align:center}
+.sub{margin:26px 90px 0;font-size:42px;line-height:1.3;color:#b9b9b9;text-align:center}.sub em{font-style:normal;color:#E8916F}
 .pic{position:absolute;left:0;right:0;top:560px;height:1120px;display:flex;align-items:flex-start;justify-content:center}
 .pic img{height:1120px;width:auto;max-width:940px;object-fit:contain;border-radius:26px;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 0 2px #2e2e30}
 .slot{width:684px;height:1120px;border-radius:26px;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 0 2px #2e2e30}
@@ -66,9 +66,10 @@ const SHORTS = [
 function shoot(html, png) {
   const page = path.join(WORK, path.basename(png, '.png') + '.html');
   fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${CSS}</style><body>${html}</body>`);
-  execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--allow-file-access-from-files',
+  // Chrome now and then quits with status 1 when another Chrome is busy: try up to 3 times.
+  for (let i = 0; ; i++) try { execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--allow-file-access-from-files',
     '--user-data-dir=' + path.join(WORK, 'profile'), '--window-size=1080,1920', '--virtual-time-budget=1500', '--screenshot=' + png, 'file:///' + page.replace(/\\/g, '/')],
-    { stdio: 'ignore', windowsHide: true, timeout: 60000 });
+    { stdio: 'ignore', windowsHide: true, timeout: 60000 }); break; } catch (e) { if (i >= 2) throw e; }
   if (!fs.existsSync(png)) throw new Error('no picture: ' + png);
 }
 
@@ -105,10 +106,9 @@ function build(short, ff) {
 
 try {
   fs.mkdirSync(OUT, { recursive: true });
-  const ff = ffmpegPath();
   if (process.argv.includes('--scenes')) {
     for (const s of SHORTS) s.scenes.forEach((x, i) => { const png = path.join(OUT, `scene-${s.file}-${i}.png`); shoot(Array.isArray(x) ? x[0] : x.html, png); console.log(png); });
-  } else for (const s of SHORTS) console.log(build(s, ff));
+  } else { const ff = ffmpegPath(); for (const s of SHORTS) console.log(build(s, ff)); }
 } finally {
   for (let i = 0; i < 5; i++) { try { fs.rmSync(WORK, { recursive: true, force: true }); break; } catch (e) { execFileSync(process.execPath, ['-e', 'setTimeout(()=>{},400)']); } }
 }

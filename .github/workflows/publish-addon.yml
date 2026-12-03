@@ -1,0 +1,38 @@
+# Publishes the editor add-on (vscode_button) to the VS Code Marketplace and Open VSX.
+# Runs ONLY when asked (each run uses a little Actions time):
+#   - a GitHub release is published, or
+#   - the "Run workflow" button on GitHub (Actions tab).
+# VS Code Marketplace: no token. The publisher viswa-jagadeesan has a Trusted Publishing
+# policy for exactly this file (publish-addon.yml), so vsce logs in with GitHub's OIDC token.
+# Open VSX: only when the repository secret OVSX_PAT is set (else that step is skipped).
+# A version that is already published is skipped, so a re-run is harmless.
+name: Publish the editor add-on
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Package the store copy of the add-on
+        run: node publish_openvsx.js --package
+      - name: Publish to the VS Code Marketplace
+        run: |
+          V=$(node -p "require('./vscode_button/package.json').version")
+          npx --yes @vscode/vsce publish --oidc --skip-duplicate --packagePath "dist/viswa-jagadeesan.claude-mini-player-$V.vsix"
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        if: env.OVSX_PAT != ''
+        run: |
+          V=$(node -p "require('./vscode_button/package.json').version")
+          npx --yes ovsx publish "dist/viswa-jagadeesan.claude-mini-player-$V.vsix" --skip-duplicate

@@ -22,6 +22,7 @@
     "mirror-for-claude-setup": "setup.js"
   },
   "files": [
+    "CHANGELOG.md",
     "Install.cmd",
     "Install.command",
     "NOTICE.md",
@@ -112,8 +113,8 @@
     "timeline.ps1",
     "tray.ps1",
     "tunnel.js",
-    "usage.ps1",
     "update.js",
+    "usage.ps1",
     "usage_scan.js",
     "web_i18n.json",
     "webpush.js",

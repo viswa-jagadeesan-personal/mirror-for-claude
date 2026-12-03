@@ -340,11 +340,12 @@ let last = ''; let lastBeat = 0;
 // code within about 20 s (it restarts a scanner whose heartbeat is gone).
 // Before, an old scanner kept running across player restarts for as long as
 // a player stayed open, and new features of the scanner never arrived.
-const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js', 'speech.js', 'diff_stats.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+const codeStamp = () => ['sessions_scan.js', 'limits.js', 'agents_codex.js', 'autocontinue.js', 'notify.js', 'outbox.js', 'caps.js', 'chat_names.js', 'speech.js', 'diff_stats.js', 'update.js'].map((f) => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
 const startedStamp = codeStamp();
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
 const caps = require('./caps.js');
+const updates = (() => { try { return require('./update.js'); } catch { return null; } })();
 let lastCaps = ''; let lastCapAlert = '';
 const seen = new Map();          // chat id -> its state at the last look (alerts on a change)
 const startedWork = new Map();   // chat id -> when it started working (a "done" alert only for long tasks)
@@ -392,6 +393,9 @@ function tick() {
     if (Date.now() - lastBeat > 4000) { lastBeat = Date.now(); try { fs.writeFileSync(beat, String(process.pid)); } catch {} }
     // The plan's weekly usage for the usage bar (asks at most every 5 min).
     if (!process.env.MINI_PLAYER_NO_LIMITS) limits.tick(bridge);
+    // Is a newer Mirror for Claude out? (update.js: a child process at most every 6 h, writes
+    // bridge/update.json for the players' "is out" line; never in tests.)
+    try { if (updates) updates.tick(bridge); } catch {}
     // Speech models (speech.js): a model chosen in Settings that is not here yet is downloaded
     // (in its own process; progress in bridge/speech_download.json), and Whisper servers idle
     // for 10 minutes are closed. Every 5 s.

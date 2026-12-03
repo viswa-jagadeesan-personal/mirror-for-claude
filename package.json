@@ -1,7 +1,7 @@
 {
   "name": "mirror-for-claude",
   "version": "1.1.0",
-  "description": "Mirror for Claude: a small player for Claude Code that lets you see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
+  "description": "Mirror for Claude (beta): See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {

@@ -2,7 +2,7 @@
 
 <h1 align="center">Mirror for Claude <sup>beta</sup></h1>
 
-<p align="center">A small player for Claude Code: see every chat, answer it from anywhere.<br><a href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/"><b>Website</b></a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><b>Download</b></a> · <a href="CONTRIBUTING.md"><b>Contribute</b></a></p>
+<p align="center">See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.<br><a href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/"><b>Website</b></a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><b>Download</b></a> · <a href="CONTRIBUTING.md"><b>Contribute</b></a></p>
 
 <p align="center">
   <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/viswa-jagadeesan-personal/mirror-for-claude?color=D97757"></a>

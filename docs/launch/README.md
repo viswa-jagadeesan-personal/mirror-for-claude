@@ -18,7 +18,7 @@ Best order (one or two a day, answer every comment in the first hours):
 
 ## The one-liner (use everywhere)
 
-> **Mirror for Claude**: a tiny always-on-top player that shows what Claude Code is doing in every chat, and lets you approve commands and answer questions from a small window, your terminal, or your phone.
+> **Mirror for Claude** (beta): See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use. https://github.com/viswa-jagadeesan-personal/mirror-for-claude
 
 Short (under 100 chars): *See every Claude Code chat live and approve it from anywhere, even your phone.*
 

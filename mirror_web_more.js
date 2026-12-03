@@ -162,7 +162,10 @@ async function saveSettings() {
     const v = fieldValue(s); if (v === undefined) continue;
     if (s.scope === 'device') dev[s.key] = v; else shared[s.key] = v;
   }
+  // Pressed at once (greyed while it saves), not only when the computer has answered.
+  const btn = $('setSave'); if (btn) btn.disabled = true;
   const r = await post('/settings', { values: shared });
+  if (btn) btn.disabled = false;
   if (!r.ok) { $('setMsg').textContent = r.error; return; }
   for (const [k, v] of Object.entries(dev)) devSet(k, v);
   await loadCatalog(); setPrefs(); applyView(); hotkeysChanged();
@@ -580,11 +583,19 @@ Object.assign(ACT, {
     const c = S && S.chats.find((x) => x.path === S.followed);
     // Until the player has taken the +, a live picture sent before it (still on its way) must not
     // bring the old chat back: a message typed in that moment went to the old chat (2026-11-15).
-    if (c && c.cwd) { freshHold = { project: c.project || '', cwd: c.cwd }; apply({ ...S, followed: '', pinned: '', items: [], fresh: freshHold }); convKey = ''; }
+    // Said at once, and the page is redrawn in the next frame (redrawing it took ~100 ms before
+    // anything showed on a busy laptop).
+    let said = false;
+    if (c && c.cwd) {
+      freshHold = { project: c.project || '', cwd: c.cwd };
+      toast(t('New chat in {x}: type your first message').replace('{x}', c.project || '')); said = true;
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      apply({ ...S, followed: '', pinned: '', items: [], fresh: freshHold }); convKey = '';
+    }
     freshWait = post('/newchat', {});
     const r = await freshWait;
     freshHold = null; freshWait = null;
-    if (r && r.ok) { toast(t('New chat in {x}: type your first message').replace('{x}', r.project || '')); setTimeout(() => { const box = $('msg'); if (box) box.focus(); }, 0); }
+    if (r && r.ok) { if (!said || (r.project && r.project !== c.project)) toast(t('New chat in {x}: type your first message').replace('{x}', r.project || '')); setTimeout(() => { const box = $('msg'); if (box) box.focus(); }, 0); }
     else { toast(t((r && r.error) || 'Could not do it')); refreshNow(); }
   },
   chats: () => toggle('list'), dashboard: () => dashSheet(), prompts: () => promptsMenu($('bMenu')), snip, smart: (b) => smartMenu(b || $('bMenu')),

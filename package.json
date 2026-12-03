@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "description": "Mirror for Claude: a small player for Claude Code that lets you see every chat, answer permission requests and questions, on Windows, macOS and Linux.",
   "private": true,
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
     "node": ">=18"
   },

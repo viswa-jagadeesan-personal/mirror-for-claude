@@ -378,7 +378,7 @@ async function dashSheet(tab) {
   let d; try { d = await (await fetch('/dashboard?tab=' + dashTab + '&t=' + encodeURIComponent(key))).json(); } catch { d = null; }
   const body = $('dashBody'); if (!body) return;
   if (!d) { body.textContent = t('The player has stopped. Start it again.'); return; }
-  const rowH = (a, b, cls) => '<div class="drow ' + (cls || '') + '"><div>' + esc(a) + '</div>' + (b ? '<div class="desc">' + esc(b) + '</div>' : '') + '</div>';
+  const rowH = (a, b, cls) => '<div class="drow ' + esc(cls || '') + '"><div>' + esc(a) + '</div>' + (b ? '<div class="desc">' + esc(b) + '</div>' : '') + '</div>';
   let h = '';
   if (dashTab === 'files') {
     if (!d.files.length) h = rowH(t('No files read or changed in this chat yet.'));
@@ -556,7 +556,10 @@ function toolSheet(id) {
   return runTool(id);
 }
 async function runTool(id) {
-  const a = CAT.actions.find((x) => x.id === id);
+  const a = CAT && CAT.actions.find((x) => x.id === id); if (!a) return;
+  // From the command palette (Ctrl+K) a tool has no Tools sheet open: it gets its own, else
+  // $('toolOut') was null and the tool threw before it ran.
+  if (!$('toolOut')) return toolSheet(id);
   if (a.confirm && !confirm(t(a.label).replace(/\.\.\.$/, '') + '?')) return;
   const argEl = $('arg_' + id);
   const out = $('toolOut'); out.textContent = t('Working...');

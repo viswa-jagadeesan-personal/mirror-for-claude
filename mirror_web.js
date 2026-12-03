@@ -1224,7 +1224,7 @@ async function main() {
     if (req.method === 'GET' && u.pathname === '/dashboard') {
       const d = dashboard.of(viewCache.path || '');
       const tab = u.searchParams.get('tab') || 'files';
-      return sendJson(200, { ...d, git: tab === 'project' ? dashboard.git(d.cwd) : null, usage: tab === 'usage' ? dashboard.usage() : null, chats: tab === 'sessions' ? chats : null, local });
+      return sendJson(200, { ...d, git: tab === 'project' ? dashboard.git(d.cwd) : null, usage: tab === 'usage' ? await dashboard.usageAsync() : null, chats: tab === 'sessions' ? chats : null, local });
     }
     if (req.method === 'GET' && u.pathname === '/remote') return sendJson(200, { ...remoteInfo(), via });
     if (req.method === 'GET' && u.pathname === '/lan') return sendJson(200, { ...lanInfo(), via });
@@ -1253,8 +1253,11 @@ async function main() {
       quiet: st.quiet || null, link: pushLink(), links: phoneLinks(),
     };
   }
-  function push(client) {
-    let text; try { text = JSON.stringify({ ...(client.light ? lightState() : state()), online: net.ok }); } catch (e) { note(`state failed: ${e.message}`); return; }
+  // memo: one round's picture, worked out once for all pages of that round (it was read and
+  // turned into text again for every page, phone and games stream, four times a second).
+  function push(client, memo) {
+    const kind = client.light ? 'light' : 'full';
+    let text; try { text = memo && kind in memo ? memo[kind] : JSON.stringify({ ...(client.light ? lightState() : state()), online: net.ok }); if (memo) memo[kind] = text; } catch (e) { note(`state failed: ${e.message}`); return; }
     if (text === client.last) return;
     client.last = text;
     client.res.write(`data: ${text}\n\n`);
@@ -1272,11 +1275,11 @@ async function main() {
   try { const w = spawn(process.execPath, [path.join(__dirname, 'past_chats.js'), '--projects', projects, '--bridge', bridge, '--limit', '1'], { stdio: 'ignore', windowsHide: true }); w.on('error', () => {}); w.unref(); } catch {}
   console.log(`MIRROR_WEB_URL ${gamesWanted ? gamesAddress(url) : url}`);
 
-  setInterval(() => { for (const c of clients) push(c); }, 250);
+  setInterval(() => { const memo = {}; for (const c of clients) push(c, memo); }, 250);
   // As fast as Mirror for Claude: Claude Code writing its record (or a hook writing a
   // request) sends the new picture at once, not at the next quarter second.
   let kickTimer = null;
-  const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; for (const c of clients) push(c); }, 8); };
+  const kick = () => { if (kickTimer || !clients.size) return; kickTimer = setTimeout(() => { kickTimer = null; const memo = {}; for (const c of clients) push(c, memo); }, 8); };
   kickAll = kick;
   // Any chat's record changing re-reads the chat list too (3 ms), so another chat's row (working,
   // finished, a new chat) shows at once, not at the next 0.4 s read (2026-11-15: ~580 ms).

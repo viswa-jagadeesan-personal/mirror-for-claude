@@ -8,7 +8,7 @@
 //   dashboard.push(cwd) -> { ok, out }
 const fs = require('fs');
 const path = require('path');
-const { spawnSync, spawn } = require('child_process');
+const { spawnSync, spawn, execFile } = require('child_process');
 
 // Reads the record from the end (big records: only the last 8 MB).
 function lines(file, max = 8 * 1024 * 1024) {
@@ -91,5 +91,16 @@ function usage(here = __dirname) {
   usageCache = { at: Date.now(), data };
   return data;
 }
+// The same for the browser player's server: usage_scan.js reads every record (seconds, up to
+// 60 s), and with spawnSync every page and phone of the server waited for it, the live link too.
+function usageAsync(here = __dirname) {
+  if (Date.now() - usageCache.at < 60000 && usageCache.data) return Promise.resolve(usageCache.data);
+  const out = path.join(here, 'usage.json');
+  return new Promise((done) => execFile(process.execPath, [path.join(here, 'usage_scan.js'), 'scan', out], { windowsHide: true, timeout: 60000, env: process.env }, () => {
+    let data = null; try { data = JSON.parse(fs.readFileSync(out, 'utf8')); } catch {}
+    usageCache = { at: Date.now(), data };
+    done(data);
+  }));
+}
 
-module.exports = { of, git: gitState, push, usage };
+module.exports = { of, git: gitState, push, usage, usageAsync };

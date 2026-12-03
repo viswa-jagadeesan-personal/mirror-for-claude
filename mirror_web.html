@@ -571,7 +571,7 @@ function drawChats() {
   for (const c of S.chats) {
     h += '<div class="chat' + (c.path === S.followed ? ' mine' : '') + '" role="button" tabindex="0" data-follow="' + esc(c.path) + '" title="' + esc(c.cwd || c.project) + '">' + sig(c.state) +
       '<span class="txt"><span class="t">' + esc(c.title) + '</span><span class="s">' + esc(c.project) + (c.agent === 'codex' ? ' · Codex' : '') + (c.activity ? '  -  ' + esc(tAct(c.activity)) : '') + '</span></span><span class="grow"></span>' +
-      pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="Bring this chat&#39;s window to the front" aria-label="Bring this chat&#39;s window to the front">&gt;_</button>' : '') + (/^(working|approval|compacting)$/.test(c.state) || c.sample ? '' : '<button class="del" data-del="' + esc(c.path) + '" title="' + esc(t('Delete this chat for good')) + '" aria-label="' + esc(t('Delete this chat for good')) + '"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 3.2h8M4.6 3.2V2h2.8v1.2M3.2 3.2l.6 7h4.4l.6-7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>') + '</div>' +
+      pill(c.state, c.tag) + (onThisComputer ? '<button class="jump" data-jump="' + esc(c.path) + '" title="' + esc(t('Bring this chat\'s window to the front')) + '" aria-label="' + esc(t('Bring this chat\'s window to the front')) + '">&gt;_</button>' : '') + (/^(working|approval|compacting)$/.test(c.state) || c.sample ? '' : '<button class="del" data-del="' + esc(c.path) + '" title="' + esc(t('Delete this chat for good')) + '" aria-label="' + esc(t('Delete this chat for good')) + '"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 3.2h8M4.6 3.2V2h2.8v1.2M3.2 3.2l.6 7h4.4l.6-7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>') + '</div>' +
       // Helper agents and background commands still running, as a small tree.
       (c.helpers || []).map((x) => '<div class="helper" title="' + (x.kind === 'agent' ? 'Helper agent' : 'Command running in the background') + '">↳ <span class="k">' + (x.kind === 'agent' ? 'Agent' : 'Background') + '</span> ' + esc(x.text) + '</div>').join('');
   }
@@ -663,12 +663,17 @@ function drawBusy() {
   paintBusy();
   // tiny line
   const top = S && S.chats[0];
+  // Screen-share mode: masked here too; maskAll runs only on a new picture and this line is
+  // rewritten every tick, so a path in a title or a command came back unmasked at once.
+  const shown = (s) => esc(prefs.share ? mask(s) : s);
   let line = '';
-  if (S && S.permission) line = '<span class="st-approval">⚑ ' + t('Allow?') + ' ' + esc(S.permission.words || S.permission.tool) + '</span>';
+  if (S && S.permission) line = '<span class="st-approval">⚑ ' + t('Allow?') + ' ' + shown(S.permission.words || S.permission.tool) + '</span>';
   else if (S && S.question) line = '<span class="st-approval">⚑ ' + t('Claude asks you a question') + '</span>';
-  else if (top) line = sig(top.state) + ' ' + esc(top.title) + ' ' + pill(top.state, top.tag);
+  else if (top) line = sig(top.state) + ' ' + shown(top.title) + ' ' + pill(top.state, top.tag);
   else line = t('No sessions');
-  if ($('tinyline').innerHTML !== line) $('tinyline').innerHTML = line;
+  // Compared with the last string written: the browser writes ' and " back unescaped, so comparing
+  // with innerHTML rewrote a title holding one every 120 ms.
+  if (drawBusy.line !== line) { drawBusy.line = line; $('tinyline').innerHTML = line; }
   document.querySelectorAll('#chats .spin').forEach((s) => { s.textContent = FRAMES[frame % 12]; });
 }
 // Time left, cost of the task, the 5-hour window (smart.js on the server).
@@ -1386,9 +1391,11 @@ document.addEventListener('keydown', async (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.chat[role=button]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.id === 'sq' && e.key === 'Enter') return runSearch();
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) return closeSheet();
-  if (e.key === 'Escape') closeMenus();
+  // Esc that closes a menu (or the snip picture, which takes it first) only does that: before, the
+  // same key also cancelled Claude's waiting question.
+  if (e.key === 'Escape' && document.querySelector('.menu')) { closeMenus(); return; }
   const typing = e.target.matches('textarea, input[type=text]');
-  if (e.key === 'Escape' && S && S.question) { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
+  if (e.key === 'Escape' && S && S.question && !e.defaultPrevented) { const r = await post('/question', { cancel: true }); toast(r.ok ? t('Question cancelled') : r.error); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (S && S.permission) {
     if (e.key === 'a') return document.querySelector('[data-perm="allow"]').click();
@@ -1396,7 +1403,7 @@ document.addEventListener('keydown', async (e) => {
     if (e.key === 'd' || e.key === 'D') return document.querySelector('[data-perm="deny"]').click();
   }
   if (S && S.question && /^[1-9]$/.test(e.key)) { const q = S.question.questions[qTab]; const o = q.options && q.options[Number(e.key) - 1]; if (o) pickOption(o.label); return; }
-  if (S && S.question && e.key === 'Enter' && !$('qSubmit').disabled) return submitQuestion();
+  if (S && S.question && e.key === 'Enter' && $('qSubmit') && !$('qSubmit').disabled) return submitQuestion();
   if (e.key === '+') $('bNew').click();
   else if (e.key === 'l' || e.key === 'L') $('bList').click();
   else if (e.key === 's' || e.key === 'S') { toggle('sound'); toast(prefs.sound ? t('Sound on') : t('Sound off')); }

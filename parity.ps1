@@ -332,22 +332,29 @@ $parServeStart = {
     catch { & $featNote "settings saver: $_"; $null }
 }
 # One request to the kept-running saver; $null when it cannot answer (callers then use the old way).
+# $sent ([ref], optional): set to $true when the request reached the helper and may have been
+# done although no answer came (a slow answer). Such a request is not sent again, and a caller
+# whose request must not run twice (deleting a chat) must not do it the old way then either.
 $parServeAsk = {
-    param($request)
+    param($request, $sent)
     $line = $jsonReader.Serialize($request)
-    for ($try = 0; $try -lt 2; $try++) {
+    $reached = $false
+    for ($try = 0; $try -lt 2 -and -not $reached; $try++) {
         $p = & $parServeStart; if (-not $p) { break }
         try {
             # Plain ASCII on the pipe (the player's input encoding is not UTF-8): \u escapes.
             $p.StandardInput.WriteLine(([regex]::Replace($line, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })))
+            $reached = $true
             $read = $p.StandardOutput.ReadLineAsync()
             if (-not $read.Wait(5000) -or $null -eq $read.Result) { throw 'no answer' }
             $r = $jsonReader.DeserializeObject($read.Result.Trim())
-            if ($r -and $r.restart) { $script:parServe = $null; continue }
+            # "restart": its code changed; it ended without doing the request.
+            if ($r -and $r.restart) { $script:parServe = $null; $reached = $false; continue }
             return $r
         }
         catch { try { $p.Kill() } catch { }; $script:parServe = $null; & $featNote "settings saver: $_" }
     }
+    if ($sent -is [ref]) { $sent.Value = $reached }
     $null
 }
 $parSavePatch = {

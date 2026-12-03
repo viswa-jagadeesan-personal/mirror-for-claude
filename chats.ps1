@@ -799,9 +799,12 @@ $chatsDelete = {
     $now = @($script:chatsList | Where-Object { "$($_.path)".Replace('/', '\').ToLower() -eq $k }) | Select-Object -First 1
     $state = if ($now) { "$($now.state)" } else { "$($chat.state)" }
     if ("$($live.path)".Replace('/', '\').ToLower() -eq $k -and "$($live.state)" -eq 'working') { $state = 'working' }
-    # The kept-running helper first (a few ms; a new Node took ~150 ms), else the old way.
-    $r = $null
-    if ($parServeAsk) { try { $r = & $parServeAsk @{ deleteChat = @{ path = "$($chat.path)"; projects = "$projectsRoot"; bridge = "$(Join-Path $dir 'bridge')"; state = "$state" } } } catch { $r = $null }; if ($r -and -not $r.ContainsKey('ok')) { $r = $null } }
+    # The kept-running helper first (a few ms; a new Node took ~150 ms), else the old way, but
+    # only when the helper never got the request: one that got it and answered late may have
+    # deleted the chat already, and deleting again would say "not found" over a done delete.
+    $r = $null; $sent = $false
+    if ($parServeAsk) { try { $r = & $parServeAsk @{ deleteChat = @{ path = "$($chat.path)"; projects = "$projectsRoot"; bridge = "$(Join-Path $dir 'bridge')"; state = "$state" } } ([ref]$sent) } catch { $r = $null }; if ($r -and -not $r.ContainsKey('ok')) { $r = $null } }
+    if (-not $r -and $sent) { $r = if (Test-Path -LiteralPath "$($chat.path)") { @{ ok = $false; error = (Tr 'Could not do it') } } else { @{ ok = $true } } }
     if (-not $r) {
         $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state $state 2>$null
         try { $r = "$out" | ConvertFrom-Json } catch { }

@@ -209,7 +209,7 @@ function of(rec, cwd, opts = {}) {
   const config = opts.configDir || (typeof opts === 'string' ? opts : configOf(rec));
   let c = cache.get(rec);
   if (!c || st.size < (c.offsets.get(rec) || 0) || c.folder !== (folders[0] || '')) {
-    c = { folder: folders[0] || '', offsets: new Map(), byPath: new Map(), byName: new Map(), tracked: new Set(), inSnapshot: 0, uses: new Map(), writes: new Map(), result: null, stamp: '' };
+    c = { folder: folders[0] || '', offsets: new Map(), byPath: new Map(), byName: new Map(), tracked: new Set(), inSnapshot: 0, uses: new Map(), writes: new Map(), starts: new Map(), compared: new Map(), result: null, stamp: '' };
     cache.set(rec, c);
   }
   const records = [rec];
@@ -237,7 +237,13 @@ function count(c, folders, config, sessionId) {
   // Starts: backups first, then what VS Code is told; per file the earliest wins.
   const starts = [];
   for (const b of c.byPath.values()) starts.push({ path: b.path, at: b.at, before: b.late ? { kind: 'unknown' } : b.backup === null ? { kind: 'none' } : { kind: 'backup', name: b.backup } });
-  for (const [p, list] of c.writes) { if (list.length) starts.push({ path: p, at: list[0].at, before: firstStart(list, p) || { kind: 'unknown' } }); }
+  // A start worked out from the file's text now (edits undone) is kept until the file or its writes change.
+  for (const [p, list] of c.writes) {
+    if (!list.length) continue;
+    const key = list.length + '|' + (list.some((x) => x.start) ? '' : statKey(p));
+    let k = c.starts.get(p); if (!k || k.key !== key) { k = { key, start: firstStart(list, p) || { kind: 'unknown' } }; c.starts.set(p, k); }
+    starts.push({ path: p, at: list[0].at, before: k.start });
+  }
   const roots = [];
   for (const f of folders) { const real = realOr(f); roots.push({ shown: f, real, root: real }); if (process.platform === 'win32') roots.push({ shown: f, real, root: f }); }
   const leftOut = [path.join(config, 'plans'), path.join(config, 'projects')].map(realOr);
@@ -254,19 +260,32 @@ function count(c, folders, config, sessionId) {
     places.set(key, { path: shown, at: s.at, before: s.before });
   }
   let files = 0; let added = 0; let removed = 0; let n = 0;
-  const list = [];
+  const list = []; const seen = new Set();
   for (const p of places.values()) {
     if (n++ >= MAX_COMPARED || p.before.kind === 'unknown') continue;
-    const r = compareFile(p, config, sessionId);
+    // Each file is compared again only when it changed on disk or its start did (one edited file
+    // used to recompare every file of the chat: ~100-300 ms on the server's thread, 2026-12-04).
+    const was = c.compared.get(p.path);
+    const now = statKey(p.path);
+    let r;
+    if (was && now && was.now === now && sameStart(was.before, p.before)) r = was.r;   // a missing file: always again (a removed worktree counts as merged)
+    else { r = compareFile(p, config, sessionId); c.compared.set(p.path, { now, before: p.before, r }); }
+    seen.add(p.path);
     if (!r) continue;
     list.push({ path: p.path, before: p.before, ...r });
     if (r.state === 'changed' || r.state === 'deleted') files++;
     added += r.added; removed += r.removed;
   }
+  for (const k of c.compared.keys()) if (!seen.has(k)) c.compared.delete(k);
   const out = { files, added, removed };
   Object.defineProperty(out, 'list', { value: list }); // per file, for checks; not sent to the players
   return out;
 }
+
+// A file as it is on disk now (link / size / time / links), '' when missing.
+function statKey(file) { try { const s = fs.lstatSync(file); return [s.isSymbolicLink() ? 'l' : s.isFile() ? 'f' : 'o', s.size, s.mtimeMs, s.nlink, s.ino].join(':'); } catch { return ''; } }
+// The same start: backups never change (their name carries the version); a held text is the same string.
+function sameStart(a, b) { return !!a && !!b && a.kind === b.kind && (a.kind === 'backup' ? a.name === b.name : a.kind === 'held' ? a.text === b.text : true); }
 
 function compareFile(p, config, sessionId) {
   try {

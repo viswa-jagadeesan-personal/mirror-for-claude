@@ -116,6 +116,15 @@ fs.writeFileSync(rec, lines.join('\n') + '\n');
   const r2 = ds.of(rec, proj); const m = r2.list.find((x) => /made\.txt$/.test(x.path));
   check('counter: a file the chat made and that is gone again is unchanged', m && m.state === 'same' && r2.files === 4, m);
   fs.writeFileSync(path.join(proj, 'made.txt'), 'new 1\nnew 2\n');
+  // Only the changed file is compared again; the totals stay those of a fresh count.
+  const fresh = () => { delete require.cache[require.resolve('../diff_stats.js')]; const d = require('../diff_stats.js'); const x = d.of(rec, proj); delete require.cache[require.resolve('../diff_stats.js')]; require('../diff_stats.js'); return x; };
+  const sum = (x) => JSON.stringify({ files: x.files, added: x.added, removed: x.removed, list: x.list.map((y) => [path.basename(y.path), y.state, y.added, y.removed]) });
+  const r3 = ds.of(rec, proj);
+  check('counter: a file back again counts as before (kept results not reused)', sum(r3) === sum(fresh()) && sum(r3) === sum(r), sum(r3));
+  fs.appendFileSync(path.join(proj, 'keep.txt'), 'five\n');
+  const r4 = ds.of(rec, proj);
+  check('counter: one edited file: its count changes, the others are kept, same as a fresh count', sum(r4) === sum(fresh()) && r4.added === r.added + 1, sum(r4));
+  fs.writeFileSync(path.join(proj, 'keep.txt'), 'one\nTWO\nthree\nfour\n');
   check('counter: the short form as the panel ("1.5k", one decimal under 10,000)', ds.short(1499) === '1.5k' && ds.short(344) === '344' && ds.short(12345) === '12k' && ds.short(2000) === '2k');
 }
 

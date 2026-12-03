@@ -260,7 +260,7 @@ function installAddon(vsix) {
     if (dryRun) { say(`  - would copy the add-on to ${target}`); done++; continue; }
     for (const old of installedAddons(ed.dir)) if (path.join(ed.dir, old) !== target) fs.rmSync(path.join(ed.dir, old), { recursive: true, force: true });
     fs.mkdirSync(target, { recursive: true });
-    for (const n of addonFiles()) fs.copyFileSync(path.join(addonDir, n), path.join(target, n));
+    for (const n of addonFiles()) { fs.mkdirSync(path.dirname(path.join(target, n)), { recursive: true }); fs.copyFileSync(path.join(addonDir, n), path.join(target, n)); }
     say(`  ${OK} add-on ${addon.version} copied into ${ed.name} (${target})`);
     done++;
   }

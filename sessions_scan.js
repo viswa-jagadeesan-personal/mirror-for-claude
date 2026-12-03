@@ -147,7 +147,18 @@ let allFiles = []; let lastFull = 0; const folderTimes = new Map();
 // (hint) and needs the full look only every 30 s: with configure() every look was full, all
 // records stat-ed every 0.4 s (2026-12-03: ~4% of a core with one page open and nothing new).
 let watched = false;
-function hint(file) { if (/\.jsonl$/i.test(String(file || '')) && !allFiles.includes(file)) allFiles.push(file); }
+// Only a chat's own record, <root>/<folder>/<id>.jsonl, as the full listing takes them: a helper
+// agent's record (<folder>/<id>/subagents/agent-*.jsonl) is not a chat (2026-12-04: the browser
+// player followed one as the newest chat).
+let knownRoots = [];
+const samePath = (a, b) => { const x = path.resolve(a); const y = path.resolve(b); return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y; };
+function hint(file) {
+  file = String(file || '');
+  if (!/\.jsonl$/i.test(file) || allFiles.includes(file)) return;
+  const root = path.dirname(path.dirname(file));
+  if (![projects, ...knownRoots].some((r) => samePath(r, root))) return;
+  allFiles.push(file);
+}
 
 // More places with Claude chats besides this computer's own folder:
 //  - setting "extraProjects" (settings.json, a list) or MINI_PLAYER_EXTRA_PROJECTS
@@ -204,7 +215,8 @@ function projectRoots() {
 }
 function listFiles(t) {
   let folders = [];
-  for (const r of projectRoots()) { try { folders.push(...fs.readdirSync(r, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(r, d.name))); } catch {} }
+  knownRoots = projectRoots();
+  for (const r of knownRoots) { try { folders.push(...fs.readdirSync(r, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(r, d.name))); } catch {} }
   const full = (once && !watched) || Date.now() - lastFull > (watched && projectRoots.count === 1 ? 30000 : 5000);
   if (full) lastFull = Date.now();
   const files = new Set(full ? [] : allFiles);

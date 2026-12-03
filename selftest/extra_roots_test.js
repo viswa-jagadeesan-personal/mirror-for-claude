@@ -55,6 +55,29 @@ check('helpers: a background job that reported "completed" is gone', !(h.helpers
 const term = spawnSync(process.execPath, [path.join(__dirname, '..', 'mirror.js'), '--once', '--no-color', '--width', '80', '--height', '30', '--projects', path.join(work, 'helpers'), '--bridge', bridge], { encoding: 'utf8', env: { ...process.env, MINI_PLAYER_NO_LIMITS: '1', MINI_PLAYER_NO_CODEX: '1' } }).stdout;
 check('helpers: the terminal player shows them as a tree under the chat', /↳ Agent: Write the QR maker/.test(term), term.slice(0, 500));
 
+// ---- a watched folder names each changed record (hint): a helper agent's own record
+// (<folder>/<id>/subagents/agent-*.jsonl) must never become a chat to follow.
+{
+  Object.assign(process.env, { MINI_PLAYER_NO_CODEX: '1', MINI_PLAYER_NO_WSL: '1', MINI_PLAYER_SETTINGS: path.join(work, 'none.json') });
+  const P = path.join(work, 'hinted'); const F = path.join(P, 'C--w');
+  mk(F, 'top', 'Main chat', 'C:\\w');
+  const scanner = require('../sessions_scan.js');
+  scanner.configure({ projects: P, bridge }); scanner.watching(true);
+  let ids = scanner.scan().map((x) => x.id);
+  check('hint: the chat is listed', ids.join(',') === 'top', ids.join(','));
+  const sub = path.join(F, 'top', 'subagents');
+  mk(sub, 'agent-a1', 'Helper agent work', 'C:\\w');
+  const later = new Date(Date.now() + 2000); fs.utimesSync(path.join(sub, 'agent-a1.jsonl'), later, later);
+  scanner.hint(path.join(sub, 'agent-a1.jsonl'));
+  scanner.hint(path.join(P, 'loose.jsonl'));
+  ids = scanner.scan().map((x) => x.id);
+  check('hint: a helper agent\'s record (subagents/agent-*.jsonl) is not taken as a chat', ids.join(',') === 'top', ids.join(','));
+  mk(F, 'second', 'New chat', 'C:\\w');
+  scanner.hint(path.join(F, 'second.jsonl'));
+  ids = scanner.scan().map((x) => x.id).sort();
+  check('hint: a new chat\'s own record is taken at once', ids.join(',') === 'second,top', ids.join(','));
+}
+
 try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
 console.log(`extra roots: ${checks} checks, ${fails} failed`);
 process.exitCode = fails ? 1 : 0;

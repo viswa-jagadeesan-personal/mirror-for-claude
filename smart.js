@@ -649,11 +649,24 @@ function findBrowser() {
 function headless(args, timeoutMs) {
   const browser = findBrowser();
   if (!browser) throw new Error('No Chrome or Edge was found to make the file');
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-headless-'));
+  // One kept profile in the bridge folder: a fresh profile costs the browser its first-run setup
+  // (measured 2.7 s against 1.5 s a print on this laptop). A second print at the same time
+  // finds it locked and uses a throwaway profile as before; a lock older than 3 min is stale.
+  // Only for printing our own HTML files: a page picture of a live site must not come from a cache.
+  let profile = path.join(bridgeDir(), 'headless_profile');
+  const lock = profile + '.lock';
+  let kept = false;
   try {
-    const r = spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, ...args], { timeout: timeoutMs || 60000, stdio: 'ignore', windowsHide: true });
+    if (!args.some((x) => String(x).startsWith('--print-to-pdf='))) throw new Error('fresh');
+    fs.mkdirSync(bridgeDir(), { recursive: true });
+    try { if (Date.now() - fs.statSync(lock).mtimeMs > 180000) fs.rmdirSync(lock); } catch {}
+    fs.mkdirSync(lock); kept = true;
+  } catch { profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-headless-')); }
+  const light = ['--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-default-apps', '--mute-audio', '--no-service-autorun', '--password-store=basic', '--disable-features=Translate,OptimizationHints,MediaRouter'];
+  try {
+    const r = spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, ...light, ...args], { timeout: timeoutMs || 60000, stdio: 'ignore', windowsHide: true });
     return r.status;
-  } finally { try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} }
+  } finally { try { if (kept) fs.rmdirSync(lock); else fs.rmSync(profile, { recursive: true, force: true }); } catch {} }
 }
 const downloads = () => process.env.MIRROR_DOWNLOADS || path.join(os.homedir(), 'Downloads');
 const safeName = (t) => String(t).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'chat';

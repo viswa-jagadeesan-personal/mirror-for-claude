@@ -114,6 +114,21 @@ try {
   check('check fails when a hook is missing', r.status === 1 && /compact_hook\.js missing/.test(r.stdout), r.stdout);
   check('check names the fix', /fix: node install\.js/.test(r.stdout));
   run();
+  // A clean run of the hooks is kept (bridge/hook_check.json) for these very files; any change runs them again.
+  const memo = path.join(root, 'bridge', 'hook_check.json');
+  const memoWas = fs.existsSync(memo) ? fs.readFileSync(memo) : null;
+  try {
+    try { fs.unlinkSync(memo); } catch {}
+    r = run('--check');
+    const kept = JSON.parse(fs.readFileSync(memo, 'utf8'));
+    check('check keeps a clean hook run', r.status === 0 && kept.ran.length === 6 && kept.key, r.stdout);
+    kept.ran[1] = { status: 1, stdout: '', stderr: 'made-up failure' }; fs.writeFileSync(memo, JSON.stringify(kept));
+    r = run('--check');
+    check('check uses the kept run while nothing changed (no new hook runs)', r.status === 1 && /made-up failure/.test(r.stdout), r.stdout);
+    kept.key = 'files of an older version'; fs.writeFileSync(memo, JSON.stringify(kept));
+    r = run('--check');
+    check('check runs the hooks again once a file changed', r.status === 0 && (r.stdout.match(/runs and stays quiet/g) || []).length === 6 && !/made-up failure/.test(r.stdout), r.stdout);
+  } finally { if (memoWas) fs.writeFileSync(memo, memoWas); else try { fs.unlinkSync(memo); } catch {} }
 
   // ---- a broken settings file is never overwritten
   const good = fs.readFileSync(settingsFile, 'utf8');

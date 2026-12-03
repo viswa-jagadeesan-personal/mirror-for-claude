@@ -377,10 +377,26 @@ function check() {
   try {
     const sample = { PermissionRequest: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PermissionRequest' }, PreCompact: { session_id: 'check', hook_event_name: 'PreCompact' }, StopFailure: { session_id: 'check', hook_event_name: 'StopFailure', error: 'unknown' }, PreToolUse: { tool_name: 'Bash', tool_input: { command: 'echo hi' }, session_id: 'check', hook_event_name: 'PreToolUse' }, UserPromptSubmit: { session_id: 'check', hook_event_name: 'UserPromptSubmit', prompt: 'check', cwd: '' } };
     const jobs = HOOKS.map((h) => ({ file: path.join(folder, h.file), input: h.file === 'question_hook.js' ? { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'check?', options: [{ label: 'a' }] }] }, hook_event_name: 'PermissionRequest' } : sample[h.event] }));
-    const all = spawnSync(process.execPath, [__filename, '--hook-runs'], { input: JSON.stringify(jobs), encoding: 'utf8', timeout: 20000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
-    let ran = []; try { ran = JSON.parse(all.stdout); } catch {}
+    // Running every hook takes ~0.4 s (a Node start each). A clean run is kept for 6 h, for these
+    // very hook files (and the plain-Node helpers they load) and this Node: "Fix problems" took
+    // 1.4 s in the browser player, most of it here (2026-12-04). Any change runs them again.
+    const memo = path.join(folder, 'bridge', 'hook_check.json');
+    const stampOf = (f) => { try { const s = fs.statSync(f); return `${s.size}:${s.mtimeMs}`; } catch { return 'x'; } };
+    const key = JSON.stringify([process.execPath, process.version, ...fs.readdirSync(folder).filter((f) => /\.js$/.test(f)).sort().map((f) => `${f}=${stampOf(path.join(folder, f))}`)]);
+    let kept = null; try { kept = JSON.parse(fs.readFileSync(memo, 'utf8')); } catch {}
+    let ran = [];
+    const fresh = kept && kept.key === key && Date.now() - kept.at < 6 * 3600e3 && Date.now() >= kept.at && Array.isArray(kept.ran) && kept.ran.length === HOOKS.length;
+    if (fresh) ran = kept.ran;
+    else {
+      const all = spawnSync(process.execPath, [__filename, '--hook-runs'], { input: JSON.stringify(jobs), encoding: 'utf8', timeout: 20000, windowsHide: true, env: { ...process.env, MINI_PLAYER_BRIDGE: tmp, MINI_PLAYER_SETTINGS: path.join(tmp, 'no-settings.json'), MINI_PLAYER_WAIT_MS: '500' } });
+      try { ran = JSON.parse(all.stdout); } catch {}
+      if (!Array.isArray(ran)) ran = [];
+      const clean = ran.length === HOOKS.length && ran.every((r) => r && r.status === 0 && !String(r.stdout || '').trim());
+      if (!ran.length) ran = HOOKS.map(() => ({ status: null, stdout: '', stderr: String(all.stderr || all.error || 'the hooks could not be started') }));
+      if (clean && !dryRun) { try { fs.mkdirSync(path.dirname(memo), { recursive: true }); fs.writeFileSync(memo, JSON.stringify({ key, at: Date.now(), ran })); } catch {} }
+    }
     for (const [i, h] of HOOKS.entries()) {
-      const r = ran[i] || { status: null, stdout: '', stderr: String(all.stderr || all.error || 'the hooks could not be started') };
+      const r = ran[i] || { status: null, stdout: '', stderr: 'the hooks could not be started' };
       line(r.status === 0 && !String(r.stdout).trim(), `${h.file} runs and stays quiet with no player open`, `run it by hand: node "${path.join(folder, h.file)}" (error: ${String(r.stderr || r.error || '').trim().split('\n')[0]})`);
     }
   } finally {

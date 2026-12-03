@@ -161,7 +161,7 @@ async function deliver(request, tools) {
   const began = Date.now();
   // A message from a player in its own window: that window is in front, so
   // this VS Code window is brought forward first (paste needs the focus).
-  if ((request.submit || request.key || request.newChat) && !vscode.window.state.focused) {
+  if ((request.submit || request.key || request.newChat || request.openSession) && !vscode.window.state.focused) {
     const r = await t.raiseWindow();
     log(`request ${request.id}: window brought forward: ${r.ok ? r.out : `no (${r.err})`}`);
     await sleep(80);
@@ -172,6 +172,22 @@ async function deliver(request, tools) {
   // opens with that text already in its box (Claude's own starting prompt), then Enter sends it.
   // The new tab's box needs a moment to load, so the add-on watches Claude's projects folder for
   // the new chat's record and presses Enter again (at most 3 more times) until it appears.
+  // A forked chat (the players' "Fork session from here", 2026-12-04): the player wrote its
+  // record as Claude Code does; Claude's own "Open in New Tab" opens that chat id, with the
+  // message you forked from back in its box (not sent), as VS Code's fork does.
+  if (request.openSession) {
+    const sid = String(request.openSession);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sid)) throw new Error('Unknown chat id.');
+    await vscode.commands.executeCommand('claude-vscode.editor.open', sid, request.text ? String(request.text) : undefined);
+    log(`request ${request.id}: chat ${sid} opened in a new tab (${Date.now() - began} ms)`);
+    return;
+  }
+  // A new chat with words in its box but not sent (forking the chat's first message).
+  if (request.newChat && request.text && request.draft) {
+    await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, String(request.text));
+    log(`request ${request.id}: new chat tab opened with words in its box, not sent (${Date.now() - began} ms)`);
+    return;
+  }
   if (request.newChat && request.text) {
     const since = Date.now();
     await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, String(request.text));

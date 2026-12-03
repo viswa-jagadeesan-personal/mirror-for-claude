@@ -82,6 +82,16 @@ async function main() {
   let err = '';
   try { await t.deliver({ id: 'n4', text: 'Never starts', newChat: true, submit: true, cwd: projectDir, loadDelayMs: 5 }, { ...tools, newRecord: () => false }); } catch (e) { err = e.message; }
   check('ext: new chat that never starts -> a plain error saying the text waits in VS Code', /was not sent\. Press Enter in VS Code/.test(err), err);
+  // A forked chat (2026-12-04): Claude's "Open in New Tab" with the fork's id and the forked message in its box; no Enter.
+  order.length = 0; args.length = 0; calls.length = 0;
+  await t.deliver({ id: 'f1', openSession: 'b1c2d3e4-0000-4000-8000-000000000001', text: 'Try the other way', cwd: projectDir }, tools);
+  const fk = args.find((x) => x[0] === 'claude-vscode.editor.open');
+  check('ext: open a forked chat -> raised, that chat id opened with the words in its box, no paste, no Enter', order.join(' > ') === 'raise > claude-vscode.editor.open' && fk && fk[1] === 'b1c2d3e4-0000-4000-8000-000000000001' && fk[2] === 'Try the other way', order.join(' > ') + ' ' + JSON.stringify(fk));
+  err = ''; try { await t.deliver({ id: 'f2', openSession: '../x', cwd: projectDir }, tools); } catch (e) { err = e.message; }
+  check('ext: an odd chat id is refused', /Unknown chat id/.test(err), err);
+  order.length = 0; args.length = 0;
+  await t.deliver({ id: 'f3', text: 'First words', newChat: true, draft: true, cwd: projectDir }, tools);
+  check('ext: new chat with words not to send (fork of a first message) -> opened with the words, no Enter', order.join(' > ') === 'raise > claude-vscode.editor.open' && args[0] && args[0][2] === 'First words', order.join(' > '));
   vscode.commands.executeCommand = async (c) => { calls.push(c); order.push(c); };
   await sleep(350);
   check('ext: the user\'s clipboard is given back', clip === 'what the user had copied', clip);

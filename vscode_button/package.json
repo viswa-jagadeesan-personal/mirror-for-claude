@@ -3,7 +3,7 @@
   "displayName": "Mirror for Claude Code: Live Chats, Alerts & Approvals (Beta)",
   "preview": true,
   "description": "Watch every Claude Code chat live in an always-on-top window, your browser or your phone. Allow or Deny commands, answer Claude's questions, get an alert when it finishes. Usage bar, danger guard, undo. One Mirror button.",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "publisher": "local",
   "license": "PolyForm-Noncommercial-1.0.0",
   "pricing": "Free",

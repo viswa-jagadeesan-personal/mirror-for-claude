@@ -90,6 +90,13 @@ npm's cache is only temporary):
 npx -p github:viswa-jagadeesan-personal/mirror-for-claude mirror-for-claude-setup   # set up
 ```
 
+Or, inside Claude Code, add it as a plugin:
+
+```
+/plugin marketplace add viswa-jagadeesan-personal/mirror-for-claude
+/plugin install mirror-for-claude@mirror-for-claude
+```
+
 `node install.js` is the engine underneath (for scripts and IT); its options
 are in the table below.
 

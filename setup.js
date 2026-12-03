@@ -94,7 +94,9 @@ function draw(items) {
 
 function openUrl(url) {
   const [cmd, a] = win ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-  // No xdg-open (a server, a container): say where to go instead of crashing.
+  // No xdg-open (a server, a container): say where to go instead of crashing. Checked before
+  // starting it, so the line comes here and not in the middle of the next question.
+  if (!win && !onPath(cmd)) { console.log(`    (could not open it here; open ${url} yourself)`); return true; }
   try { const p = spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => console.log(`    (could not open it here; open ${url} yourself)`)); p.unref(); return true; } catch { return false; }
 }
 function runFix(it) {

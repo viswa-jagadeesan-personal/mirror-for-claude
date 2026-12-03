@@ -361,6 +361,16 @@ Cursor / JetBrains / terminal, answers Claude's multiple-choice questions too
    hands-off: approve from your phone"* (problem 2 min, live demo 6 min, how hooks work 2 min).
 6. **Google Play** later ($25 once, not free): the Android app becomes searchable there.
 
+### Automatic parts (scripts in this folder)
+- `node docs/launch/make_shorts.js`: builds the 3 Shorts (1080x1920, ~18 s) and their thumbnails into
+  `Downloads\Mirror for Claude launch pictures\`. `--scenes` draws only the pictures.
+- `node docs/launch/devto_publish.js`: publishes the next article in `articles/` through dev.to's API
+  (key in `~/.mirror-for-claude/devto_key`, one article per run; `--list`, `--draft`).
+- `node docs/launch/indexnow.js`: after each website push, tells Bing / Yandex / IndexNow engines
+  (key file `docs/d1af506556490f4db69bacefe5fa3cc7.txt`, no account).
+- `post.html`, steps 11-19: Search Console, Bing, rich-results check, the 3 articles pre-filled in dev.to,
+  the 3 Shorts with copied title + description, 6 free listing sites, GDG talk message.
+
 ### Answer people where they already ask (biggest free win)
 - **dev.to articles with the search phrase as title** (dev.to ranks on Google within days):
   "How to approve Claude Code permissions from your phone (without Remote Control's hang)",

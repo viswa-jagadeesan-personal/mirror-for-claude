@@ -266,6 +266,10 @@ Free for personal use. Issues and ideas welcome.
 - Other "awesome Claude" / "awesome AI coding tools" lists: same entry.
 - VS Code Marketplace + Open VSX: publish `vscode_button` (needs a publisher account).
 - AlternativeTo, Futurepedia, There's An AI For That, Uneed, Peerlist, Indie Hackers.
+- Uneed (2026-12-03): submitted, draft https://www.uneed.best/edit/waiting-line/85172 (tagline = one-liner,
+  Development, Free, open source, tags Chatbots / Terminal / AI Coding). NOT launched: the free waiting line
+  refuses sites on a shared address (`*.github.io`). Options: Fast-track $19.99 / pick a date $39.99, or put
+  the website on its own domain and submit again.
 
 ## Indie Hackers (indiehackers.com/products → Add product, then a post)
 

@@ -2,7 +2,9 @@
 // Who looked at Mirror for Claude on GitHub: stars, visits, clones, downloads.
 // Uses the GitHub login saved on this computer (Git Credential Manager); the
 // visit and clone numbers need a login with push rights to the repo.
-// Usage: node stats.js [owner/repo] [--json]
+// Usage: node stats.js [owner/repo] [--json] [--html] [--quiet]
+//   --html   also writes a dashboard (bridge/github_stats.html) and opens it
+//   --quiet  only saves the numbers (for the daily snapshot)
 // Each run is also kept in bridge/github_stats.json, because GitHub only keeps
 // visits and clones for 14 days.
 'use strict';
@@ -14,6 +16,8 @@ const { execFileSync } = require('child_process');
 const args = process.argv.slice(2);
 const repo = args.find(a => a.includes('/')) || 'viswa-jagadeesan-personal/mirror-for-claude';
 const asJson = args.includes('--json');
+const asHtml = args.includes('--html');
+const quiet = args.includes('--quiet');
 
 function token() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
@@ -28,9 +32,9 @@ function token() {
   } catch (e) { return ''; }
 }
 
-function get(tok, p) {
+function get(tok, p, accept) {
   return new Promise(resolve => {
-    const headers = { 'User-Agent': 'mirror-for-claude-stats', Accept: 'application/vnd.github+json' };
+    const headers = { 'User-Agent': 'mirror-for-claude-stats', Accept: accept || 'application/vnd.github+json' };
     if (tok) headers.Authorization = 'Bearer ' + tok;
     const req = https.get({ host: 'api.github.com', path: p, headers, timeout: 15000 }, res => {
       let s = '';
@@ -50,6 +54,9 @@ function get(tok, p) {
     get(tok, base + '/releases?per_page=100'), get(tok, base + '/traffic/popular/referrers'),
     get(tok, base + '/traffic/popular/paths')
   ]);
+  const [stargazers, forks] = await Promise.all([
+    get(tok, base + '/stargazers?per_page=100', 'application/vnd.github.star+json'), get(tok, base + '/forks?per_page=100&sort=newest')
+  ]);
   if (!info) { console.error('Could not read ' + repo + ' on GitHub (no network, or no login).'); process.exit(1); }
 
   const downloads = [];
@@ -63,7 +70,10 @@ function get(tok, p) {
     downloadsTotal: downloads.reduce((n, d) => n + d.count, 0), downloads,
     from: (refs || []).map(r => ({ site: r.referrer, visits: r.count, people: r.uniques })),
     pages: (paths || []).slice(0, 5).map(p => ({ page: p.path, visits: p.count, people: p.uniques })),
-    daily: views ? views.views.map(v => ({ day: v.timestamp.slice(0, 10), visits: v.count, people: v.uniques })) : []
+    daily: views ? views.views.map(v => ({ day: v.timestamp.slice(0, 10), visits: v.count, people: v.uniques })) : [],
+    dailyClones: clones ? clones.clones.map(v => ({ day: v.timestamp.slice(0, 10), clones: v.count, people: v.uniques })) : [],
+    starredBy: (stargazers || []).map(g => ({ user: g.user ? g.user.login : g.login, at: (g.starred_at || '').slice(0, 10) })),
+    forkedBy: (forks || []).map(f => ({ user: f.owner.login, at: f.created_at.slice(0, 10) }))
   };
 
   // Keep every run: GitHub forgets visits and clones after 14 days.
@@ -73,8 +83,20 @@ function get(tok, p) {
     let hist = [];
     try { hist = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
     hist.push(s);
-    fs.writeFileSync(file, JSON.stringify(hist.slice(-1000), null, 1));
-  } catch (e) {}
+    hist = hist.slice(-1000);
+    fs.writeFileSync(file, JSON.stringify(hist, null, 1));
+    if (asHtml) {
+      const page = path.join(__dirname, 'bridge', 'github_stats.html');
+      fs.writeFileSync(page, require('./stats_page.js')(hist));
+      if (!quiet) {
+        const { spawn } = require('child_process');
+        const open = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', page]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [page]];
+        const p = spawn(open[0], open[1], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref();
+        console.log('Dashboard: ' + page);
+      }
+    }
+  } catch (e) { if (!quiet) console.error('Could not save: ' + e.message); }
+  if (quiet) return;
 
   if (asJson) { console.log(JSON.stringify(s, null, 2)); return; }
   const line = (k, v) => console.log((k + ':').padEnd(24) + v);

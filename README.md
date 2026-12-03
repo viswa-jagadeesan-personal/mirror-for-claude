@@ -16,6 +16,22 @@
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-555"></a>
 </p>
 
+<p align="center"><img src="vscode_button/images/hero.png" alt="Mirror for Claude: see Claude Code work, answer from anywhere"></p>
+
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player"><img alt="Install in VS Code" src="https://img.shields.io/badge/Install%20in-VS%20Code-0078D4?style=for-the-badge&logo=visualstudiocode&logoColor=white"></a>
+  <a href="https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player"><img alt="Install in Cursor, Windsurf, VSCodium" src="https://img.shields.io/badge/Cursor%20%C2%B7%20Windsurf-Open%20VSX-C160EF?style=for-the-badge"></a>
+  <a href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip"><img alt="Download the player" src="https://img.shields.io/badge/Download-the%20player-D97757?style=for-the-badge&logo=github&logoColor=white"></a>
+</p>
+
+### In 10 seconds
+
+> **Stop alt-tabbing to check on Claude Code.** Five chats running, one is waiting for *Allow*, one finished ten minutes ago, one hit a usage limit. Mirror for Claude shows all of them in one small window (or on your phone), and you answer with one key.
+
+| 👀 Every chat, live | ✅ `A` allows, `D` denies | 📱 Answer from your phone | 🛡️ Danger guard and undo | 💰 Usage bar and caps |
+|---|---|---|---|---|
+| Most urgent first, each step with its command and output | Whichever you answer first, editor or player, wins | QR code over Wi-Fi, or Allow / Deny as notifications | `rm -rf`, force-push and `.env` shown in red; put a task's files back | Weekly limit, task cost, 5-hour window |
+
 A small window that shows what Claude Code is doing, in every chat at once,
 and lets you answer it without switching windows. It reads Claude Code's own
 chat records, so it follows Claude wherever it runs: in a terminal, in VS
@@ -247,8 +263,23 @@ removed; nothing is sent, you choose whom to give it.
 ## Contributing
 
 Bug reports, ideas, translations and pull requests are welcome: see
-[CONTRIBUTING.md](CONTRIBUTING.md). If Mirror for Claude saves you time, a ⭐
-helps other developers find it.
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 💛 Love it? Pass it on
+
+Mirror for Claude is free and independent. If it saves you time:
+
+- ⭐ **Star this repository**: it is how other developers find it.
+- **Rate the add-on** on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player&ssr=false#review-details) or [Open VSX](https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player/reviews).
+- **Share it** with your team, or in one click:
+  [X](https://twitter.com/intent/tweet?text=Mirror%20for%20Claude%3A%20watch%20every%20Claude%20Code%20chat%20live%20in%20a%20small%20window%20or%20on%20your%20phone%2C%20and%20Allow%20or%20Deny%20with%20one%20key.%20Free%20and%20local.&url=https%3A%2F%2Fviswa-jagadeesan-personal.github.io%2Fmirror-for-claude%2F) ·
+  [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fviswa-jagadeesan-personal.github.io%2Fmirror-for-claude%2F) ·
+  [Reddit](https://www.reddit.com/submit?url=https%3A%2F%2Fviswa-jagadeesan-personal.github.io%2Fmirror-for-claude%2F&title=Mirror%20for%20Claude%3A%20every%20Claude%20Code%20chat%20live%2C%20answer%20from%20a%20mini%20window%20or%20your%20phone) ·
+  [Hacker News](https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fviswa-jagadeesan-personal.github.io%2Fmirror-for-claude%2F&t=Show%20HN%3A%20Mirror%20for%20Claude%2C%20every%20Claude%20Code%20chat%20live%20in%20a%20mini%20window) ·
+  [Bluesky](https://bsky.app/intent/compose?text=Mirror%20for%20Claude%3A%20watch%20every%20Claude%20Code%20chat%20live%20and%20answer%20with%20one%20key.%20https%3A%2F%2Fviswa-jagadeesan-personal.github.io%2Fmirror-for-claude%2F)
+- In VS Code: **Mirror for Claude: Share with a friend**.
+
+<a href="https://star-history.com/#viswa-jagadeesan-personal/mirror-for-claude&Date"><img alt="Star history" src="https://api.star-history.com/svg?repos=viswa-jagadeesan-personal/mirror-for-claude&type=Date" width="520"></a>
 
 ## License
 

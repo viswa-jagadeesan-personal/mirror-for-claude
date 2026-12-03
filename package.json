@@ -32,6 +32,20 @@
     "anthropic",
     "mini-player",
     "monitor",
-    "vscode"
+    "vscode",
+    "vscode-extension",
+    "cursor",
+    "windsurf",
+    "ai",
+    "ai-agent",
+    "coding-agent",
+    "dashboard",
+    "notifications",
+    "permissions",
+    "approvals",
+    "phone",
+    "always-on-top",
+    "usage",
+    "developer-tools"
   ]
 }

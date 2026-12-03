@@ -3,7 +3,7 @@
   "displayName": "Mirror for Claude (Beta)",
   "preview": true,
   "description": "Adds a Mirror button to the status bar that opens Mirror for Claude, and lets the player send messages to Claude in VS Code.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "local",
   "license": "PolyForm-Noncommercial-1.0.0",
   "icon": "logo.png",

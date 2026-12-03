@@ -108,19 +108,23 @@ $featSave = {
 # feature timer hands its result back on the window's thread.
 $script:featJobs = New-Object System.Collections.ArrayList
 $featRun = {
-    param([string]$code, $argument, [scriptblock]$done)
+    param([string]$code, $argument, [scriptblock]$done, [int]$seconds = 120)
     $ps = [powershell]::Create()
     [void]$ps.AddScript($code).AddArgument($argument)
-    [void]$script:featJobs.Add(@{ ps = $ps; handle = $ps.BeginInvoke(); done = $done; started = Get-Date })
+    [void]$script:featJobs.Add(@{ ps = $ps; handle = $ps.BeginInvoke(); done = $done; started = Get-Date; seconds = $seconds })
 }
 $featCollect = {
     for ($i = $script:featJobs.Count - 1; $i -ge 0; $i--) {
         $job = $script:featJobs[$i]
-        $late = ((Get-Date) - $job.started).TotalSeconds -gt 120
+        # A job given up on: let go once its thread has really ended (Stop / Dispose wait for
+        # a running .NET call such as ReadToEnd, which froze the window until Node ended).
+        if ($job.stopping) { if ($job.handle.IsCompleted) { $script:featJobs.RemoveAt($i); try { $job.ps.Dispose() } catch { } }; continue }
+        $late = ((Get-Date) - $job.started).TotalSeconds -gt $job.seconds
         if (-not $job.handle.IsCompleted -and -not $late) { continue }
-        $script:featJobs.RemoveAt($i)
         $out = ''
-        try { if ($late) { $job.ps.Stop(); $out = 'TIMEOUT' } else { $out = ($job.ps.EndInvoke($job.handle) | Out-String).Trim() } } catch { $out = "ERROR: $_" }
+        if ($late) { $job.stopping = $true; try { [void]$job.ps.BeginStop($null, $null) } catch { }; if ($job.done) { try { & $job.done 'TIMEOUT' } catch { & $featNote "job result: $_" } }; continue }
+        $script:featJobs.RemoveAt($i)
+        try { $out = ($job.ps.EndInvoke($job.handle) | Out-String).Trim() } catch { $out = "ERROR: $_" }
         try { $job.ps.Dispose() } catch { }
         if ($job.done) { try { & $job.done $out } catch { & $featNote "job result: $_" } }
     }

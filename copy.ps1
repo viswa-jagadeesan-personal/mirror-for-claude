@@ -169,7 +169,8 @@ $copyBtn.Add_MouseLeftButtonUp({
             $copyIcon.Data = $tickGeo; $script:copyDoneUntil = (Get-Date).AddSeconds(2)
             $copyTick = New-Object System.Windows.Threading.DispatcherTimer
             $copyTick.Interval = [TimeSpan]::FromSeconds(2)
-            $copyTick.Add_Tick({ param($tm) $tm.Stop(); $copyIcon.Data = $copyGeo })
+            # A second copy within the 2 s keeps its own full 2 s of tick.
+            $copyTick.Add_Tick({ param($tm) $tm.Stop(); if ((Get-Date) -ge $script:copyDoneUntil.AddMilliseconds(-100)) { $copyIcon.Data = $copyGeo } })
             $copyTick.Start()
         }
         else { & $say 'Could not copy: the clipboard is busy.' }

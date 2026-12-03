@@ -48,6 +48,9 @@ $parThemePlain = $featApplyTheme
 $featApplyTheme = {
     if ("$($script:featCfg.theme)" -ne 'system') { & $parThemePlain; return }
     $script:featCfg.theme = & $parSystemTheme
+    # The parts that paint themselves (chat list, settings, library ...) look up $featThemes[<theme>]:
+    # under 'system' they found nothing and stayed dark in a light Windows.
+    $featThemes['system'] = $featThemes["$($script:featCfg.theme)"]
     try { & $parThemePlain } finally { $script:featCfg.theme = 'system' }
 }
 
@@ -419,7 +422,9 @@ $parModesPaint = {
 $parUseMode = {
     param([string]$id)
     $m = @($script:parCatalog.modes | Where-Object { $_.id -eq $id })[0]; if (-not $m) { return }
-    $r = & $parNode @('mode', $id)
+    # Through the kept-running saver (a Node start per click took ~150 ms and more); the old way if it cannot answer.
+    $r = & $parServeAsk @{ patch = (& $parModePatch $m) }
+    if (-not $r) { $r = & $parNode @('mode', $id) }
     if (-not $r -or -not $r.ok) { $msg = "$(if ($r) { $r.error } else { 'Could not save.' })"; if ($script:featSetWin) { $script:featSetWin.FindName('SetMsg').Text = $msg }; & $say $msg; return }
     & $parApplySaved
     if ($script:featSetWin) { & $parFill $script:featSetWin; & $parModesPaint }
@@ -610,7 +615,7 @@ $parRunTool = {
         $r = & $smartParse $out
         $text = if ($r) { "$(if ($r.ok) { [char]0x2713 } else { [char]0x2717 }) $($r.out)$($r.error)" } else { "$out" }
         if ($script:parToolsOut) { $script:parToolsOut.Text = $text } else { & $say $text }
-    }
+    } 1900   # catalog.js gives the tests 30 min and the phone app build 10 (the usual 2 min said TIMEOUT)
 }
 
 # ---------------------------------------------------------------- message box: memory ring, Send later
@@ -669,7 +674,12 @@ $catalogAct = [ordered]@{
     attachFiles = { & $parClick $ui.MenuUpload }
     # Nothing copied: say so (as the browser player does), instead of doing nothing.
     attachCopied = { $has = $false; try { $has = (& $clipHasPicture) -or [System.Windows.Clipboard]::ContainsFileDropList() } catch { }; if ($has) { & $parClick $ui.MenuPaste } else { & $say 'No picture is copied. Copy one first (files: press Ctrl+V in the box).' } }; mention = { & $parClick $ui.MenuContext }; webSearch = { & $parClick $ui.MenuWeb }
-    slash = { & $parClick $ui.SlashButton }; mode = { & $stopClaude 'mode' }; model = { $ui.MessageInput.Text = '/model'; & $sendMessage }; mic = { & $parClick $ui.MicButton }
+    slash = { & $parClick $ui.SlashButton }; mode = { & $stopClaude 'mode' }; model = {
+        # As the model chip: keep what was typed, and VS Code stays in front for its model list.
+        if ($script:pending) { return }
+        $script:draft = $ui.MessageInput.Text; $script:stayNext = $true; $ui.MessageInput.Text = '/model'; & $sendMessage
+        if (-not $script:pending) { $ui.MessageInput.Text = $script:draft; $script:draft = ''; $script:stayNext = $false }
+    }; mic = { & $parClick $ui.MicButton }
     send = { & $sendMessage }; stop = { & $stopClaude }
     details = { $w = @($ui.ChatPanel.Children | ForEach-Object { $_ } ) | Out-Null; & $say 'Press "Show the whole step" under a step.' }
     queueFinish = { & $smartQueue 'finish' }; queueTime = { & $smartQueue 'time' }; compact = { & $smartCompact }; undo = { & $smartOpenUndo }

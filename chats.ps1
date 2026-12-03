@@ -781,7 +781,13 @@ $chatsDelete = {
     $text = "$(Tr 'Delete this chat for good?')`n`n""$($chat.title)""`n`n$(Tr 'Its whole conversation is removed from this computer. This cannot be undone.')"
     if (-not (& $smartConfirm $text 'Delete chat')) { return }
     if (-not $script:smartNode) { & $say 'Node.js was not found.'; return }
-    $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state "$($chat.state)" 2>$null
+    # The chat's state NOW (read after the question): Past chats passed 'idle' and a row keeps the
+    # state it was drawn with, so a chat Claude works in could be deleted (chat_delete.js trusts it).
+    $k = "$($chat.path)".Replace('/', '\').ToLower()
+    $now = @($script:chatsList | Where-Object { "$($_.path)".Replace('/', '\').ToLower() -eq $k }) | Select-Object -First 1
+    $state = if ($now) { "$($now.state)" } else { "$($chat.state)" }
+    if ("$($live.path)".Replace('/', '\').ToLower() -eq $k -and "$($live.state)" -eq 'working') { $state = 'working' }
+    $out = & $script:smartNode (Join-Path $dir 'chat_delete.js') "$($chat.path)" --projects $projectsRoot --bridge (Join-Path $dir 'bridge') --state $state 2>$null
     $r = $null; try { $r = "$out" | ConvertFrom-Json } catch { }
     if ($r -and $r.ok) {
         & $say 'Chat deleted'

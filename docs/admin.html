@@ -35,6 +35,18 @@ td { padding:7px 8px; border-bottom:1px solid #262628; vertical-align:top; } tr:
 .days span { position:absolute; bottom:-18px; left:50%; transform:translateX(-50%); font-size:10px; color:var(--faint); white-space:nowrap; }
 .note { color: var(--faint); font-size: 12.5px; margin-top: 16px; }
 .empty { color:var(--faint); padding:10px 8px; }
+input.num, input.txt { background:#1a1a1b; color:var(--text); border:1px solid #3a3a3c; border-radius:6px; padding:4px 7px; font:inherit; }
+input.num { width:84px; text-align:right; font-variant-numeric: tabular-nums; } input.txt { min-width:0; flex:1; }
+input.num:focus, input.txt:focus { outline:none; border-color:var(--accent); }
+.add { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px; } .add .txt { min-width:220px; }
+.auto { font-size:10.5px; color:var(--green); margin-left:4px; } .up { font-size:11px; color:var(--green); display:block; }
+.x { background:none; border:0; color:var(--faint); padding:2px 6px; font-size:16px; } .x:hover { color:#f07070; }
+.err { color:#f0a080; font-size:12px; }
+.cm { border-bottom:1px solid #262628; padding:10px 4px; } .cm:last-child { border-bottom:0; }
+.cm .h { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:var(--dim); font-size:12.5px; margin-bottom:3px; }
+.cm .h b { color:var(--text); } .cm .b { white-space:pre-wrap; word-break:break-word; }
+.links { display:flex; flex-wrap:wrap; gap:6px; } .links button { font-size:12.5px; padding:4px 8px; }
+#cmMore { margin-top:8px; }
 </style>
 </head>
 <body><main>
@@ -57,6 +69,28 @@ td { padding:7px 8px; border-bottom:1px solid #262628; vertical-align:top; } tr:
   <div class="tile"><div class="lbl">Stars</div><div class="val" id="stars">…</div></div>
 </div>
 
+<div class="tiles">
+  <div class="tile"><div class="lbl">People who saw the posts</div><div class="val" id="pSeen">…</div></div>
+  <div class="tile"><div class="lbl">Clicks on the posts</div><div class="val" id="pClk">…</div></div>
+  <div class="tile"><div class="lbl">Visits from social sites</div><div class="val" id="pVis">…</div></div>
+  <div class="tile"><div class="lbl">Reactions (likes, points)</div><div class="val" id="pReact">…</div></div>
+  <div class="tile"><div class="lbl">Comments</div><div class="val" id="pCom">…</div></div>
+  <div class="tile"><div class="lbl">Reposts / shares</div><div class="val" id="pRep">…</div></div>
+</div>
+
+<div class="card"><h2>Posts everywhere <span class="dim">(green "auto" = read from the site itself; the rest you type from the site's own analytics, it is saved here)</span></h2>
+<table><thead><tr><th>Where</th><th>Post</th><th class="n">Seen</th><th class="n">Clicks</th><th class="n">Reactions</th><th class="n">Comments</th><th class="n">Reposts</th><th class="n">Visits to site</th><th></th></tr></thead><tbody id="posts"></tbody></table>
+<div class="add"><input class="txt" id="pUrl" type="text" placeholder="Paste a post link (LinkedIn, X, Reddit, Hacker News, dev.to, Bluesky, Product Hunt, ...)"><input class="txt" id="pLabel" type="text" placeholder="Name (optional)" style="flex:.4"><button id="pAdd">Add post</button></div>
+<div class="dim">"Visits to site" = website visits that came from that site in the chosen time (LinkedIn and X apps often hide where a visitor came from, so share the tracked links below). Hacker News, Reddit, dev.to and Bluesky numbers and comments come in by themselves; LinkedIn, X, Product Hunt and others do not share them with other pages, so type them from the post's analytics (the change since last time shows in green).</div>
+</div>
+
+<div class="grid">
+  <div class="card"><h2>Each site</h2><table><thead><tr><th>Site</th><th class="n">Posts</th><th class="n">Seen</th><th class="n">Reactions</th><th class="n">Comments</th><th class="n">Visits</th><th class="n">Downloads</th></tr></thead><tbody id="plats"></tbody></table></div>
+  <div class="card"><h2>Tracked links <span class="dim">(click to copy, use in each post)</span></h2><div class="links" id="tracked"></div><div class="dim" style="margin-top:8px">Each link opens the website and tells this page which site the visitor came from, even from the LinkedIn and X apps.</div></div>
+</div>
+
+<div class="card"><h2>Every comment <span class="dim" id="cmCount"></span></h2><div id="comments"></div><button id="cmMore" hidden>Show more</button></div>
+
 <div class="card"><h2>Per day <span class="dim">(orange = downloads, grey = visits)</span></h2><div class="days" id="days"></div><div style="height:16px"></div></div>
 
 <div class="card"><h2>Downloads: who, where, when</h2>
@@ -70,6 +104,22 @@ td { padding:7px 8px; border-bottom:1px solid #262628; vertical-align:top; } tr:
   <div class="card"><h2>Hour of day <span class="dim">(your time)</span></h2><div id="byHour"></div></div>
   <div class="card"><h2>GitHub count per file</h2><table><thead><tr><th>File</th><th class="n">Downloads</th></tr></thead><tbody id="files"></tbody></table></div>
 </div>
+
+<div class="card"><h2>GitHub: who starred, visits, where from</h2>
+<div class="add"><input class="txt" id="ghKey" type="password" placeholder="GitHub key (fine-grained, this repo only, Administration: read-only)" autocomplete="off"><button id="ghSave">Save key</button><button id="ghForget">Forget key</button></div>
+<div class="dim" id="ghKeyNote">Without a key this shows stars, forks, issues and their comments. With a key it also shows who starred and when, and GitHub's own visits, clones and referring sites for the last 14 days. The key stays only in this browser.</div>
+<div class="tiles" style="margin-top:12px">
+  <div class="tile"><div class="lbl">Forks</div><div class="val" id="ghForks">…</div></div>
+  <div class="tile"><div class="lbl">Watching</div><div class="val" id="ghWatch">…</div></div>
+  <div class="tile"><div class="lbl">Issues + PRs</div><div class="val" id="ghIssues">…</div></div>
+  <div class="tile"><div class="lbl">GitHub visits (14 d)</div><div class="val" id="ghViews">–</div></div>
+  <div class="tile"><div class="lbl">Clones (14 d)</div><div class="val" id="ghClones">–</div></div>
+</div>
+<div class="grid">
+  <div class="card"><h2>Who starred</h2><table><thead><tr><th>Person</th><th>When</th></tr></thead><tbody id="ghStars"></tbody></table></div>
+  <div class="card"><h2>GitHub referring sites</h2><table><thead><tr><th>Site</th><th class="n">Visits</th><th class="n">People</th></tr></thead><tbody id="ghRefs"></tbody></table></div>
+  <div class="card"><h2>GitHub pages looked at</h2><table><thead><tr><th>Page</th><th class="n">Visits</th><th class="n">People</th></tr></thead><tbody id="ghPaths"></tbody></table></div>
+</div></div>
 
 <div class="card"><h2>Visits and other clicks</h2>
 <table><thead><tr><th>When</th><th>Where</th><th>Page / click</th><th>System</th><th>Came from</th><th>Language</th></tr></thead><tbody id="vis"></tbody></table></div>
@@ -107,7 +157,7 @@ function when(e) {
 
 function pull() {
   $('checked').textContent = 'Checking…';
-  return fetch(TOPIC + '/json?poll=1&since=all').then(function (r) { return r.text(); }).then(function (txt) {
+  return timed(TOPIC + '/json?poll=1&since=all').then(function (r) { return r.text(); }).then(function (txt) {
     var added = 0;
     txt.split('\n').forEach(function (line) {
       if (!line.trim()) return;
@@ -190,8 +240,12 @@ function draw() {
 }
 
 function github() {
-  fetch(R).then(function (r) { return r.json(); }).then(function (j) { $('stars').textContent = n(j.stargazers_count); }).catch(function () {});
-  fetch(R + '/releases?per_page=100').then(function (r) { return r.json(); }).then(function (list) {
+  ghJ(R).then(function (j) {
+    $('stars').textContent = n(j.stargazers_count); $('ghForks').textContent = n(j.forks_count); $('ghWatch').textContent = n(j.subscribers_count);
+  }).catch(function () { $('stars').textContent = '–'; });
+  ghIssues();
+  ghKeyed();
+  ghJ(R + '/releases?per_page=100').then(function (list) {
     var total = 0, out = [];
     list.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; out.push([a.name + ' <span class="dim">' + esc(rel.tag_name) + '</span>', a.download_count]); }); });
     out.sort(function (a, b) { return b[1] - a[1]; });
@@ -210,18 +264,326 @@ document.querySelectorAll('[data-r]').forEach(function (b) {
 $('refresh').onclick = function () { pull().then(draw); github(); };
 $('export').onclick = function () {
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type: 'application/json' }));
-  a.download = 'mirror-download-events-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 2, events: store, posts: posts, auto: auto }, null, 1)], { type: 'application/json' }));
+  a.download = 'mirror-admin-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
 };
 $('importB').onclick = function () { $('importF').click(); };
 $('importF').onchange = function () {
   var f = this.files[0]; if (!f) return;
-  f.text().then(function (t) { var j = JSON.parse(t); Object.keys(j).forEach(function (k) { if (!store[k]) store[k] = j[k]; }); save(); draw(); });
+  f.text().then(function (t) {
+    var j = JSON.parse(t), ev = j.v === 2 ? j.events || {} : j;
+    Object.keys(ev).forEach(function (k) { if (!store[k]) store[k] = ev[k]; }); save();
+    if (j.v === 2) {
+      (j.posts || []).forEach(function (p) { if (!findPost(p.url)) posts.push(p); });
+      Object.keys(j.auto || {}).forEach(function (k) { if (!auto[k]) auto[k] = j.auto[k]; });
+      savePosts(); saveAuto();
+    }
+    draw(); drawPosts(); social();
+  });
 };
 
-draw(); github(); pull().then(draw);
+/* ---------- Posts on other sites ---------- */
+var PKEY = 'mfc-admin-posts', AKEY = 'mfc-admin-auto', GKEY = 'mfc-admin-gh', SEENKEY = 'mfc-admin-comments-seen';
+var SITE = 'https://viswa-jagadeesan-personal.github.io/mirror-for-claude/';
+var posts = []; try { posts = JSON.parse(localStorage[PKEY] || '[]'); } catch (e) { posts = []; }
+var auto = {}; try { auto = JSON.parse(localStorage[AKEY] || '{}'); } catch (e) { auto = {}; }
+var ghExtra = { issues: [], comments: [], mentions: [] };
+var lastSeen = +(localStorage[SEENKEY] || 0); try { localStorage[SEENKEY] = String(Date.now()); } catch (e) {}
+var cmShown = 60;
+function savePosts() { try { localStorage[PKEY] = JSON.stringify(posts); } catch (e) {} }
+function saveAuto() { try { localStorage[AKEY] = JSON.stringify(auto); } catch (e) {} }
+function findPost(u) { return posts.filter(function (p) { return p.url === u; })[0]; }
+
+var PLAT = {
+  linkedin: ['LinkedIn', ['linkedin.com', 'lnkd.in']], x: ['X / Twitter', ['x.com', 'twitter.com', 't.co']],
+  hn: ['Hacker News', ['news.ycombinator.com', 'ycombinator.com']], reddit: ['Reddit', ['reddit.com', 'redd.it']],
+  devto: ['dev.to', ['dev.to']], bluesky: ['Bluesky', ['bsky.app']], ph: ['Product Hunt', ['producthunt.com']],
+  ih: ['Indie Hackers', ['indiehackers.com']], uneed: ['Uneed', ['uneed.best']], medium: ['Medium', ['medium.com']],
+  hashnode: ['Hashnode', ['hashnode.com', 'hashnode.dev']], youtube: ['YouTube', ['youtube.com', 'youtu.be']],
+  facebook: ['Facebook', ['facebook.com', 'fb.com', 'fb.me']], instagram: ['Instagram', ['instagram.com']],
+  discord: ['Discord', ['discord.com', 'discord.gg']], mastodon: ['Mastodon', ['mastodon.social']],
+  threads: ['Threads', ['threads.net', 'threads.com']], whatsapp: ['WhatsApp', ['whatsapp.com', 'wa.me']],
+  telegram: ['Telegram', ['t.me', 'telegram.org']], slack: ['Slack', ['slack.com']],
+  github: ['GitHub', ['github.com']], search: ['Search engines', ['google.', 'bing.com', 'duckduckgo.com', 'yahoo.com', 'yandex.', 'ecosia.org', 'brave.com']],
+  direct: ['Direct / unknown', []]
+};
+var ALIAS = { twitter: 'x', 'x.com': 'x', hackernews: 'hn', 'hacker-news': 'hn', ycombinator: 'hn', producthunt: 'ph', indiehackers: 'ih', 'dev': 'devto', bsky: 'bluesky', li: 'linkedin' };
+function pname(k) { return PLAT[k] ? PLAT[k][0] : k; }
+function platOfHost(h) {
+  h = String(h || '').toLowerCase().replace(/^(www|m|old|out|l|lm|mobile)\./, '');
+  for (var k in PLAT) {
+    if (PLAT[k][1].some(function (x) { return x.slice(-1) === '.' ? h.indexOf(x) === 0 || h.indexOf('.' + x) >= 0 : h === x || h.slice(-x.length - 1) === '.' + x; })) return k;
+  }
+  return h || 'direct';
+}
+function platOfUrl(u) { try { return platOfHost(new URL(u).host); } catch (e) { return 'direct'; } }
+function platOfEvent(e) {
+  if (e.utm) { var u = e.utm.toLowerCase(); return PLAT[u] ? u : ALIAS[u] || platOfHost(u.indexOf('.') < 0 ? u + '.com' : u); }
+  return e.ref ? platOfUrl(e.ref) : 'direct';
+}
+function timed(u, opt) {
+  var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 20000);
+  return fetch(u, Object.assign({ signal: c && c.signal }, opt || {})).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+}
+function getJ(u, h) { return timed(u, { headers: h || {} }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+function ghKey() { try { return localStorage[GKEY] || ''; } catch (e) { return ''; } }
+function ghJ(u, accept) {
+  var h = { Accept: accept || 'application/vnd.github+json' }; if (ghKey()) h.Authorization = 'Bearer ' + ghKey();
+  return getJ(u, h);
+}
+function strip(html) {
+  var d = document.createElement('div'); d.innerHTML = String(html || '').replace(/<p>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n');
+  return (d.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/* Readers for sites that share their numbers. Each gives { title, reactions, comments, reposts, seen, list:[comments] } */
+var READ = {
+  hn: function (u) {
+    var id = (u.match(/[?&]id=(\d+)/) || [])[1]; if (!id) return Promise.reject(new Error('no item id in the link'));
+    return getJ('https://hn.algolia.com/api/v1/items/' + id).then(function (j) {
+      var list = [];
+      (function walk(c) { (c.children || []).forEach(function (x) {
+        if (x.author && x.text) list.push({ who: x.author, text: strip(x.text), ms: x.created_at_i * 1000, url: 'https://news.ycombinator.com/item?id=' + x.id });
+        walk(x); }); })(j);
+      return { title: j.title || strip(j.text).slice(0, 80), reactions: j.points || 0, comments: list.length, list: list };
+    });
+  },
+  reddit: function (u) {
+    var id = (u.match(/comments\/([a-z0-9]+)/i) || u.match(/redd\.it\/([a-z0-9]+)/i) || [])[1]; if (!id) return Promise.reject(new Error('no post id in the link'));
+    return getJ('https://www.reddit.com/comments/' + id + '.json?raw_json=1&limit=500').then(function (j) {
+      var p = j[0].data.children[0].data, list = [];
+      (function walk(arr) { (arr || []).forEach(function (c) {
+        if (c.kind !== 't1') return; var d = c.data;
+        if (d.author && d.body) list.push({ who: d.author, text: d.body, ms: d.created_utc * 1000, url: 'https://www.reddit.com' + d.permalink, score: d.score });
+        walk(d.replies && d.replies.data && d.replies.data.children); }); })(j[1].data.children);
+      return { title: p.title + ' (r/' + p.subreddit + ', ' + Math.round(p.upvote_ratio * 100) + '% upvoted)', reactions: p.score, comments: p.num_comments, reposts: p.num_crossposts || 0, list: list };
+    });
+  },
+  devto: function (u) {
+    var m = u.match(/dev\.to\/([^/?#]+)\/([^/?#]+)/); if (!m) return Promise.reject(new Error('not an article link'));
+    return getJ('https://dev.to/api/articles/' + m[1] + '/' + m[2]).then(function (a) {
+      return getJ('https://dev.to/api/comments?a_id=' + a.id).then(function (cs) {
+        var list = [];
+        (function walk(arr) { (arr || []).forEach(function (c) {
+          if (c.user && c.body_html) list.push({ who: c.user.username, text: strip(c.body_html), ms: Date.parse(c.created_at), url: 'https://dev.to/' + c.user.username + '/comment/' + c.id_code });
+          walk(c.children); }); })(cs);
+        return { title: a.title, reactions: a.public_reactions_count, comments: a.comments_count, list: list };
+      });
+    });
+  },
+  bluesky: function (u) {
+    var m = u.match(/profile\/([^/?#]+)\/post\/([^/?#]+)/); if (!m) return Promise.reject(new Error('not a post link'));
+    var api = 'https://public.api.bsky.app/xrpc/';
+    var did = /^did:/.test(m[1]) ? Promise.resolve(m[1]) : getJ(api + 'com.atproto.identity.resolveHandle?handle=' + encodeURIComponent(m[1])).then(function (j) { return j.did; });
+    return did.then(function (d) {
+      return getJ(api + 'app.bsky.feed.getPostThread?depth=20&uri=' + encodeURIComponent('at://' + d + '/app.bsky.feed.post/' + m[2]));
+    }).then(function (j) {
+      var t = j.thread, p = t.post, list = [];
+      (function walk(arr) { (arr || []).forEach(function (r) {
+        if (!r.post) return; var a = r.post.author;
+        list.push({ who: a.handle, text: r.post.record.text, ms: Date.parse(r.post.record.createdAt), url: 'https://bsky.app/profile/' + a.handle + '/post/' + r.post.uri.split('/').pop() });
+        walk(r.replies); }); })(t.replies);
+      return { title: (p.record.text || '').slice(0, 90), reactions: p.likeCount, comments: p.replyCount, reposts: (p.repostCount || 0) + (p.quoteCount || 0), list: list };
+    });
+  }
+};
+
+function readPost(p) {
+  var fn = READ[p.plat]; if (!fn) return Promise.resolve();
+  return fn(p.url).then(function (r) {
+    r.at = Date.now(); r.list = (r.list || []).slice(0, 500); auto[p.url] = r;
+  }, function (e) {
+    var old = auto[p.url] || {}; old.err = (e && e.name === 'AbortError') ? 'the site did not answer in time' : e instanceof TypeError ? 'the site does not let other pages read it' : (e && e.message) || 'could not read'; old.errAt = Date.now(); auto[p.url] = old;
+  });
+}
+
+/* Hacker News search: finds posts and comments about Mirror anywhere on HN by itself */
+function hnFind() {
+  var q = 'https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=100&query=';
+  return Promise.all([
+    getJ(q + 'mirror-for-claude&restrictSearchableAttributes=url&tags=story').catch(function () { return { hits: [] }; }),
+    getJ(q + encodeURIComponent('"mirror for claude"') + '&tags=(story,comment)').catch(function () { return { hits: [] }; })
+  ]).then(function (res) {
+    var added = 0, ment = [];
+    res[0].hits.concat(res[1].hits).forEach(function (h) {
+      if (h._tags && h._tags.indexOf('story') >= 0) {
+        var u = 'https://news.ycombinator.com/item?id=' + h.objectID;
+        if (!findPost(u)) { posts.push({ url: u, plat: 'hn', label: '', added: Date.now(), found: true, manual: {}, prev: {} }); added++; }
+      } else if (h.comment_text) {
+        ment.push({ plat: 'hn', post: 'Mention: ' + (h.story_title || 'Hacker News'), who: h.author, text: strip(h.comment_text), ms: h.created_at_i * 1000, url: 'https://news.ycombinator.com/item?id=' + h.objectID });
+      }
+    });
+    ghExtra.mentions = ment;
+    if (added) savePosts();
+  });
+}
+
+/* GitHub issues, pull requests and their comments (no key needed) */
+function ghIssues() {
+  ghJ(R + '/issues?state=all&per_page=100').then(function (list) {
+    $('ghIssues').textContent = n(list.length);
+    ghExtra.issues = list.map(function (i) {
+      return { plat: 'github', post: (i.pull_request ? 'Pull request #' : 'Issue #') + i.number + ': ' + i.title, who: i.user.login, text: i.body || '(no text)', ms: Date.parse(i.created_at), url: i.html_url };
+    });
+    drawComments();
+  }).catch(function () { $('ghIssues').textContent = '–'; });
+  ghJ(R + '/issues/comments?sort=created&direction=desc&per_page=100').then(function (list) {
+    ghExtra.comments = list.map(function (c) {
+      return { plat: 'github', post: 'Comment on #' + c.issue_url.split('/').pop(), who: c.user.login, text: c.body, ms: Date.parse(c.created_at), url: c.html_url };
+    });
+    drawComments();
+  }).catch(function () {});
+}
+
+/* With a key: who starred, GitHub's own visits / clones / referring sites */
+function ghKeyed() {
+  var none = function (id, cols, msg) { $(id).innerHTML = '<tr><td colspan="' + cols + '" class="empty">' + msg + '</td></tr>'; };
+  if (!ghKey()) {
+    ['ghStars', 'ghRefs', 'ghPaths'].forEach(function (id, i) { none(id, i ? 3 : 2, 'Needs a GitHub key (above).'); });
+    $('ghViews').textContent = '–'; $('ghClones').textContent = '–'; return;
+  }
+  var bad = function (id, cols) { return function (e) { none(id, cols, 'GitHub refused: ' + esc(e.message) + ' (check the key and its rights).'); }; };
+  ghJ(R + '/stargazers?per_page=100', 'application/vnd.github.star+json').then(function (list) {
+    list.sort(function (a, b) { return Date.parse(b.starred_at) - Date.parse(a.starred_at); });
+    rows('ghStars', list.map(function (s) {
+      var ms = Date.parse(s.starred_at);
+      return '<tr><td><a href="' + esc(s.user.html_url) + '" target="_blank" rel="noopener">' + esc(s.user.login) + '</a>' + (ms > lastSeen ? ' <span class="tag new">new</span>' : '') + '</td><td>' + when({ ms: ms }) + '</td></tr>';
+    }), 2);
+  }).catch(bad('ghStars', 2));
+  ghJ(R + '/traffic/views').then(function (j) { $('ghViews').textContent = n(j.count) + ' · ' + n(j.uniques); $('ghViews').title = 'visits · different people'; }).catch(function () { $('ghViews').textContent = '–'; });
+  ghJ(R + '/traffic/clones').then(function (j) { $('ghClones').textContent = n(j.count) + ' · ' + n(j.uniques); $('ghClones').title = 'clones · different people'; }).catch(function () { $('ghClones').textContent = '–'; });
+  ghJ(R + '/traffic/popular/referrers').then(function (list) {
+    rows('ghRefs', list.map(function (r) { return '<tr><td>' + esc(r.referrer) + ' <span class="dim">' + esc(pname(platOfHost(r.referrer))) + '</span></td><td class="n">' + n(r.count) + '</td><td class="n">' + n(r.uniques) + '</td></tr>'; }), 3);
+  }).catch(bad('ghRefs', 3));
+  ghJ(R + '/traffic/popular/paths').then(function (list) {
+    rows('ghPaths', list.map(function (r) { return '<tr><td>' + esc(r.path) + '</td><td class="n">' + n(r.count) + '</td><td class="n">' + n(r.uniques) + '</td></tr>'; }), 3);
+  }).catch(bad('ghPaths', 3));
+}
+
+function visitsBy() {
+  var from = range ? Date.now() - range * 86400000 : 0, m = {};
+  Object.keys(store).forEach(function (k) {
+    var e = store[k]; if (e.ms < from) return;
+    var p = platOfEvent(e); m[p] = m[p] || { v: 0, d: 0 }; m[p][e.t === 'download' ? 'd' : 'v']++;
+  });
+  return m;
+}
+function num(p, f) { var a = auto[p.url]; if (a && a.at && a[f] != null) return a[f]; var v = p.manual && p.manual[f]; return v === '' || v == null ? null : +v; }
+
+function drawPosts() {
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#posts')) return;   // do not redraw while typing
+  var vb = visitsBy(), T = { seen: 0, clicks: 0, reactions: 0, comments: 0, reposts: 0 };
+  posts.forEach(function (p) { Object.keys(T).forEach(function (f) { T[f] += num(p, f) || 0; }); });
+  var social = 0; Object.keys(vb).forEach(function (k) { if (['direct', 'search', 'github'].indexOf(k) < 0) social += vb[k].v; });
+  $('pSeen').textContent = n(T.seen); $('pClk').textContent = n(T.clicks); $('pVis').textContent = n(social);
+  $('pReact').textContent = n(T.reactions); $('pCom').textContent = n(T.comments); $('pRep').textContent = n(T.reposts);
+
+  var sorted = posts.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return pname(a[0].plat).localeCompare(pname(b[0].plat)) || b[0].added - a[0].added; });
+  rows('posts', sorted.map(function (x) {
+    var p = x[0], i = x[1], a = auto[p.url] || {};
+    var title = p.label || a.title || p.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60);
+    var cell = function (f) {
+      var av = a.at ? a[f] : null;
+      if (av != null) return '<td class="n">' + n(av) + '<span class="auto">auto</span></td>';
+      var v = p.manual && p.manual[f] != null ? p.manual[f] : '', pr = p.prev && p.prev[f];
+      var up = pr && v !== '' && +v - pr.v ? '<span class="up">' + (+v - pr.v > 0 ? '+' : '') + n(+v - pr.v) + ' since ' + new Date(pr.ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + '</span>' : '';
+      return '<td class="n"><input class="num" type="number" min="0" data-i="' + i + '" data-f="' + f + '" value="' + esc(v) + '" placeholder="type">' + up + '</td>';
+    };
+    var st = a.err ? '<div class="err">Could not read it now: ' + esc(a.err) + (a.at ? ' (showing numbers from ' + ago(a.at) + ')' : ' (type the numbers)') + '</div>'
+      : a.at ? '<div class="dim">read ' + ago(a.at) + '</div>' : READ[p.plat] ? '<div class="dim">reading…</div>' : '';
+    return '<tr><td>' + esc(pname(p.plat)) + (p.found ? ' <span class="tag new">found</span>' : '') + '</td>'
+      + '<td><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(title) + '</a><div class="dim">added ' + new Date(p.added).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + '</div>' + st + '</td>'
+      + cell('seen') + cell('clicks') + cell('reactions') + cell('comments') + cell('reposts')
+      + '<td class="n">' + n((vb[p.plat] || {}).v || 0) + '</td><td><button class="x" data-del="' + i + '" title="Remove this post">×</button></td></tr>';
+  }), 9);
+
+  var ps = {};
+  posts.forEach(function (p) {
+    var s = ps[p.plat] = ps[p.plat] || { posts: 0, seen: 0, reactions: 0, comments: 0 };
+    s.posts++; ['seen', 'reactions', 'comments'].forEach(function (f) { s[f] += num(p, f) || 0; });
+  });
+  Object.keys(vb).forEach(function (k) { ps[k] = ps[k] || { posts: 0, seen: 0, reactions: 0, comments: 0 }; });
+  rows('plats', Object.keys(ps).sort(function (a, b) {
+    return ((vb[b] || {}).v || 0) + ps[b].seen - ((vb[a] || {}).v || 0) - ps[a].seen;
+  }).map(function (k) {
+    var s = ps[k], v = vb[k] || { v: 0, d: 0 };
+    return '<tr><td>' + esc(pname(k)) + '</td><td class="n">' + n(s.posts) + '</td><td class="n">' + n(s.seen) + '</td><td class="n">' + n(s.reactions) + '</td><td class="n">' + n(s.comments) + '</td><td class="n">' + n(v.v) + '</td><td class="n">' + n(v.d) + '</td></tr>';
+  }), 7);
+}
+
+function drawComments() {
+  var all = [];
+  posts.forEach(function (p) {
+    var a = auto[p.url]; if (!a || !a.list) return;
+    var title = p.label || a.title || p.url;
+    a.list.forEach(function (c) { all.push(Object.assign({ plat: p.plat, post: title, postUrl: p.url }, c)); });
+  });
+  all = all.concat(ghExtra.issues, ghExtra.comments, ghExtra.mentions);
+  var seenU = {}; all = all.filter(function (c) { if (seenU[c.url]) return false; seenU[c.url] = 1; return true; });
+  all.sort(function (a, b) { return b.ms - a.ms; });
+  var fresh = all.filter(function (c) { return c.ms > lastSeen; }).length;
+  $('cmCount').textContent = '(' + n(all.length) + (lastSeen && fresh ? ', ' + n(fresh) + ' new since your last look' : '') + ')';
+  $('comments').innerHTML = all.length ? all.slice(0, cmShown).map(function (c) {
+    return '<div class="cm"><div class="h"><span class="tag">' + esc(pname(c.plat)) + '</span><b>' + esc(c.who) + '</b><span>' + esc(new Date(c.ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' · ' + ago(c.ms) + '</span>'
+      + (lastSeen && c.ms > lastSeen ? '<span class="tag new">new</span>' : '') + (c.score != null ? '<span>' + n(c.score) + ' points</span>' : '')
+      + '<span>on ' + esc(String(c.post).slice(0, 80)) + '</span><a href="' + esc(c.url) + '" target="_blank" rel="noopener">open</a></div>'
+      + '<div class="b">' + esc(String(c.text).slice(0, 700)) + (String(c.text).length > 700 ? '…' : '') + '</div></div>';
+  }).join('') : '<div class="empty">No comments yet. They show here by themselves for Hacker News, Reddit, dev.to, Bluesky and GitHub posts; for LinkedIn and X open the post (comments there are not shared with other pages).</div>';
+  $('cmMore').hidden = all.length <= cmShown;
+}
+
+function drawTracked() {
+  var list = [['linkedin', 'LinkedIn'], ['x', 'X / Twitter'], ['reddit', 'Reddit'], ['hn', 'Hacker News'], ['ph', 'Product Hunt'], ['ih', 'Indie Hackers'],
+    ['devto', 'dev.to'], ['medium', 'Medium'], ['youtube', 'YouTube'], ['facebook', 'Facebook'], ['whatsapp', 'WhatsApp'], ['discord', 'Discord'], ['bluesky', 'Bluesky'], ['uneed', 'Uneed']];
+  $('tracked').innerHTML = list.map(function (x) { return '<button data-copy="' + SITE + '?utm_source=' + x[0] + '" title="' + SITE + '?utm_source=' + x[0] + '">' + x[1] + '</button>'; }).join('');
+}
+
+var socialBusy = false;
+function social() {
+  if (socialBusy) return; socialBusy = true;
+  hnFind().then(function () { drawPosts(); return Promise.all(posts.map(readPost)); }).then(function () {
+    saveAuto(); socialBusy = false; drawPosts(); drawComments();
+  }, function () { socialBusy = false; });
+}
+
+$('pAdd').onclick = function () {
+  var u = $('pUrl').value.trim(); if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { new URL(u); } catch (e) { $('pUrl').focus(); return; }
+  if (!findPost(u)) posts.push({ url: u, plat: platOfUrl(u), label: $('pLabel').value.trim(), added: Date.now(), manual: {}, prev: {} });
+  savePosts(); $('pUrl').value = ''; $('pLabel').value = ''; drawPosts();
+  var p = findPost(u); readPost(p).then(function () { saveAuto(); drawPosts(); drawComments(); });
+};
+$('pUrl').onkeydown = $('pLabel').onkeydown = function (e) { if (e.key === 'Enter') $('pAdd').click(); };
+$('posts').addEventListener('change', function (e) {
+  var t = e.target; if (!t.dataset || t.dataset.f == null) return;
+  var p = posts[+t.dataset.i], f = t.dataset.f; p.manual = p.manual || {}; p.prev = p.prev || {};
+  var old = p.manual[f]; if (old != null && old !== '' && String(old) !== t.value) p.prev[f] = { v: +old, ms: p.mAt && p.mAt[f] || p.added };
+  p.manual[f] = t.value === '' ? '' : Math.max(0, Math.round(+t.value)); p.mAt = p.mAt || {}; p.mAt[f] = Date.now();
+  savePosts(); t.blur(); drawPosts();
+});
+$('posts').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-del]'); if (!b) return;
+  var p = posts[+b.dataset.del]; if (!confirm('Remove this post from the list?\n' + p.url)) return;
+  posts.splice(+b.dataset.del, 1); delete auto[p.url]; savePosts(); saveAuto(); drawPosts(); drawComments();
+});
+$('tracked').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copy]'); if (!b) return;
+  var done = function () { var t = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = t; }, 1200); };
+  if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, function () { prompt('Copy this link:', b.dataset.copy); });
+  else prompt('Copy this link:', b.dataset.copy);
+});
+$('cmMore').onclick = function () { cmShown += 100; drawComments(); };
+$('ghSave').onclick = function () { var k = $('ghKey').value.trim(); if (!k) return; try { localStorage[GKEY] = k; } catch (e) {} $('ghKey').value = ''; $('ghKey').placeholder = 'Key saved in this browser'; ghKeyed(); };
+$('ghForget').onclick = function () { try { delete localStorage[GKEY]; } catch (e) {} $('ghKey').placeholder = 'GitHub key (fine-grained, this repo only, Administration: read-only)'; ghKeyed(); };
+if (ghKey()) $('ghKey').placeholder = 'Key saved in this browser';
+var redraw = draw; draw = function () { redraw(); drawPosts(); };
+
+drawTracked(); draw(); drawComments(); github(); social(); pull().then(draw);
+$('refresh').onclick = function () { pull().then(draw); github(); social(); };
 setInterval(function () { pull().then(draw); }, 30000);
-setInterval(github, 300000);
+setInterval(social, 300000);
+setInterval(github, ghKey() ? 300000 : 600000);
 </script>
 </body>
 </html>

@@ -3202,6 +3202,14 @@ try {
     # already reacted.
     $deliverNow = {
             if (-not $script:pending -or $script:pending.handed) { return }
+            # Another part of the player (a new chat, a fork, a quick reply, send later) may have
+            # a request VS Code has not taken yet: wait for it (the send timer tries again every
+            # 10 ms) instead of overwriting it, at most 5 s; an older file is a leftover.
+            if ([System.IO.File]::Exists($requestFile)) {
+                $age = ((Get-Date) - [System.IO.File]::GetLastWriteTime($requestFile)).TotalMilliseconds
+                if (-not $script:pending.waitFrom) { $script:pending.waitFrom = Get-Date }
+                if ($age -lt 15000 -and ((Get-Date) - $script:pending.waitFrom).TotalMilliseconds -lt 5000) { return }
+            }
             $script:pending.handed = $true
             foreach ($old in $requestFile, $ackFile) { if (Test-Path $old) { try { [System.IO.File]::Delete($old) } catch { } } }
 
@@ -3354,7 +3362,7 @@ try {
         $id = [guid]::NewGuid().ToString()
         $json = @{ id = $id; text = ''; focusDelayMs = 60 } | ConvertTo-Json -Compress
         [System.IO.File]::WriteAllText($requestFile, $json, (New-Object System.Text.UTF8Encoding $false))
-        $script:pending = @{ id = $id; started = Get-Date; text = ''; focusOnly = $true }
+        $script:pending = @{ id = $id; started = Get-Date; text = ''; focusOnly = $true; handed = $true }
         $sendTimer.Start()
         & $say "Change the mode in Claude's box in VS Code (click the mode there, or press Shift+Tab)."
     }
@@ -3380,8 +3388,8 @@ try {
         $id = [guid]::NewGuid().ToString()
         $json = @{ id = $id; text = ''; focusDelayMs = 60 } | ConvertTo-Json -Compress
         [System.IO.File]::WriteAllText($requestFile, $json, (New-Object System.Text.UTF8Encoding $false))
-        if ($what -eq 'mode') { $script:pending = @{ id = $id; started = Get-Date; text = ''; modeKey = $true } }
-        else { $script:pending = @{ id = $id; started = Get-Date; text = ''; stop = $true }; & $say 'Stopping Claude...' }
+        if ($what -eq 'mode') { $script:pending = @{ id = $id; started = Get-Date; text = ''; modeKey = $true; handed = $true } }
+        else { $script:pending = @{ id = $id; started = Get-Date; text = ''; stop = $true; handed = $true }; & $say 'Stopping Claude...' }
         $sendTimer.Start()
     }
 
@@ -3462,6 +3470,7 @@ try {
     $sendTimer.Add_Tick({
             # This timer runs only while a message is on its way.
             if (-not $script:pending) { $sendTimer.Stop(); return }
+            if (-not $script:pending.handed) { & $deliverNow; return }
             if ([System.IO.File]::Exists($ackFile)) {
                 $ack = $null
                 try { $ack = [System.IO.File]::ReadAllText($ackFile) | ConvertFrom-Json } catch { return }

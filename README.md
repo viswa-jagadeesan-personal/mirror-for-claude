@@ -8,6 +8,7 @@
   <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/viswa-jagadeesan-personal/mirror-for-claude?color=D97757"></a>
   <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/viswa-jagadeesan-personal/mirror-for-claude/total?color=D97757"></a>
   <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/viswa-jagadeesan-personal/mirror-for-claude?style=flat&color=D97757"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player"><img alt="VS Code Marketplace" src="https://img.shields.io/visual-studio-marketplace/v/viswa-jagadeesan.claude-mini-player?label=VS%20Code&color=0078D4"></a>
   <a href="https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player"><img alt="Open VSX" src="https://img.shields.io/open-vsx/v/viswa-jagadeesan/claude-mini-player?label=Open%20VSX&color=C160EF"></a>
   <img alt="Windows, macOS, Linux, Android" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-555">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-555">
@@ -48,7 +49,7 @@ To take it out again: `Uninstall.cmd` / `Uninstall.command`.
 
 On your phone: in the player open the menu, choose **Phone** and scan the code.
 
-The editor add-on (the **Mirror** button in the status bar) is also on [Open VSX](https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player) for Cursor, Windsurf, VSCodium and other editors that use it; the installer above still sets up the player it opens.
+The editor add-on (the **Mirror** button in the status bar) is also on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player) and on [Open VSX](https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player) (Cursor, Windsurf, VSCodium); the installer above still sets up the player it opens.
 
 The same from a terminal:
 

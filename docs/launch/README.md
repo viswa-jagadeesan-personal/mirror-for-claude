@@ -267,6 +267,49 @@ Free for personal use. Issues and ideas welcome.
 - VS Code Marketplace + Open VSX: publish `vscode_button` (needs a publisher account).
 - AlternativeTo, Futurepedia, There's An AI For That, Uneed, Peerlist, Indie Hackers.
 
+## Indie Hackers (indiehackers.com/products → Add product, then a post)
+
+- **Name:** Mirror for Claude
+- **Tagline:** `See every Claude Code chat live and approve it from anywhere, even your phone`
+- **Website:** https://viswa-jagadeesan-personal.github.io/mirror-for-claude/
+- **Description:** "A mini player for Claude Code. It shows every chat (terminal, VS Code, Cursor, JetBrains, WSL) with its live state, and lets you Allow / Deny commands and answer Claude's questions from a small always-on-top window, your terminal, a browser or your phone. Zero dependencies, all local, free for personal use (beta)."
+- **Revenue / business model:** Free for personal use; commercial licence later (PolyForm Noncommercial today).
+- **Tags:** Developer Tools, AI, Productivity, Open-source-ish / Side project.
+
+**Post title:** `I built a mini player for Claude Code so I stop missing "Allow this?" prompts`
+
+**Post body:**
+```
+Hi IH 👋
+
+The problem: I run several Claude Code chats at once. One of them stops to ask
+"Allow this command?" and sits there for 20 minutes while I'm looking at
+another window. Multiply that by a day and it's hours of an AI agent doing nothing.
+
+So I built Mirror for Claude (beta): a small always-on-top window that shows
+every Claude Code chat with its live state (needs your OK / working / finished /
+failed) and lets me answer from wherever I am:
+
+- Allow / Deny and Claude's multiple-choice questions from the mini window,
+  the terminal, a browser or my phone (QR code on home Wi-Fi, or a private link)
+- commands, edits and outputs as they happen
+- weekly usage bar, context ring, undo snapshots, risky-command warnings
+- alerts by sound, notification, ntfy, Slack, Discord or Teams
+
+How it's built: plain Node 18, zero npm dependencies (hooks have to start in
+milliseconds), Windows / macOS / Linux, plus a small Android app.
+Everything stays on your computer: the server listens on 127.0.0.1 with a
+random key, nothing goes out unless you switch it on.
+
+It's free for personal use while in beta. I'd really like feedback on two things:
+1. Would you pay for a team / commercial version, and what would it need?
+2. What's the first thing that annoys you when you try it?
+
+GitHub: https://github.com/viswa-jagadeesan-personal/mirror-for-claude
+Website: https://viswa-jagadeesan-personal.github.io/mirror-for-claude/
+```
+Pictures: `docs/player-demo.gif` first, then `docs/player-phone.png`.
+
 ## Discord / Slack communities
 Anthropic / Claude community Discord (#showcase or similar), Cursor community,
 dev Discords with a #show-your-work channel. Text:

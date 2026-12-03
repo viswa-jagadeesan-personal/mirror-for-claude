@@ -125,12 +125,12 @@ node setup.js            # set up (node setup.js --check only looks)
 node setup.js --uninstall
 ```
 
-Without the zip or git, `npx` runs it straight from GitHub (it copies the
-player to a `mirror-for-claude` folder in your home folder first, because
-npm's cache is only temporary):
+Without the zip or git, `npx` installs it from npm (it copies the player to a
+`mirror-for-claude` folder in your home folder first, because npm's cache is
+only temporary). Run the same line again later to open the browser player:
 
 ```sh
-npx -p github:viswa-jagadeesan-personal/mirror-for-claude mirror-for-claude-setup   # set up
+npx mirror-for-claude
 ```
 
 Or, inside Claude Code, add it as a plugin:

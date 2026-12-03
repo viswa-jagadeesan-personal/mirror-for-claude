@@ -578,27 +578,36 @@ $parOpenTools = {
     $st = New-Object System.Windows.Controls.StackPanel; $st.Margin = '12'
     $script:parToolsOut = New-Object System.Windows.Controls.TextBox
     $script:parToolsArgs = @{}
-    # Why a tool cannot run here: one answer for all rows from the kept-running helper
-    # (a Node start per row made this window take 1.5 s).
-    $whyAll = & $parServeAsk @{ whyAll = $true }
-    $whys = if ($whyAll -and $whyAll.whys) { $whyAll.whys } else { $null }
-    foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) {
-        $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
-        $b = & $smartButtonStyle (New-Object System.Windows.Controls.Button); $b.Content = Tr "$($a.label)"; $b.Tag = "$($a.id)"; $b.Name = "Tool_$($a.id)"; $b.HorizontalContentAlignment = 'Left'
-        $why = if ($whys) { @{ why = "$($whys["$($a.id)"])" } } else { & $parNode @('why', "$($a.id)") 8000 }
-        if ($why -and "$($why.why)") { $b.IsEnabled = $false; $b.ToolTip = Tr "$($why.why)" }
-        $b.Add_Click({ param($s, $e) & $parRunTool "$($s.Tag)" })
-        [System.Windows.Controls.DockPanel]::SetDock($b, 'Left'); [void]$row.Children.Add($b)
-        if ("$($a.id)" -in 'dangerCheck', 'shot') {
-            $t = & $parBox $false; $t.Text = ''; $t.ToolTip = if ($a.id -eq 'shot') { 'https://example.com' } else { 'git push --force' }
-            $script:parToolsArgs["$($a.id)"] = $t; [void]$row.Children.Add($t)
-        }
-        [void]$st.Children.Add($row)
-    }
     $o = $script:parToolsOut; $o.IsReadOnly = $true; $o.FontFamily = 'Consolas'; $o.FontSize = 11.5; $o.MinHeight = 120; $o.MaxHeight = 260
     $o.VerticalScrollBarVisibility = 'Auto'; $o.HorizontalScrollBarVisibility = 'Auto'; $o.Background = & $featBrush '#FF161616'; $o.Foreground = & $featBrush '#FFCCCCCC'
     [void]$st.Children.Add($o)
     $sv.Content = $st; $w.Content = $sv; $w.Show(); [void]$w.Activate()
+    # The window shows at once; its rows right after it is drawn (about 20 styled buttons took
+    # 100-200 ms), then why a tool cannot run here: one answer for all rows from the kept-running
+    # helper (a Node start per row made this window take 1.5 s).
+    $toolsFill = {
+        param($st)
+        $buttons = @{}; $i = 0
+        foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) {
+            $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
+            $b = & $smartButtonStyle (New-Object System.Windows.Controls.Button); $b.Content = Tr "$($a.label)"; $b.Tag = "$($a.id)"; $b.Name = "Tool_$($a.id)"; $b.HorizontalContentAlignment = 'Left'
+            $buttons["$($a.id)"] = $b
+            $b.Add_Click({ param($s, $e) & $parRunTool "$($s.Tag)" })
+            [System.Windows.Controls.DockPanel]::SetDock($b, 'Left'); [void]$row.Children.Add($b)
+            if ("$($a.id)" -in 'dangerCheck', 'shot') {
+                $t = & $parBox $false; $t.Text = ''; $t.ToolTip = if ($a.id -eq 'shot') { 'https://example.com' } else { 'git push --force' }
+                $script:parToolsArgs["$($a.id)"] = $t; [void]$row.Children.Add($t)
+            }
+            $st.Children.Insert($i, $row); $i++
+        }
+        $whyAll = & $parServeAsk @{ whyAll = $true }
+        $whys = if ($whyAll -and $whyAll.whys) { $whyAll.whys } else { $null }
+        foreach ($id in @($buttons.Keys)) {
+            $why = if ($whys) { @{ why = "$($whys[$id])" } } else { & $parNode @('why', $id) 8000 }
+            if ($why -and "$($why.why)") { $buttons[$id].IsEnabled = $false; $buttons[$id].ToolTip = Tr "$($why.why)" }
+        }
+    }
+    if ($featAfterShow) { & $featAfterShow $toolsFill $st } else { & $toolsFill $st }
 }
 $parRunTool = {
     param([string]$id)
@@ -680,7 +689,7 @@ $catalogAct = [ordered]@{
     smart = { & $smartOpenMenu $script:smartMenuButton }; phone = { & $phoneOpen }; settings = { & $featOpenSettings }; tiny = { & $tinyShrink }; close = { & $parClick $ui.CloseButton }
     attachFiles = { & $parClick $ui.MenuUpload }
     # Nothing copied: say so (as the browser player does), instead of doing nothing.
-    attachCopied = { $has = $false; try { $has = (& $clipHasPicture) -or [System.Windows.Clipboard]::ContainsFileDropList() } catch { }; if ($has) { & $parClick $ui.MenuPaste } else { & $say 'No picture is copied. Copy one first (files: press Ctrl+V in the box).' } }; mention = { & $parClick $ui.MenuContext }; webSearch = { & $parClick $ui.MenuWeb }
+    attachCopied = { & $parAttachCopied }; mention = { & $parClick $ui.MenuContext }; webSearch = { & $parClick $ui.MenuWeb }
     slash = { & $parClick $ui.SlashButton }; mode = { & $stopClaude 'mode' }; model = {
         # As the model chip: keep what was typed, and VS Code stays in front for its model list.
         if ($script:pending) { return }
@@ -698,6 +707,24 @@ $catalogAct = [ordered]@{
 foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.place)" -eq 'tools' })) { $catalogAct["$($a.id)"] = [scriptblock]::Create("& `$parRunTool '$($a.id)'") }
 # A Smart menu button that runs a tool (catalog "tool", e.g. Open the browser player).
 foreach ($a in @($script:parCatalog.actions | Where-Object { "$($_.tool)" -match '^\w+$' })) { $catalogAct["$($a.id)"] = [scriptblock]::Create("& `$parRunTool '$($a.tool)'") }
+# "Paste what you copied" always answers: nothing copied says so, and a paste names what it attached
+# (2026-12-04: files copied that were already attached, or a picture the clipboard could not give,
+# changed nothing on screen and said nothing).
+$parAttachCopied = {
+    $has = $false; try { $has = (& $clipHasPicture) -or [System.Windows.Clipboard]::ContainsFileDropList() } catch { }
+    if (-not $has) { & $say 'No picture is copied. Copy one first (files: press Ctrl+V in the box).'; return }
+    $before = @($script:attachments); $status = "$($ui.MessageStatus.Text)"
+    $ok = $false; try { $ok = [bool](& $pasteAttachment) } catch { }
+    if (-not $ok) { & $say 'No picture is copied. Copy one first (files: press Ctrl+V in the box).'; return }
+    if ("$($ui.MessageStatus.Text)" -ne $status -and "$($ui.MessageStatus.Text)") { return }   # it said why (not found, over 10, unreadable)
+    $new = @($script:attachments | Where-Object { $before -notcontains $_ })
+    $names = if ($new.Count) { $new } else { try { @([System.Windows.Clipboard]::GetFileDropList()) } catch { @() } }
+    $names = @($names | ForEach-Object { Split-Path -Leaf "$_" })
+    & $say ((Tr 'Attached: {x}') -replace '\{x\}', (($names -join ', ').Replace('$', '$$')))
+}
+# The kept-running helper starts while the player is idle after its start (the first Tools,
+# Past chats or Save then need not wait for Node to start).
+if ($null -ne $script:featWarm) { [void]$script:featWarm.Add({ [void](& $parServeStart) }) }
 
 # The Smart menu: every catalog entry of the menu, in its order; then text sizes; then the last task.
 $smartOpenMenu = {

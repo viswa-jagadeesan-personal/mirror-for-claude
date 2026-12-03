@@ -84,7 +84,7 @@ Check 'parity: Smart menu shows "Phones: log them all out (New key)" for Log out
 
 # ---- 4) Tools window: every tool of the list
 $toolIds = @($cat.actions | Where-Object { $_.place -eq 'tools' } | ForEach-Object { $_.id })
-$tools = RigT '& $parOpenTools; Start-Sleep -Milliseconds 300; $w = $script:parToolsWin; $names = New-Object System.Collections.ArrayList; $s = New-Object System.Collections.Stack; $s.Push($w); while ($s.Count) { $e = $s.Pop(); if ($e -is [System.Windows.Controls.Button] -and "$($e.Name)" -like "Tool_*") { [void]$names.Add($e.Name.Substring(5)) }; foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $s.Push($c) } } }; $names -join ","' 60000
+$tools = RigT '& $parOpenTools; [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, "Background"); $w = $script:parToolsWin; $names = New-Object System.Collections.ArrayList; $s = New-Object System.Collections.Stack; $s.Push($w); while ($s.Count) { $e = $s.Pop(); if ($e -is [System.Windows.Controls.Button] -and "$($e.Name)" -like "Tool_*") { [void]$names.Add($e.Name.Substring(5)) }; foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $s.Push($c) } } }; $names -join ","' 60000
 $lack = @($toolIds | Where-Object { ($tools -split ',') -notcontains $_ })
 Check "parity: Tools window has all $($toolIds.Count) tools" ($lack.Count -eq 0) "missing: $($lack -join ', ') (have: $tools)"
 $out = RigT '$script:parToolsArgs["dangerCheck"].Text = "git push --force origin main"; & $parRunTool "dangerCheck"; "ok"'
@@ -134,7 +134,7 @@ $r = RigT '$items = @(@{ kind = "user"; text = "fix it"; time = "2026-11-12T10:0
 Check 'parity: timeline marks (same rules as timeline.js): your messages, edits, failed steps, the last answer' ($r -eq '0ask,1edit,2fail,4done,5ask') $r
 $r = RigT '& $tlOpen; $w = $script:tlWin; $v = [bool]($w -and $w.IsVisible); if ($w) { $w.Close() }; "$v"'
 Check 'parity: the timeline window opens for the followed chat (or says it needs a few steps)' ($r -in 'True', 'False') $r
-$r = RigT '& $helpGlossary; $w = $script:helpGlossWin; $n = @($w.Content.Content.Children).Count; $w.Close(); "$n|$([bool]$featThemes.colorblind)|$($featThemes.colorblind["#FF89D185"])"'
+$r = RigT '& $helpGlossary; [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{ }, "Background"); $w = $script:helpGlossWin; $n = @($w.Content.Content.Children).Count; $w.Close(); "$n|$([bool]$featThemes.colorblind)|$($featThemes.colorblind["#FF89D185"])"'
 Check 'parity: Explain the words opens the word list (word + meaning each); colour-blind theme swaps green for blue' ($r -match '^(\d+)\|True\|#FF3794FF$' -and [int]($r.Split('|')[0]) -ge 60) $r
 $r = RigT '$was = $script:featCfg.simpleEnglish; $wasLang = $script:featCfg.language; $script:featCfg.language = "en"; $script:featCfg.simpleEnglish = $true; & $langLoad; $a = Tr "Weekly report"; $script:featCfg.simpleEnglish = $was; & $langLoad; $b = Tr "Weekly report"; $script:featCfg.language = $wasLang; & $langLoad; "$a|$b"' 60000
 Check 'parity: Simple English (in English) uses the plainer words; off, the normal ones' ($r -eq "This week's summary|Weekly report") $r

@@ -199,8 +199,9 @@ $palRows = {
         [void]$list.Items.Add($it)
     }
 }
-$palOpen = {
-    if ($script:palWin -and $script:palWin.IsVisible) { $script:palWin.Hide(); return }
+# The box itself (made once; also while the player is idle after its start, so the first
+# Ctrl+K is as fast as later ones).
+$palBuild = {
     if (-not $script:palWin) {
         $w = New-Object System.Windows.Window
         $w.Name = 'Palette'; $w.Title = & $palTr 'Find any button, setting or chat (Ctrl+K)'
@@ -241,10 +242,15 @@ $palOpen = {
         $w.Add_IsVisibleChanged({ param($s, $e) try { if (-not $s.IsVisible -and "$($s.Tag.box.Text)".Trim() -and -not @($s.Tag.found).Count -and $helpFriction) { & $helpFriction 'noMatch' "$($s.Tag.box.Text)" } } catch { } })
         $script:palWin = $w
     }
+}
+$palOpen = {
+    if ($script:palWin -and $script:palWin.IsVisible) { $script:palWin.Hide(); return }
+    & $palBuild
     $w = $script:palWin
     if ($featThemes -and $featThemes["$($script:featCfg.theme)"] -and $featPaint) { try { & $featPaint $w $featThemes["$($script:featCfg.theme)"] } catch { } }
     $w.Tag.box.Text = ''
-    & $palDraw
+    # The box shows at once; its list right after (the first look builds it: ~0.1-0.7 s).
+    if ($featAfterShow) { $w.Tag.list.Items.Clear(); & $featAfterShow { & $palDraw } $null } else { & $palDraw }
     # Over the player, on the screen.
     try {
         $wa = [System.Windows.SystemParameters]::WorkArea
@@ -257,6 +263,7 @@ $palOpen = {
 }
 
 if ($catalogAct) { $catalogAct['palette'] = { & $palOpen } }
+if ($null -ne $script:featWarm) { [void]$script:featWarm.Add({ [void](& $palAll); & $palBuild }) }
 $window.Add_PreviewKeyDown({
         param($s, $e)
         if ("$($e.Key)" -eq 'K' -and [System.Windows.Input.Keyboard]::Modifiers -eq 'Control') { $e.Handled = $true; & $palOpen }

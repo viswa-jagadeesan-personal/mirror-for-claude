@@ -888,8 +888,9 @@ $chatsPastOpen = {
     $script:chatsPastTimer.Add_Tick({ $script:chatsPastTimer.Stop(); & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text })
     $find.Add_TextChanged({ $script:chatsPastTimer.Stop(); $script:chatsPastTimer.Start() })
     $w.Add_Closed({ $script:chatsPastWin = $null })
-    & $fill ''
+    # The window shows at once; the list right after it is drawn (the first look can wait for Node).
     $w.Show(); [void]$find.Focus()
+    if ($featAfterShow) { & $featAfterShow { if ($script:chatsPastWin) { & $script:chatsPastFill $script:chatsPastWin.FindName('PastFind').Text } } $null } else { & $fill '' }
 }
 
 # ---------------------------------------------------------------- requests to the add-on

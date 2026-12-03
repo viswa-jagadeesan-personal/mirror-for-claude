@@ -36,16 +36,22 @@ $helpGlossary = {
     $w.Name = 'Glossary'
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $p = New-Object System.Windows.Controls.StackPanel; $p.Margin = '16,12,16,12'
-    foreach ($k in @($g.Keys | Where-Object { $_ -notmatch '^(tokens|repository|subagent|dependencies|compacting|pull request)$' } | Sort-Object)) {
-        # The word itself stays as it is (it is the technical word being explained).
-        $h = & $featText "$k" 13 '#FFCCCCCC' $true; $h.Margin = '0,8,0,1'; $h.Name = 'LangSkip'; [void]$p.Children.Add($h)
-        $d = & $featText (Tr "$($g[$k])") 12 '#FFA1A1A1'; $d.TextWrapping = 'Wrap'; [void]$p.Children.Add($d)
-    }
     $sv.Content = $p; $w.Content = $sv
     $w.Add_PreviewKeyDown({ param($s, $e) if ("$($e.Key)" -eq 'Escape') { $e.Handled = $true; $s.Close() } })
     if ($featThemes -and $featThemes["$($script:featCfg.theme)"]) { & $featPaint $w $featThemes["$($script:featCfg.theme)"] }
     $script:helpGlossWin = $w
     $w.Show(); [void]$w.Activate()
+    # The window shows at once; its ~70 words right after it is drawn.
+    $fill = {
+        param($x)
+        foreach ($k in @($x.g.Keys | Where-Object { $_ -notmatch '^(tokens|repository|subagent|dependencies|compacting|pull request)$' } | Sort-Object)) {
+            # The word itself stays as it is (it is the technical word being explained).
+            $h = & $featText "$k" 13 '#FFCCCCCC' $true; $h.Margin = '0,8,0,1'; $h.Name = 'LangSkip'; [void]$x.p.Children.Add($h)
+            $d = & $featText (Tr "$($x.g[$k])") 12 '#FFA1A1A1'; $d.TextWrapping = 'Wrap'; [void]$x.p.Children.Add($d)
+        }
+        if ($featThemes -and $featThemes["$($script:featCfg.theme)"]) { & $featPaint $x.w $featThemes["$($script:featCfg.theme)"] }
+    }
+    if ($featAfterShow) { & $featAfterShow $fill @{ g = $g; p = $p; w = $w } } else { & $fill @{ g = $g; p = $p; w = $w } }
 }
 if ($catalogAct) { $catalogAct['glossary'] = { & $helpGlossary } }
 

@@ -131,6 +131,17 @@ $featCollect = {
         if ($job.done) { try { & $job.done $out } catch { & $featNote "job result: $_" } }
     }
 }
+# A window shows at once and fills a moment later: $fill runs just after the window's first
+# layout and drawing (Background priority is below both), so a press shows its window within
+# a few ms even when filling it takes longer (Node's answer, many rows, a busy laptop).
+# The data goes in as an argument (GetNewClosure would lose the player's variables).
+$featAfterShow = {
+    param([scriptblock]$fill, $arg)
+    [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action[object]] { param($x) try { & $x.fill $x.arg } catch { & $featNote "after show: $_" } }, @{ fill = $fill; arg = $arg })
+}
+# Work done once while the player is idle after it starts, so first presses are as fast as later
+# ones (pieces add themselves: palette list, phone window, the kept-running helper).
+$script:featWarm = New-Object System.Collections.ArrayList
 $featBrush = { param($hex) $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($hex)); $b.Freeze(); $b }
 $featText = {
     param($text, $size = 12, $color = '#FFCCCCCC', $bold = $false)
@@ -1208,4 +1219,15 @@ $window.Add_Closed({
         try { if ($script:featTray) { $script:featTray.Visible = $false; $script:featTray.Dispose() } } catch { }
         try { if ($script:featDash) { $script:featDash.win.Close() } } catch { }
     })
+# The warm-up: 3 s after the start, one piece per idle moment of the window (a press in between
+# goes first). Each piece is a scriptblock added to $script:featWarm by the extras above.
+$script:featWarmTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:featWarmTimer.Interval = [TimeSpan]::FromSeconds(3)
+$script:featWarmTimer.Add_Tick({
+        $script:featWarmTimer.Stop()
+        foreach ($piece in @($script:featWarm)) {
+            [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action[object]] { param($p) try { & $p } catch { & $featNote "warm-up: $_" } }, $piece)
+        }
+    })
+$script:featWarmTimer.Start()
 & $featNote 'features loaded'

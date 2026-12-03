@@ -252,7 +252,9 @@ $phoneChanged = {
     & $phoneRefresh
 }
 
-$phoneOpen = {
+# The window (made once; also while the player is idle after its start, so the first press
+# only shows it).
+$phoneBuild = {
     if (-not $script:phone.win) {
         $w = [Windows.Markup.XamlReader]::Parse($phoneXaml)
         $u = @{}
@@ -284,6 +286,9 @@ $phoneOpen = {
         })
         $script:phone.timer = $t
     }
+}
+$phoneOpen = {
+    & $phoneBuild
     $w = $script:phone.win
     if ($w.IsVisible) { $w.Hide(); $script:phone.timer.Stop(); return }
     $script:phone.ui.LanCopy.Content = 'Copy link'; $script:phone.ui.RemCopy.Content = 'Copy link'
@@ -291,9 +296,11 @@ $phoneOpen = {
     $w.Show(); [void]$w.Activate()
     if ($featThemes["$($script:featCfg.theme)"]) { & $featPaint $w $featThemes["$($script:featCfg.theme)"] }
     $script:phone.error = ''
-    & $phoneRefresh
+    # Shown at once; asked for its state right after it is drawn.
+    if ($featAfterShow) { & $featAfterShow { & $phoneRefresh } $null } else { & $phoneRefresh }
     $script:phone.timer.Start()
 }
+if ($null -ne $script:featWarm) { [void]$script:featWarm.Add({ & $phoneBuild }) }
 
 try {
     $phoneBtn = & $featIconButton ([char]::ConvertFromUtf32(0x1F4F1)) 'Phone: open this player on your phone (Wi-Fi or anywhere)' { & $phoneOpen }

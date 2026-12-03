@@ -49,17 +49,8 @@ $tlOpen = {
     [void]$foot.Children.Add($back); [void]$foot.Children.Add($now); [void]$dock.Children.Add($foot)
     $lb = New-Object System.Windows.Controls.ListBox; $lb.Name = 'TimelineList'
     $lb.Background = & $featBrush '#FF1E1E1E'; $lb.Foreground = & $featBrush '#FFCCCCCC'; $lb.BorderBrush = & $featBrush '#FF474747'
-    foreach ($m in $marks) {
-        $it = $script:chat[$m.index]
-        $row = New-Object System.Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'
-        $dot = New-Object System.Windows.Shapes.Rectangle; $dot.Width = 4; $dot.Height = 12; $dot.Fill = & $featBrush $tlColor[$m.kind]; $dot.Margin = '0,0,8,0'; $dot.VerticalAlignment = 'Center'
-        $when = ''; $t = [datetime]::MinValue; if ($it.time -and [datetime]::TryParse("$($it.time)", [ref]$t)) { $when = "$(& $smartClock $it.time)  " }
-        $words = "$($it.text)" -replace '\s+', ' '; if ($words.Length -gt 60) { $words = $words.Substring(0, 57) + '...' }
-        $label = & $featText "$when$(Tr $tlLabel[$m.kind])$(if ($words) { ': ' + $words })" 12 '#FFCCCCCC'
-        [void]$row.Children.Add($dot); [void]$row.Children.Add($label)
-        $li = New-Object System.Windows.Controls.ListBoxItem; $li.Content = $row; $li.Tag = $m
-        [void]$lb.Items.Add($li)
-    }
+    # The first rows come with the window, the rest right after it is drawn (a long chat has hundreds).
+    & $tlRows @{ lb = $lb; marks = $marks; from = 0; to = 25 }
     $lb.Add_SelectionChanged({
             param($s, $e)
             $li = $s.SelectedItem; if (-not $li) { return }
@@ -73,5 +64,25 @@ $tlOpen = {
     if ($featThemes -and $featThemes["$($script:featCfg.theme)"]) { & $featPaint $w $featThemes["$($script:featCfg.theme)"] }
     $script:tlWin = $w; $script:tlPicked = $null
     $w.Show(); [void]$w.Activate()
+    if ($marks.Count -gt 25) {
+        $rest = @{ lb = $lb; marks = $marks; from = 25; to = $marks.Count; w = $w }
+        if ($featAfterShow) { & $featAfterShow { param($x) & $tlRows $x; if ($featThemes -and $featThemes["$($script:featCfg.theme)"]) { & $featPaint $x.w $featThemes["$($script:featCfg.theme)"] } } $rest } else { & $tlRows $rest }
+    }
+}
+# Rows $x.from .. $x.to - 1 of the timeline's list.
+$tlRows = {
+    param($x)
+    for ($k = $x.from; $k -lt [Math]::Min($x.to, $x.marks.Count); $k++) {
+        $m = $x.marks[$k]
+        $it = $script:chat[$m.index]
+        $row = New-Object System.Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'
+        $dot = New-Object System.Windows.Shapes.Rectangle; $dot.Width = 4; $dot.Height = 12; $dot.Fill = & $featBrush $tlColor[$m.kind]; $dot.Margin = '0,0,8,0'; $dot.VerticalAlignment = 'Center'
+        $when = ''; $t = [datetime]::MinValue; if ($it.time -and [datetime]::TryParse("$($it.time)", [ref]$t)) { $when = "$(& $smartClock $it.time)  " }
+        $words = "$($it.text)" -replace '\s+', ' '; if ($words.Length -gt 60) { $words = $words.Substring(0, 57) + '...' }
+        $label = & $featText "$when$(Tr $tlLabel[$m.kind])$(if ($words) { ': ' + $words })" 12 '#FFCCCCCC'
+        [void]$row.Children.Add($dot); [void]$row.Children.Add($label)
+        $li = New-Object System.Windows.Controls.ListBoxItem; $li.Content = $row; $li.Tag = $m
+        [void]$x.lb.Items.Add($li)
+    }
 }
 if ($catalogAct) { $catalogAct['timeline'] = { & $tlOpen } }

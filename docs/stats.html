@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror for Claude (beta): live numbers</title>
+<meta name="description" content="Live stars, forks and downloads of Mirror for Claude, straight from GitHub.">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<style>
+:root { --bg:#141415; --card:#1f1f20; --line:#2e2e30; --text:#ececec; --dim:#a3a3a3; --faint:#8a8a8a; --accent:#D97757; }
+* { box-sizing: border-box; } body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width: 900px; margin: 0 auto; padding: 40px 24px 60px; }
+a { color: #e8916f; } .top { display:flex; align-items:center; gap:10px; margin-bottom: 26px; } .top img { width:28px; height:28px; border-radius:6px; }
+.beta { font: 600 10px/1 system-ui,sans-serif; letter-spacing:.06em; padding:3px 6px; border-radius:4px; background:var(--accent); color:#1a1a1b; }
+h1 { font-size: 28px; letter-spacing:-.02em; margin: 0 0 6px; } .sub { color: var(--dim); margin: 0 0 26px; }
+.tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap:12px; margin-bottom: 22px; }
+.tile, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+.lbl { color:var(--dim); font-size:13px; } .val { font-size:32px; font-weight:700; letter-spacing:-.02em; font-variant-numeric: tabular-nums; }
+table { width:100%; border-collapse:collapse; font-size:14px; } th { color:var(--dim); text-align:left; font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); }
+td { padding:8px; border-bottom:1px solid #262628; } .n { text-align:right; font-variant-numeric: tabular-nums; }
+.note { color: var(--faint); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body><main>
+<a class="top" href="./" style="color:var(--text);text-decoration:none"><img src="assets/logo.svg" alt=""><b>Mirror for Claude</b> <span class="beta">BETA</span></a>
+<h1>Live numbers</h1>
+<p class="sub">Read straight from GitHub each time this page opens.</p>
+<div class="tiles">
+  <div class="tile"><div class="lbl">Stars</div><div class="val" id="stars">…</div></div>
+  <div class="tile"><div class="lbl">Downloads</div><div class="val" id="downloads">…</div></div>
+  <div class="tile"><div class="lbl">Forks</div><div class="val" id="forks">…</div></div>
+  <div class="tile"><div class="lbl">Watching</div><div class="val" id="watch">…</div></div>
+</div>
+<div class="card"><table><thead><tr><th>Release file</th><th class="n">Downloads</th></tr></thead><tbody id="files"><tr><td colspan="2">Loading…</td></tr></tbody></table></div>
+<p class="note">Downloads count every release file (<a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest">latest release</a>). Like it? <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude">Star it on GitHub</a>.</p>
+</main>
+<script>
+var R = 'https://api.github.com/repos/viswa-jagadeesan-personal/mirror-for-claude';
+function n(v) { return Number(v).toLocaleString('en-US'); }
+function set(id, v) { document.getElementById(id).textContent = v; }
+fetch(R).then(function (r) { return r.json(); }).then(function (j) {
+  set('stars', n(j.stargazers_count)); set('forks', n(j.forks_count)); set('watch', n(j.subscribers_count));
+}).catch(function () { set('stars', '–'); set('forks', '–'); set('watch', '–'); });
+fetch(R + '/releases?per_page=100').then(function (r) { return r.json(); }).then(function (list) {
+  var total = 0, rows = [];
+  list.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; rows.push([a.name, rel.tag_name, a.download_count]); }); });
+  rows.sort(function (a, b) { return b[2] - a[2]; });
+  set('downloads', n(total));
+  var tb = document.getElementById('files'); tb.textContent = '';
+  rows.forEach(function (r) {
+    var tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+    a.textContent = r[0] + '  (' + r[1] + ')'; b.textContent = n(r[2]); b.className = 'n';
+    tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr);
+  });
+  if (!rows.length) tb.innerHTML = '<tr><td colspan="2">No release files yet.</td></tr>';
+}).catch(function () { set('downloads', '–'); });
+</script>
+</body>
+</html>

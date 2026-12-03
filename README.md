@@ -33,7 +33,7 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
 ## Set up (double-click)
 
-1. Download this folder (Code → Download ZIP, then unzip it) or `git clone` it.
+1. [Download mirror-for-claude.zip](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip) and unzip it, or `git clone` it.
 2. Double-click the installer for your computer:
 
 | Windows | macOS | Linux |

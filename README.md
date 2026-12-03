@@ -1,13 +1,25 @@
 <p align="center"><img src="web_assets/logo-256.png" width="96" height="96" alt="Mirror for Claude logo"></p>
 
-<h1 align="center">Mirror for Claude</h1>
+<h1 align="center">Mirror for Claude <sup>beta</sup></h1>
 
-<p align="center">A small player for Claude Code: see every chat, answer it from anywhere.</p>
+<p align="center">A small player for Claude Code: see every chat, answer it from anywhere.<br><a href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/"><b>Website</b></a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><b>Download</b></a> · <a href="CONTRIBUTING.md"><b>Contribute</b></a></p>
+
+<p align="center">
+  <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/viswa-jagadeesan-personal/mirror-for-claude?color=D97757"></a>
+  <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/viswa-jagadeesan-personal/mirror-for-claude/total?color=D97757"></a>
+  <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/viswa-jagadeesan-personal/mirror-for-claude?style=flat&color=D97757"></a>
+  <img alt="Windows, macOS, Linux, Android" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-555">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-555">
+  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-orange">
+  <a href="LICENSE"><img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-555"></a>
+</p>
 
 A small window that shows what Claude Code is doing, in every chat at once,
 and lets you answer it without switching windows. It reads Claude Code's own
 chat records, so it follows Claude wherever it runs: in a terminal, in VS
 Code, Cursor, Windsurf, JetBrains or any other editor.
+
+> **Beta:** Mirror for Claude works every day on the author's machines and is tested on Windows, macOS and Linux, but it is still young. Please report anything odd in [Issues](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/issues).
 
 Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
@@ -227,3 +239,18 @@ removed; nothing is sent, you choose whom to give it.
   at `bridge/log.txt`.
 - The window player opens in a normal browser tab: install Chrome, Edge, Brave
   or Chromium for a small app window, or set `MIRROR_BROWSER` to a browser's path.
+
+## Contributing
+
+Bug reports, ideas, translations and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md). If Mirror for Claude saves you time, a ⭐
+helps other developers find it.
+
+## License
+
+Free for personal use, learning, research and non-profits under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). Selling it or using it in a
+commercial product needs a separate licence. The name, logo and visual design
+are reserved: see [NOTICE.md](NOTICE.md).
+
+Mirror for Claude is an independent project, not made or endorsed by Anthropic.

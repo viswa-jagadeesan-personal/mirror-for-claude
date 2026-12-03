@@ -70,7 +70,7 @@ async function restoreOnce(adb, waitMs = 10000) {
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 500));
     const xml = run(['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout || '';
-    if (/Make the phone app ring|Message Claude|CHATS/.test(xml) && !/Paste copied link|Log in again/.test(xml)) {
+    if (/Make the phone app ring|Message Claude|Message to Claude|focus or unfocus Claude|Queue another message|CHATS/.test(xml) && !/Paste copied link|Log in again/.test(xml)) {
       run(['shell', 'input keyevent KEYCODE_HOME']);
       return { ok: true, how: `connected again to your real player (${new URL(link).host})` };
     }

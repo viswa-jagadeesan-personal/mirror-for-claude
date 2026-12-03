@@ -53,7 +53,8 @@ function recent(file, max, detail) {
       if (typeof content === 'string' || (Array.isArray(content) && content.some((b) => b.type === 'text'))) {
         const words = typeof content === 'string' ? content : content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
         const clean = cleanUserText(words);
-        if (/^\[Request interrupted/.test(clean)) items.push({ kind: 'note', text: 'Interrupted' });
+        // As Claude's panel: "Interrupted" / "Tool interrupted" (the window player shows it in italics, without a dot).
+        if (/^\[Request interrupted/.test(clean)) items.push({ kind: 'note', interrupt: true, text: /for tool use/.test(clean) ? 'Tool interrupted' : 'Interrupted' });
         else if (clean && !clean.startsWith('<')) items.push({ kind: 'user', text: clean, time: e.timestamp || '' });
       }
       for (const b of Array.isArray(content) ? content : []) {

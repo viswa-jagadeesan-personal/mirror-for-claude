@@ -863,5 +863,18 @@
  "New chat in {x}. Type your first message: it opens in VS Code and is sent there.",
  "Sending to: a new chat in {x}",
  "Minimize the quick replies",
- "Show the quick replies"
+ "Show the quick replies",
+ "Accept edits",
+ "Alt+Y to focus or unfocus Claude",
+ "Tool interrupted",
+ "Allow this {x} command?",
+ "Make this edit to {x}?",
+ "Allow write to {x}?",
+ "Allow reading from {x}?",
+ "Allow fetching this URL?",
+ "Yes",
+ "Yes, and don't ask again",
+ "No",
+ "Waiting for permission…",
+ "Waiting for your answer…"
 ]

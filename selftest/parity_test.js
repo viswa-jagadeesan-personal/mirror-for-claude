@@ -276,7 +276,7 @@ const REACH = String(async function reach(cat, view) {
   await run(`$('msg').value = ''; $('msg').dispatchEvent(new Event('input', { bubbles: true }))`);
   clearInterval(answer);
   // Step details: a long output is cut, the button shows it whole.
-  check('a long step output is cut, "Show the whole step" fetches all 30 lines and opens it', await run(`(async () => { const b = document.querySelector('#conv [data-act="details"]'); const pre = b && b.previousElementSibling && b.previousElementSibling.querySelector('.out pre'); if (!pre || !pre.classList.contains('clamp') || /line 30 /.test(pre.textContent)) return false; b.click(); await new Promise((r) => setTimeout(r, 400)); return !pre.classList.contains('clamp') && /line 30 of the test output/.test(pre.textContent); })()`));
+  check('a long step output is cut, "Show the whole step" fetches all 30 lines and opens it', await run(`(async () => { const b = document.querySelector('#conv [data-act="details"]'); const pre = b && b.previousElementSibling && b.previousElementSibling.querySelector('.out pre'); if (!pre || pre.classList.contains('open') || /line 30 /.test(pre.textContent)) return false; b.click(); await new Promise((r) => setTimeout(r, 400)); return pre.classList.contains('open') && /line 30 of the test output/.test(pre.textContent); })()`));
   // Dashboard: every tab draws; files and tasks come from the chat.
   for (const tab of ['files', 'tasks', 'usage', 'sessions', 'project']) {
     await run(`dashSheet('${tab}')`); await sleep(tab === 'usage' ? 3000 : 600);
@@ -346,7 +346,7 @@ const REACH = String(async function reach(cat, view) {
       if (picked > before.picked) did.push('file picker');
       if (prefs.tiny !== before.tiny) did.push('tiny view'); if (prefs.list !== before.list) did.push('chat list'); if (prefs.share !== before.share) did.push('screen-share'); if (store.get('set.view') !== before.view) did.push('view');
       if ($('attached').textContent !== before.web) did.push('message chips'); if ($('msg').value !== before.msg) did.push('message box');
-      if (a.id === 'details' && document.querySelector('#conv .io pre:not(.clamp)')) did.push('step opened');
+      if (a.id === 'details' && document.querySelector('#conv .io pre.open')) did.push('step opened');
       if (a.place === 'tools' && $('toolOut') && $('toolOut').textContent && !/^Working/.test($('toolOut').textContent)) did.push('answer: ' + $('toolOut').textContent.slice(0, 50));
       if (document.getElementById('gamesPanel')) { did.push('games panel'); document.getElementById('gamesPanel').remove(); }
       if (document.getElementById('pal') && document.getElementById('pal').classList.contains('on')) { did.push('palette'); window.mirrorPalette.close(); }

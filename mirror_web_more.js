@@ -313,9 +313,8 @@ drawConv = function () {
     if (!it || body.dataset.whole) return;
     body.dataset.whole = '1';
     const pre = body.querySelector('.out pre'); if (!pre) return;
-    const long = it.cut || pre.textContent.split('\n').length > 8;
+    const long = it.cut || pre.scrollHeight > 62;   // clipped at 60 px, as Claude's panel
     if (!long) return;
-    pre.classList.add('clamp');
     const b = document.createElement('button'); b.className = 'whole'; b.dataset.act = 'details'; b.textContent = t('Show the whole step'); b.title = b.textContent;
     b.onclick = async (e) => {
       e.stopPropagation();
@@ -324,7 +323,7 @@ drawConv = function () {
         if (!r || !r.ok) return toast(r ? r.error : t('The player has stopped. Start it again.'));
         pre.textContent = r.output; b.dataset.loaded = '1';
       }
-      const on = pre.classList.toggle('clamp'); b.textContent = on ? t('Show the whole step') : t('Show less');
+      const on = !pre.classList.toggle('open'); b.textContent = on ? t('Show the whole step') : t('Show less');
     };
     pre.closest('.io').after(b);
   });

@@ -30,7 +30,7 @@
   conv.parentElement.insertBefore(bar, conv.nextSibling); conv.parentElement.insertBefore(info, bar.nextSibling);
   const range = bar.querySelector('input');
   let marks = []; let sig = '';
-  const rows = () => [...conv.querySelectorAll(':scope > .user, :scope > .timeline > .item')];
+  const rows = () => [...conv.querySelectorAll(':scope > .turn .user, :scope > .turn > .timeline > .item, :scope > .turn > .intr')];   // one per item, in order (each turn: prompt, steps)
   function draw() {
     if (!S || !Array.isArray(S.items)) { bar.classList.remove('on'); return; }
     const s = JSON.stringify([S.followed, S.items.length, S.items.length && S.items[S.items.length - 1].done]);

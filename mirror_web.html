@@ -21,6 +21,8 @@
   --approval: #F2C14E; --working: #E8957D; --compacting: #C9A7E8; --done: #8FD9A8; --waiting: #9CC8F0; --idle: #9A9A9A;
   --pill-working: #4A3835; --pill-approval: #4A4330; --failed: #F48771; --pill-failed: #4B2B27; --pill-done: #394A3F; --pill-compacting: #443D4C; --pill-waiting: #34404B; --pill-idle: #3A3A3A;
   --chip: #4A4A4A; --send: #865A51; --focus: #007FD4; --track: #3C3C3C; --usage: #D97757; --listedge: #3A3A3A;
+  /* Claude's panel (VS Code 2.1.335, Dark+): input border, disabled grey, inline code, code block, mode colours */
+  --inborder: #454545; --disabled: #797979; --icode: #D7BA7D; --icodebg: #3B3B3C; --codeblock: #1A1A1B; --clay: #C6613F; --ivory: #FAF9F5; --onfailed: #1E1E1E; --boxhint: #A1A1A1;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]):not([data-theme="colorblind"]) {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
@@ -30,6 +32,7 @@
   --failed: #A1260D; --pill-failed: #F9DEDA;
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
   --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
+  --inborder: #D4D4D4; --disabled: #6E6E6E; --icode: #A31515; --icodebg: #E2E2E2; --codeblock: #E8E8E8; --onfailed: #FFFFFF; --boxhint: #616161;
 } }
 :root[data-theme="light"] {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
@@ -39,6 +42,7 @@
   --failed: #A1260D; --pill-failed: #F9DEDA;
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
   --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
+  --inborder: #D4D4D4; --disabled: #6E6E6E; --icode: #A31515; --icodebg: #E2E2E2; --codeblock: #E8E8E8; --onfailed: #FFFFFF; --boxhint: #616161;
 }
 /* Colour-blind safe (Phase 7): the dark theme with blue for done and orange for failed, never green against red. Every state also has its word and sign. */
 :root[data-theme="colorblind"] { --done: #6CB6FF; --pill-done: #23384F; --failed: #FFB347; --pill-failed: #4A3820; --working: #E8C07D; --approval: #F2E14E; }
@@ -48,6 +52,7 @@
   --label: #D0D0D0; --keyc: #FFFFFF; --boxdim: #FFFFFF; --ink: #FFB27A; --inktext: #FFB27A; --subpick: #FFFFFF; --riskc: #FF9C8A;
   --pill-working: #000; --pill-approval: #000; --pill-done: #000; --pill-compacting: #000; --pill-waiting: #000; --pill-idle: #000; --chip: #000; --send: #000;
   --track: #6F6F6F; --usage: #F38518; --failed: #FF8A80; --pill-failed: #000; --listedge: #6FC3DF;
+  --inborder: #6FC3DF; --disabled: #D0D0D0; --icode: #FFD580; --icodebg: #000000; --codeblock: #000000; --onfailed: #000000; --boxhint: #FFFFFF;
 }
 * { box-sizing: border-box; }
 /* touch-action: manipulation = no double-tap zoom, so a tap is a click at once (2026-11-15: every
@@ -135,7 +140,7 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 .st-approval { color: var(--approval); } .st-working { color: var(--working); } .st-compacting { color: var(--compacting); }
 .st-failed { color: var(--failed); } .pill.st-failed { background: var(--pill-failed); }
 .st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-idle { color: var(--idle); }
-.sig.st-working { color: var(--ink); } .sig.st-done { color: var(--green); }
+.sig.st-working { color: var(--working); } .sig.st-done { color: var(--green); }
 .pill.st-working { background: var(--pill-working); } .pill.st-approval { background: var(--pill-approval); } .pill.st-done { background: var(--pill-done); }
 .pill.st-compacting { background: var(--pill-compacting); } .pill.st-waiting { background: var(--pill-waiting); } .pill.st-idle { background: var(--pill-idle); }
 :root[data-theme="contrast"] .pill { border: 1px solid currentColor; }
@@ -145,15 +150,29 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 #conv { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
 /* The Allow box / question gives way on a short screen (it scrolls inside) instead of pushing the message box below the bottom. */
 #boxes { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-#conv > .when { align-self: flex-end; color: var(--dimmer); font-size: 11px; }
-.user { background: var(--box); border-radius: 6px; padding: 6px 9px; white-space: pre-wrap; word-wrap: break-word; max-height: 9.5em; overflow: hidden; color: var(--text); font-size: 13px; flex: none; }
-:root[data-theme="light"] .user, :root[data-theme="contrast"] .user { border: 1px solid var(--edge); }
+/* One turn = the prompt and what Claude did after it. As Claude's panel (VS Code 2.1.335, .stickyHeader):
+   the turn's prompt sticks to the top while its turn scrolls, fading 12 px into the background below. */
+.turn { display: flex; flex-direction: column; gap: 10px; flex: none; min-width: 0; }
+.pin { position: sticky; top: -10px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; padding-bottom: 8px; margin-bottom: -8px; background: linear-gradient(to bottom, var(--bg) calc(100% - 12px), transparent 100%); }
+.pin .when { align-self: flex-end; color: var(--dim); font-size: 11.05px; line-height: 16px; }
+/* .userMessage: hugs its text, 1px input border, 6 px corners, 4px 6px */
+.user { align-self: flex-start; max-width: 100%; background: var(--box); border: 1px solid var(--inborder); border-radius: 6px; padding: 4px 6px; white-space: pre-wrap; word-break: break-word; max-height: 40vh; overflow-x: hidden; overflow-y: auto; color: var(--text); font-size: 13px; flex: none; }
+/* the day changes (.divider): "Wed, Dec 3" between two wavy lines */
+.day { display: flex; align-items: center; gap: 10px; padding: 8px 0; color: var(--disabled); flex: none; min-width: 0; }
+.day .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: .9em; }
+.day .wave { flex: 1; min-width: 32px; height: 7px; background-color: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg width='14' height='7' viewBox='0 0 14 7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 3.5 Q 3.5 0, 7 3.5 T 14 3.5' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x left center; mask: url("data:image/svg+xml,%3Csvg width='14' height='7' viewBox='0 0 14 7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 3.5 Q 3.5 0, 7 3.5 T 14 3.5' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x left center; }
+/* "Interrupted" / "Tool interrupted": italic grey words in the prompt row, no dot */
+.intr { color: var(--dim); font-style: italic; flex: none; }
 .timeline { display: flex; flex-direction: column; flex: none; min-width: 0; }
-.item { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
-.rail { width: 14px; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 6px; flex: none; }
-.rail .line { flex: 1 0 0; width: 1px; min-height: 1px; background: var(--edge); }
-.item:last-child .rail .line { display: none; }
-.dot { width: 7px; height: 7px; flex: none; position: relative; }
+/* .timelineMessage: dot at 9 px, line at 12 px, words at 30 px */
+.item { display: flex; gap: 5px; align-items: flex-start; min-width: 0; }
+.rail { width: 25px; align-self: stretch; position: relative; flex: none; }
+.rail .line { position: absolute; left: 12px; top: 0; bottom: 0; width: 1px; background: var(--edge); }
+.item:first-child .rail .line { top: 10px; } .item.stamped:first-child .rail .line { top: 34px; }
+.item:last-child .rail .line { bottom: auto; height: 16px; } .item.stamped:last-child .rail .line { height: 40px; }
+.item:only-child .rail .line { display: none; }
+.dot { width: 7px; height: 7px; flex: none; position: absolute; left: 9px; top: 6px; z-index: 1; }
+.item.stamped .rail .dot { top: 30px; }
 .dot img { width: 7px; height: 7px; }
 .dot.bad::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--red); }
 /* As Claude's panel: every dot without a result (reply, thinking, a running step) is the description grey; a running one blinks */
@@ -161,37 +180,48 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 @keyframes dotblink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .dot.think::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--dim); }
 @keyframes blink { 50% { opacity: .25; } }
-.body { flex: 1 1 0; min-width: 0; padding-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.body { flex: 1 1 0; min-width: 0; padding-bottom: 12px; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.item.stamped .body { padding-top: 24px; }
 .item:last-child .body { padding-bottom: 0; }
-.reply { font-size: 13px; line-height: 19.5px; color: var(--text); word-wrap: break-word; min-width: 0; }
-.reply p { margin: 0 0 6px; } .reply p:last-child { margin-bottom: 0; } .reply ul, .reply ol { margin: 0 0 6px; padding-left: 20px; }
-.reply h1, .reply h2, .reply h3, .reply h4 { margin: 8px 0 4px; font-size: 14px; }
-.reply h1 { font-size: 17px; } .reply h2 { font-size: 15px; }
-.reply pre { background: var(--code); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 8px; overflow-x: auto; margin: 4px 0 8px; position: relative; }
-.reply code { background: var(--box); border-radius: 3px; padding: 0 3px; }
-.reply pre code { background: none; padding: 0; }
+/* a reply's time, top right (.stamp, .inPadding) */
+.body > .stamp { position: absolute; top: 6px; right: 0; color: var(--dim); font-size: .85em; line-height: 16px; white-space: nowrap; user-select: none; cursor: default; }
+/* Copy response (.copyResponseButton): under Claude's last reply of a turn */
+.acts { display: flex; align-items: center; gap: 2px; height: 16px; }
+.copyr { width: 20px; height: 20px; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+@media (hover: hover) { .copyr:hover { color: var(--text); background: var(--bar); } }
+/* Reply text as the panel's markdown (.root): browser sizes for headings and lists */
+.reply { font-size: 13px; line-height: normal; color: var(--text); word-wrap: break-word; overflow-wrap: break-word; min-width: 0; }
+.reply p { white-space: pre-wrap; margin: .1em 0 .2em; }
+.reply ul, .reply ol { padding-inline-start: 2em; }
+.reply h1 { font-size: 2em; } .reply h2 { font-size: 1.5em; } .reply h3 { font-size: 1.17em; } .reply h4 { font-size: 1em; }
+.reply > :first-child, .reply h1:first-child, .reply h2:first-child, .reply h3:first-child, .reply h4:first-child { margin-top: 0; }
+.reply pre { background: var(--codeblock); border-radius: 4px; padding: 8px; overflow-x: auto; white-space: pre; margin: 8px 0; position: relative; max-width: 100%; }
+.reply code { color: var(--icode); background: var(--icodebg); border-radius: 3px; padding: 2px 4px; font-size: .9em; word-break: break-word; }
+.reply pre code { color: inherit; background: none; padding: 0; }
 .reply a { color: var(--link); }
-.reply table { border-collapse: collapse; margin: 4px 0 8px; } .reply td, .reply th { border: 1px solid var(--edge); padding: 2px 6px; }
+.reply a code { color: inherit; }
+.reply table { border-collapse: collapse; display: block; overflow: auto hidden; width: fit-content; max-width: 100%; } .reply td, .reply th { border: 1px solid var(--inborder); padding: 2px; }
 .copy { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 1px solid var(--edge); background: var(--code); border-radius: 4px; color: var(--dim); cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 12px; }
 pre:hover .copy, .copy:focus { opacity: 1; }
-.head { display: flex; gap: 6px; font-size: 13px; min-width: 0; white-space: nowrap; }
-.head .n { font-weight: 600; color: var(--strong); flex: none; } .head .d { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.io { border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; min-width: 0; }
-.io > div { display: flex; gap: 12px; padding: 6px 8px; align-items: flex-start; }
-.io > div + div { border-top: 1px solid var(--edge); }
-.io .in { background: var(--code); } .io .out { background: var(--out); }
-.io span { color: var(--label); font-size: 10px; width: 24px; flex: none; line-height: 15px; }
-.io pre { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 10em; overflow: auto; flex: 1; min-width: 0; color: var(--text); }
+/* a step's title (.toolSummary): bold name, grey description, at most two lines */
+.head { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 13px; min-width: 0; word-break: break-word; }
+.head .n { font-weight: 700; color: var(--text); margin-right: 4px; } .head .d { color: var(--dim); }
+/* a step's IN / OUT box (.toolBody) */
+.io { border: .5px solid var(--inborder); border-radius: 5px; background: var(--code); overflow: hidden; min-width: 0; display: grid; grid-template-columns: max-content 1fr; }
+.io > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 4px; align-items: start; }
+.io > div + div { border-top: .5px solid var(--inborder); }
+.io span { color: var(--label); font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, "Ubuntu Mono", monospace; font-size: .85em; padding: 4px 8px 4px 4px; line-height: normal; }
+.io pre { margin: 0; padding: 4px; white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 60px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 50px, transparent 60px); mask-image: linear-gradient(to bottom, #000 50px, transparent 60px); min-width: 0; color: var(--text); }
 .io .out pre { color: var(--dim); }
 .thought { color: var(--dim); font-size: 13px; }
 .note { color: var(--dim); font-size: 13px; }
 .busyword { color: var(--text); font-size: 13px; font-weight: 500; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 /* Claude's loading dots, as its panel in VS Code (2.1.335): 0.8em of 16 px, three dots in a wave */
-.dot.spin3 { width: 13px; height: 13px; margin-top: -3px; color: var(--ink); }
+.dot.spin3 { width: 13px; height: 13px; left: 6px; top: 3px; color: var(--ink); }
 .dot.spin3 svg { width: 12.8px; height: 12.8px; display: block; }
-.dot.spin3[data-mode="Edit automatically"] { color: var(--text); }
-.dot.spin3[data-mode="Plan"] { color: var(--blue); }
-.dot.spin3[data-mode="Auto"], .dot.spin3[data-mode="Bypass"] { color: var(--failed); }
+.dot.spin3[data-mode="acceptEdits"] { color: var(--text); }
+.dot.spin3[data-mode="plan"] { color: var(--blue); }
+.dot.spin3[data-mode="auto"], .dot.spin3[data-mode="bypassPermissions"] { color: var(--failed); }
 
 /* boxes: permission, question, menus */
 .box { flex: none; margin: 6px 10px 4px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; }
@@ -200,6 +230,19 @@ pre:hover .copy, .copy:focus { opacity: 1; }
 .box .risk { color: var(--riskc); margin: 0 0 8px; font-size: 12.5px; }
 .box .what { background: var(--out); border-radius: 4px; padding: 5px 7px; margin: 0 0 8px; max-height: 8em; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .box .why { color: var(--boxdim); font-size: 11.5px; margin-bottom: 8px; }
+/* the Allow box as Claude's panel (.permissionRequestContainer): bold title, numbered choices in a column */
+.box.perm { padding: 8px; border-radius: 8px; border: 1px solid var(--inborder); }
+.box.perm.risky { border: 2px solid var(--red); }
+.box.perm h3 { font-size: 1.1em; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; }
+.box.perm h3 .mono { font-size: inherit; }
+.box.perm .what { background: none; padding: 0; margin: 0 0 4px; font-size: .9em; }
+.box.perm .why { color: var(--boxhint); font-size: .9em; margin: 0; }
+.pbtns { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.pbtn { width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--strong) 10%, transparent); background: transparent; color: var(--text); font-weight: 500; font-size: 13px; cursor: pointer; }
+.pbtn .num { opacity: .6; }
+.pbtn.on, .pbtn:focus-visible { background: var(--blue); color: #FFFFFF; font-weight: 700; outline: none; }
+@media (hover: hover) { .pbtn:hover { filter: brightness(1.1); } }
+.phint { color: var(--boxhint); font-size: .85em; margin-top: 8px; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .btn { border: 1px solid var(--edge); background: var(--bar); border-radius: 4px; padding: 4px 12px; cursor: pointer; }
 .btn:hover { filter: brightness(1.15); }
@@ -216,6 +259,16 @@ pre:hover .copy, .copy:focus { opacity: 1; }
 .opt:hover { background: var(--pick); }
 .opt input { margin-top: 3px; accent-color: var(--blue); }
 .opt .desc { color: var(--boxdim); font-size: 12px; }
+/* a question's choices with Claude's panel's own ring (.radio) and box (.checkbox) */
+.opt.qo { gap: 10px; }
+.qradio, .qcheck { width: 16px; height: 16px; flex: none; box-sizing: border-box; border: 1.5px solid var(--boxhint); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.qcheck { border-radius: 3px; font-size: 11px; line-height: 1; }
+.qradio.on, .qcheck.on { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+.qdot { width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; }
+.qtxt { display: flex; flex-direction: column; min-width: 0; }
+.qlab { color: var(--text); font-size: 11.7px; font-weight: 500; }
+.opt.qo .desc { color: var(--boxhint); font-size: 11.05px; line-height: 1.4; }
+.opt.qo:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .other { width: 100%; margin-top: 4px; }
 textarea, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 4px; padding: 5px 7px; font: inherit; resize: none; }
 textarea:focus, input[type=text]:focus { outline: none; border-color: var(--focus); }
@@ -289,10 +342,9 @@ body.readable .reply, body.readable .user { line-height: 1.6; }
 #attached[hidden] { display: none; }
 .achip { background: var(--chip); border-radius: 4px; padding: 2px 4px 2px 8px; font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .achip button { background: none; border: 0; color: var(--text); cursor: pointer; padding: 0 4px; min-width: 20px; min-height: 20px; }
-.go.stop { background: var(--red); }
 .go.stop[hidden] { display: none; }
 #chip, #modeBox { cursor: pointer; }
-#conv .io pre.clamp { max-height: 7.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+#conv .io pre.open { max-height: none; overflow: auto; -webkit-mask-image: none; mask-image: none; }   /* Show the whole step */
 #conv .whole { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 11.5px; padding: 2px 0; min-height: 24px; }
 body.view-chat #conv .item:has(.head), body.view-chat #conv .item:has(.thought) { display: none; }
 body.view-compact #conv, body.view-compact #usage, body.view-compact #chats, body.view-compact #smart { display: none !important; }
@@ -310,27 +362,39 @@ body.nudge { animation: nudge .45s; }
 /* smart line and message box */
 #smart { flex: none; padding: 4px 12px 0; color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; display: none; }
 #send { flex: none; padding: 6px 10px 10px; }
-.mbox { background: var(--box); border: 1px solid var(--focus-edge); border-radius: 8px; box-shadow: 0 0 3px 1px rgba(244, 135, 113, .22); overflow: hidden; }
+/* As Claude's panel (.inputContainer): a grey edge; while typing, the mode's colour with a soft ring */
+.mbox { --ring: var(--orange); background: var(--box); border: 1px solid var(--inborder); border-radius: 8px; box-shadow: 0 1px 2px #0000001a; overflow: hidden; }
+.mbox[data-mode="acceptEdits"] { --ring: var(--text); } .mbox[data-mode="plan"] { --ring: var(--focus); } .mbox[data-mode="auto"], .mbox[data-mode="bypassPermissions"] { --ring: var(--failed); }
+.mbox:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 12%, transparent), 0 1px 2px color-mix(in srgb, var(--ring), transparent 80%); }
 .mbox .top { display: flex; align-items: flex-start; gap: 8px; padding: 10px 10px 6px 12px; }
 .mbox textarea { flex: 1; border: 0; background: transparent; padding: 0; min-height: 18px; max-height: 120px; font-size: 13px; line-height: 18px; color: var(--text); }
 .mbox textarea::placeholder { color: var(--hint); }
 .mbox textarea:focus { outline: none; }
-.mbox .bottom { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px 10px; min-width: 0; flex-wrap: wrap; row-gap: 4px; }   /* wraps instead of sticking out (large text) */
+.mbox .bottom { display: flex; align-items: center; gap: 2px; padding: 5px; border-top: .5px solid var(--inborder); font-size: 11.05px; min-width: 0; flex-wrap: wrap; row-gap: 4px; }   /* wraps instead of sticking out (large text) */
 .mbox .plus { font-size: 20px; line-height: 24px; min-width: 18px; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
 .mbox .tool-ico { width: 16px; height: 16px; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
-.mbox .clock { display: flex; gap: 5px; align-items: center; font-size: 12px; flex: none; }
-.mbox .chip { background: var(--chip); border-radius: 4px; padding: 2px 8px; font-size: 12px; display: flex; gap: 4px; white-space: nowrap; min-width: 0; overflow: hidden; }
-.mbox .chip .e { color: var(--dim); }
+.mbox .clock { display: flex; gap: 4px; align-items: center; font-size: 11.05px; color: var(--text); flex: none; padding: 0 2px; }
+.mbox .clock.cold { color: var(--failed); }   /* the cache has run out: the next message costs more */
+.mbox .chip { background: var(--chip); border-radius: 9999px; height: 18px; padding: 0 8px; font-size: 11.05px; display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; overflow: hidden; }
+.mbox .chip .e { color: var(--boxdim); }
 .mbox .grow { flex: 1 1 0; min-width: 0; }
-.mbox .mode { display: flex; gap: 4px; align-items: center; font-size: 12px; white-space: nowrap; flex: none; }
-.mbox .go { background: var(--send); border: 0; border-radius: 4px; padding: 4px; cursor: pointer; flex: none; }
-.mbox .go:disabled { cursor: default; opacity: .8; }
+.mbox .mode { display: flex; gap: 4px; align-items: center; font-size: 11.05px; white-space: nowrap; flex: none; padding: 0 4px; }
+/* Send / Stop (.sendButton): 26 px, the mode's colour; faint while there is nothing to send */
+.mbox .go { width: 26px; height: 26px; margin-left: 2px; border: 0; border-radius: 5px; padding: 0; cursor: pointer; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--clay); color: var(--ivory); }
+.mbox .go svg { width: 20px; height: 20px; display: block; }
+.mbox[data-mode="acceptEdits"] .go { background: var(--text); color: var(--code); }
+.mbox[data-mode="plan"] .go { background: var(--blue); color: #FFFFFF; }
+.mbox[data-mode="auto"] .go, .mbox[data-mode="bypassPermissions"] .go { background: var(--failed); color: var(--onfailed); }
+@media (hover: hover) { .mbox .go:hover:not(:disabled) { filter: brightness(1.1); } }
+.mbox .go:disabled, .mbox:not(.ready) .go:not(.stop) { cursor: not-allowed; opacity: .4; }
 /* chat memory gauge (context window) */
-.mbox .ctx { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; padding: 2px 4px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: pointer; flex: none; }
+/* a small ring between "/" and the clock; the words are for screen readers and the tooltip */
+.mbox .ctx { display: inline-flex; align-items: center; background: none; border: 0; padding: 2px; border-radius: 4px; color: var(--dim); cursor: pointer; flex: none; }
 .mbox .ctx[hidden] { display: none; }
-.mbox .ctx .ring { width: 22px; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; display: inline-block; }
-.mbox .ctx .ring > span { display: block; height: 100%; background: var(--dim); }
-.mbox .ctx.warn .ring > span { background: var(--approval); } .mbox .ctx.full .ring > span { background: var(--failed); }
+.mbox .ctx svg { width: 14px; height: 14px; display: block; transform: rotate(-90deg); }
+.mbox .ctx .bg { stroke: var(--track); } .mbox .ctx .fg { stroke: currentColor; }
+.mbox .ctx.warn { color: var(--approval); } .mbox .ctx.full { color: var(--failed); }
+.mbox .ctx #ctxText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (hover: hover) { .mbox .ctx:hover { background: var(--pick); } }
 .mbox .later { background: none; border: 0; padding: 4px; color: var(--text); cursor: pointer; flex: none; display: inline-flex; border-radius: 4px; }
 @media (hover: hover) { .mbox .later:hover { background: var(--pick); } }
@@ -341,7 +405,6 @@ body.nudge { animation: nudge .45s; }
 .oq .when { color: var(--link); flex: none; }
 .oq .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oq .x { background: none; border: 0; color: var(--dim); cursor: pointer; flex: none; min-width: 22px; min-height: 22px; border-radius: 3px; }
-.mbox.ready .go { background: var(--orange); }
 /* Phones and touch screens: buttons big enough for a finger (28 px). */
 @media (pointer: coarse) {
   .icon, .listbar .fold, .chat .jump, .chat .del, .mbox .plus, button.tool-ico, .mbox .go { min-width: 28px; min-height: 28px; }
@@ -394,13 +457,13 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
     <div class="bottom">
       <button class="plus" id="bPlus" title="Mention a file (@)" aria-label="Mention a file">+</button>
       <button class="tool-ico" id="bSlash" title="Commands (/)"><img src="{{asset:slash.svg}}" width="16" height="16" alt="/"></button>
+      <button class="ctx" id="bCtx" hidden title="How full the chat's memory is. Click to compact it now." aria-label="Chat memory"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="bg" cx="7" cy="7" r="5.5" fill="none" stroke-width="2"/><circle class="fg" id="ctxFill" cx="7" cy="7" r="5.5" fill="none" stroke-width="2" pathLength="100" stroke-dasharray="0 100"/></svg><span id="ctxText"></span></button>
       <span class="clock" id="cache" title="Minutes the saved context stays cached"><img class="tool-ico" src="{{asset:clock.svg}}" width="16" height="16" alt=""><span id="cacheText">–</span></span>
       <span class="chip" id="chip"><span id="model">Claude</span><span class="e" id="effort"></span></span>
-      <button class="ctx" id="bCtx" hidden title="How full the chat's memory is. Click to compact it now." aria-label="Chat memory"><span class="ring"><span id="ctxFill"></span></span><span id="ctxText"></span></button>
       <span class="grow"></span>
       <span class="mode" id="modeBox"><img class="tool-ico" src="{{asset:bolt.svg}}" width="16" height="16" alt=""><span id="mode"></span></span>
       <button class="later" id="bLater" title="Send later: when this chat finishes, or at a time" aria-label="Send later"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M12.8 1.8l1.6 1.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
-      <button class="go" id="bSend" title="Send (Enter)"><img src="{{asset:up.svg}}" width="16" height="16" alt="Send"></button>
+      <button class="go" id="bSend" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3C10.1326 3.00003 10.2598 3.05274 10.3535 3.14648L15.3536 8.14648C15.5486 8.34174 15.5487 8.6583 15.3536 8.85352C15.1583 9.04873 14.8418 9.04863 14.6465 8.85352L10.5 4.70703V16.5C10.5 16.7761 10.2761 16.9999 10 17C9.72389 17 9.50003 16.7761 9.50003 16.5V4.70703L5.35353 8.85352C5.15827 9.04862 4.84172 9.04868 4.6465 8.85352C4.45128 8.6583 4.45138 8.34176 4.6465 8.14648L9.64651 3.14648L9.72268 3.08398C9.8042 3.02967 9.90062 3 10 3Z" fill="currentColor"/></svg></button>
     </div>
   </div>
 </div>
@@ -590,6 +653,9 @@ function fitChats() {
 }
 addEventListener('resize', () => { if (S && prefs.list && !prefs.folded) fitChats(); });
 let convKey = '';
+// Claude's own copy and tick icons (20 x 20), as its panel's Copy response.
+const COPYSVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M15.988 3.012A2.25 2.25 0 0 1 18 5.25v6.5A2.25 2.25 0 0 1 15.75 14H13.5v-3.379a3 3 0 0 0-.879-2.121l-3.12-3.121a3 3 0 0 0-1.402-.791 2.252 2.252 0 0 1 1.913-1.576A2.25 2.25 0 0 1 12.25 1h1.5a2.25 2.25 0 0 1 2.238 2.012ZM11.5 3.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v.25h-3v-.25Z M3.5 6A1.5 1.5 0 0 0 2 7.5v9A1.5 1.5 0 0 0 3.5 18h7a1.5 1.5 0 0 0 1.5-1.5v-5.879a1.5 1.5 0 0 0-.44-1.06L8.44 6.439A1.5 1.5 0 0 0 7.378 6H3.5Z"/></svg>';
+const TICKSVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"/></svg>';
 // The working line, as Claude's panel: three dots in a wave (12 steps of 120 ms, dot i has the radius
 // 1.35 + 0.45 cos((step - 3i) / 12 * 2 pi)), and a word that changes after 2 s, 3 s more, then every 5 s,
 // written over the old one at 40 ms a letter behind a block cursor with two flickering places.
@@ -634,13 +700,39 @@ function drawConv() {
   if (!mine && S.fresh) { el.innerHTML = '<div class="empty fresh">' + esc(t('New chat in {x}. Type your first message: it opens in VS Code and is sent there.').replace('{x}', S.fresh.project || '')) + '</div>'; return; }
   if (!mine) { el.innerHTML = '<div class="empty">' + t('Nothing to show yet.') + '</div>'; return; }
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  let h = ''; let tl = '';
-  const row = (dot, body) => '<div class="item"><div class="rail">' + dot + '<div class="line"></div></div><div class="body">' + body + '</div></div>';
+  // As Claude's panel: each turn (prompt + what followed) is one block whose prompt sticks to the top
+  // while it scrolls; a wavy day line where the day changes; a reply's time top right; Copy response
+  // under the last reply of a finished turn.
+  let h = ''; let tl = ''; let turn = '';
+  const row = (dot, body, cls) => '<div class="item' + (cls ? ' ' + cls : '') + '"><div class="rail">' + dot + '<div class="line"></div></div><div class="body">' + body + '</div></div>';
   const img = (kind, cls) => '<span class="dot ' + cls + '"><img src="' + ICON[kind] + '" alt=""></span>';
-  const closeTl = () => { if (tl) { h += '<div class="timeline">' + tl + '</div>'; tl = ''; } };
-  for (const it of S.items) {
-    if (it.kind === 'user') { closeTl(); if (it.time) h += '<div class="when">' + esc(clock(it.time)) + '</div>'; h += '<div class="user">' + esc(it.text) + '</div>'; }
-    else if (it.kind === 'claude') tl += row('<span class="dot think"></span>', '<div class="reply">' + markdown(it.text) + '</div>');
+  const closeTl = () => { if (tl) { turn += '<div class="timeline">' + tl + '</div>'; tl = ''; } };
+  const closeTurn = () => { closeTl(); if (turn) { h += '<div class="turn">' + turn + '</div>'; turn = ''; } };
+  const lastReply = new Set(); let lr = -1;
+  S.items.forEach((it, i) => { if (it.kind === 'user') { if (lr >= 0) lastReply.add(lr); lr = -1; } else if (it.kind === 'claude') lr = i; });
+  if (lr >= 0 && !working) lastReply.add(lr);
+  let prevDay = null; const today = new Date();
+  for (let i = 0; i < S.items.length; i++) {
+    const it = S.items[i];
+    if (it.kind === 'user') {
+      closeTurn();
+      const d = it.time ? new Date(it.time) : null;
+      if (d && !isNaN(d)) {
+        const day = d.toDateString();
+        if (prevDay === null ? day !== today.toDateString() : day !== prevDay) {
+          let words = ''; try { words = d.toLocaleDateString(LANG === 'en' ? 'en-US' : LANG, { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }); } catch { words = day; }
+          h += '<div class="day" role="separator"><span class="wave"></span><span class="lab">' + esc(words) + '</span><span class="wave"></span></div>';
+        }
+        prevDay = day;
+      }
+      turn = '<div class="pin">' + (it.time ? '<div class="when">' + esc(clock(it.time)) + '</div>' : '') + '<div class="user">' + esc(it.text) + '</div></div>';
+    }
+    else if (it.kind === 'claude') {
+      const stamp = it.time ? '<span class="stamp">' + esc(clock(it.time)) + '</span>' : '';
+      const copy = lastReply.has(i) ? '<div class="acts"><button class="copyr" data-copyreply="' + i + '" title="' + esc(t('Copy response')) + '" aria-label="' + esc(t('Copy response')) + '">' + COPYSVG + '</button></div>' : '';
+      tl += row('<span class="dot think"></span>', stamp + '<div class="reply">' + markdown(it.text) + '</div>' + copy, it.time ? 'stamped' : '');
+    }
+    else if (it.interrupt) { closeTl(); turn += '<div class="intr">' + esc(t(it.text)) + '</div>'; }
     else if (it.kind === 'thought') tl += row('<span class="dot think"></span>', '<div class="thought">' + esc(it.ms == null ? t('Thinking') : t('Thought for {n}s').replace('{n}', Math.max(1, Math.round(it.ms / 1000)))) + '</div>');
     else if (it.kind === 'tool') {
       const dot = it.done ? (it.failed ? '<span class="dot bad"></span>' : img('ok', 'ok')) : '<span class="dot run"></span>';
@@ -648,8 +740,8 @@ function drawConv() {
       tl += row(dot, (typeof stepHead === 'function' ? stepHead(it) : '<div class="head"><span class="n">' + esc(it.name) + '</span> <span class="d">' + esc(it.text) + '</span></div>') + (io ? '<div class="io mono">' + io + '</div>' : ''));
     } else tl += row('<span class="dot think"></span>', '<div class="note">' + esc(it.text) + '</div>');
   }
-  if (working) { const modeOf = (S.meta && S.meta.mode) || ''; tl += row('<span class="dot spin3" id="busyDots" data-mode="' + esc(modeOf) + '">' + dots3(frame % 12) + '</span>', mine.state === 'compacting' ? '<div class="busyword" id="busyWord" data-fixed="1">' + esc(t('Compacting conversation…')) + '</div>' : '<div class="busyword" id="busyWord">' + esc(busyWord()) + '</div>'); }
-  closeTl();
+  if (working) { const modeOf = (S.meta && S.meta.modeId) || ''; tl += row('<span class="dot spin3" id="busyDots" data-mode="' + esc(modeOf) + '">' + dots3(frame % 12) + '</span>', mine.state === 'compacting' ? '<div class="busyword" id="busyWord" data-fixed="1">' + esc(t('Compacting conversation…')) + '</div>' : '<div class="busyword" id="busyWord">' + esc(busyWord()) + '</div>'); }
+  closeTurn();
   el.innerHTML = h;
   if (near || follow) el.scrollTop = el.scrollHeight;
 }
@@ -745,7 +837,7 @@ function drawContext() {
   const p = c && c.window ? Math.max(0, Math.min(100, Math.round(c.share * 100))) : 0;
   // Shown once it matters (half full or more); labelled, so "64%" is not a riddle.
   if (p < 50) { b.hidden = true; return; }
-  b.hidden = false; $('ctxText').textContent = 'memory ' + p + '%'; $('ctxFill').style.width = p + '%';
+  b.hidden = false; $('ctxText').textContent = 'memory ' + p + '%'; $('ctxFill').setAttribute('stroke-dasharray', p + ' 100');
   b.classList.toggle('warn', p >= 70 && p < 85); b.classList.toggle('full', p >= 85);
   b.title = 'Chat memory: ' + p + '% of ' + Math.round(c.window / 1000) + 'K used. Click to compact it now.';
 }
@@ -775,8 +867,17 @@ function drawMeta() {
   let left = '–';
   if (m && m.lastReply) { const mins = 60 - Math.floor((Date.now() - Date.parse(m.lastReply)) / 60000); left = mins > 0 ? mins + 'm' : '0m'; }
   $('cacheText').textContent = left;
+  $('cache').classList.toggle('cold', left === '0m');
+  // The mode colours the send button and the box's edge, as Claude's panel.
+  $('mbox').dataset.mode = (m && m.modeId) || 'default';
   const can = S && S.canSend;
-  $('msg').placeholder = can ? t('Message Claude in VS Code (Enter to send)') : t('Open VS Code with the Mirror for Claude add-on to send from here');
+  // The empty box's words, as Claude's panel: waiting for you, busy, or the key that focuses Claude.
+  const mine = S && S.chats && S.chats.find((c) => c.path === S.followed);
+  const host = (m && m.host) || '';
+  $('msg').placeholder = !can ? t('Open VS Code with the Mirror for Claude add-on to send from here')
+    : S.question ? t('Waiting for your answer…') : S.permission ? t('Waiting for permission…')
+    : mine && (mine.state === 'working' || mine.state === 'compacting') ? t('Queue another message…')
+    : t('{key} to focus or unfocus Claude').replace('{key}', host === 'win32' ? 'Alt+Y' : host === 'darwin' ? '⌘ Esc' : 'ctrl esc');
   $('mbox').classList.toggle('ready', !!(can && $('msg').value.trim()));
 }
 
@@ -792,13 +893,22 @@ function drawBoxes() {
     const what = inp.command || inp.file_path || inp.url || inp.query || inp.pattern || '';
     const chat = S.chats.find((c) => c.state === 'approval');
     const risks = [...(p.danger || []), ...(p.secrets || [])];
-    el.innerHTML = '<div class="box' + (risks.length ? ' risky' : '') + '" role="alertdialog" aria-label="Allow this?"><h3>' + (risks.length ? t('Careful - allow this?') : t('Allow this?')) + ' <span style="font-weight:400">' + esc(p.words || p.tool) + '</span></h3>' +
+    // Worded and laid out as Claude's panel: its title, the request, numbered choices in a column.
+    const file = String(inp.file_path || inp.notebook_path || '').split(/[\\/]/).pop();
+    const fileIn = (words) => esc(t(words)).replace('{x}', '<span class="mono">' + esc(file) + '</span>');
+    const title = /^(Bash|PowerShell)$/.test(p.tool) ? esc(t('Allow this {x} command?').replace('{x}', p.tool === 'Bash' ? 'bash' : 'PowerShell'))
+      : /^(Edit|MultiEdit|NotebookEdit)$/.test(p.tool) && file ? fileIn('Make this edit to {x}?')
+      : p.tool === 'Write' && file ? fileIn('Allow write to {x}?')
+      : p.tool === 'Read' && file ? fileIn('Allow reading from {x}?')
+      : p.tool === 'WebFetch' ? esc(t('Allow fetching this URL?'))
+      : esc(risks.length ? t('Careful - allow this?') : t('Allow this?')) + ' <span style="font-weight:400">' + esc(p.words || p.tool) + '</span>';
+    let n = 0; const choice = (act, words, first) => '<button class="pbtn' + (first ? ' on' : '') + '" data-perm="' + act + '"><span class="num">' + (++n) + '</span> ' + esc(t(words)) + '</button>';
+    el.innerHTML = '<div class="box perm' + (risks.length ? ' risky' : '') + '" role="alertdialog" aria-label="Allow this?"><h3>' + title + '</h3>' +
       (risks.length ? '<div class="risk">Risky: this step ' + esc(risks.join('; ')) + '.</div>' : '') +
-      (what ? '<div class="what mono">' + esc(what) + '</div>' : '') +
+      (what && !(file && what === inp.file_path) ? '<div class="what mono">' + esc(what) + '</div>' : '') +
       '<div class="why">' + esc(p.tool) + (p.cwd ? ' · ' + esc(p.cwd) : '') + (chat ? ' · ' + esc(chat.title) : '') + '</div>' +
-      '<div class="row"><button class="btn main" data-perm="allow">' + t('Allow') + '<span class="key">A</span></button>' +
-      (p.canAlways ? '<button class="btn" data-perm="always">' + t('Always allow') + '<span class="key">⇧A</span></button>' : '') +
-      '<button class="btn danger" data-perm="deny">' + t('Deny') + '<span class="key">D</span></button></div></div>';
+      '<div class="pbtns">' + choice('allow', 'Yes', true) + (p.canAlways ? choice('always', "Yes, and don't ask again") : '') + choice('deny', 'No') + '</div>' +
+      '<div class="phint">' + esc(t('Esc to cancel')) + '</div></div>';
     alertUser('approval', (risks.length ? 'Risky step: ' : 'Claude asks: ') + (p.words || p.tool));
   } else if (S.question) {
     qTab = 0; qPicks = {};
@@ -813,7 +923,9 @@ function drawQuestion() {
   if (qs.length > 1) h += '<div class="tabs">' + qs.map((x, i) => '<button data-qtab="' + i + '" class="' + (i === qTab ? 'on ' : '') + (qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other) ? 'answered' : '') + '">' + esc(x.header || 'Question ' + (i + 1)) + '</button>').join('') + '</div>';
   h += '<h3>' + esc(q.question) + '</h3>';
   (q.options || []).forEach((o, i) => {
-    h += '<label class="opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q" data-opt="' + esc(o.label) + '"' + (picked.set.includes(o.label) ? ' checked' : '') + '><span><span>' + (i < 9 ? '<span class="key" style="margin:0 4px 0 0">' + (i + 1) + '</span>' : '') + esc(o.label) + '</span><br><span class="desc">' + esc(o.description || '') + '</span></span></label>';
+    // Claude's panel's own round choice (.radio): a 16 px ring, filled blue with a white dot when picked.
+    const on = picked.set.includes(o.label);
+    h += '<div class="opt qo" role="' + (multi ? 'checkbox' : 'radio') + '" aria-checked="' + on + '" tabindex="0" data-opt="' + esc(o.label) + '"><span class="' + (multi ? 'qcheck' : 'qradio') + (on ? ' on' : '') + '">' + (on ? (multi ? '✓' : '<span class="qdot"></span>') : '') + '</span><span class="qtxt"><span class="qlab">' + (i < 9 ? '<span class="key" style="margin:0 4px 0 0">' + (i + 1) + '</span>' : '') + esc(o.label) + '</span>' + (o.description ? '<span class="desc">' + esc(o.description) + '</span>' : '') + '</span></div>';
   });
   h += '<input type="text" class="other" id="qOther" placeholder="' + t('Other: type your own answer') + '" value="' + esc(picked.other) + '">';
   const all = qs.every((x) => qPicks[x.question] && (qPicks[x.question].set.length || qPicks[x.question].other.trim()));
@@ -1367,6 +1479,8 @@ document.addEventListener('click', async (e) => {
     if (r.ok) { closeSheet(); toast('Undone: ' + r.result.restored + ' files put back, ' + r.result.removed + ' removed.'); } else $('umsg').textContent = r.error;
     return;
   }
+  const cr = e.target.closest('[data-copyreply]');
+  if (cr) { const it = S && S.items && S.items[Number(cr.dataset.copyreply)]; if (!it) return; try { await navigator.clipboard.writeText(it.text); cr.innerHTML = TICKSVG; setTimeout(() => { cr.innerHTML = COPYSVG; }, 2000); } catch { toast(t('Could not copy')); } return; }
   const c = e.target.closest('.copy');
   if (c) { try { await navigator.clipboard.writeText(c.parentElement.querySelector('code').textContent); c.textContent = '✓'; setTimeout(() => { c.textContent = '⧉'; }, 2000); } catch { toast(t('Could not copy')); } }
 });
@@ -1388,7 +1502,7 @@ $('bCtx').onclick = (e) => { e.stopPropagation(); openMenu($('bCtx'), [{ info: $
 $('bLater').onclick = (e) => { e.stopPropagation(); openMenu($('bLater'), [{ id: 'fin', label: t('Send when this chat finishes'), run: () => sendLater('finish') }, { id: 'time', label: t('Send at a time…'), run: () => sendLater('time') }]); };
 $('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
 document.addEventListener('keydown', async (e) => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.chat[role=button]')) { e.preventDefault(); e.target.click(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.chat[role=button], .opt.qo')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.id === 'sq' && e.key === 'Enter') return runSearch();
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) return closeSheet();
   // Esc that closes a menu (or the snip picture, which takes it first) only does that: before, the
@@ -1400,7 +1514,9 @@ document.addEventListener('keydown', async (e) => {
   if (S && S.permission) {
     if (e.key === 'a') return document.querySelector('[data-perm="allow"]').click();
     if (e.key === 'A' && S.permission.canAlways) return document.querySelector('[data-perm="always"]').click();
-    if (e.key === 'd' || e.key === 'D') return document.querySelector('[data-perm="deny"]').click();
+    if (e.key === 'd' || e.key === 'D' || (e.key === 'Escape' && !e.defaultPrevented)) return document.querySelector('[data-perm="deny"]').click();
+    // 1 Yes, 2 Yes and don't ask again, 3 No (numbered as on the buttons)
+    const pb = /^[1-9]$/.test(e.key) && document.querySelectorAll('#boxes [data-perm]')[Number(e.key) - 1]; if (pb) return pb.click();
   }
   if (S && S.question && /^[1-9]$/.test(e.key)) { const q = S.question.questions[qTab]; const o = q.options && q.options[Number(e.key) - 1]; if (o) pickOption(o.label); return; }
   if (S && S.question && e.key === 'Enter' && $('qSubmit') && !$('qSubmit').disabled) return submitQuestion();

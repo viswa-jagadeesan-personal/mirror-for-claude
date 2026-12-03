@@ -159,7 +159,8 @@ function prettyModel(id) {
   const m = /claude-([a-z]+)-(\d+)(?:-(\d))?/.exec(String(id || ''));
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : '';
 }
-const MODES = { default: 'Ask', acceptEdits: 'Edit automatically', plan: 'Plan', auto: 'Auto', bypassPermissions: 'Bypass' };
+// The names Claude's panel in VS Code (2.1.335) shows in its mode menu.
+const MODES = { default: 'Manual', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto', bypassPermissions: 'Bypass permissions', dontAsk: 'Don’t ask' };
 function metaOf(file) {
   let st; try { st = fs.statSync(file); } catch { return null; }
   if (metaCache.path === file && metaCache.size === st.size) return metaCache.value;
@@ -174,7 +175,7 @@ function metaOf(file) {
     if (!mode && e.permissionMode) mode = e.permissionMode;
     if (!lastUser && e.type === 'user' && typeof (e.message && e.message.content) === 'string') lastUser = e.timestamp || '';
   }
-  const value = { model: prettyModel(model), effort: model ? effort : '', mode: MODES[mode] || mode || '', lastUser, lastReply };
+  const value = { model: prettyModel(model), effort: model ? effort : '', mode: MODES[mode] || mode || '', modeId: mode || 'default', host: process.platform, lastUser, lastReply };
   metaCache.path = file; metaCache.size = st.size; metaCache.value = value;
   return value;
 }
@@ -193,12 +194,13 @@ function smartOf(file) {
   if (smartCache.path !== file) { smartCache.path = file; smartCache.value = null; smartCache.at = 0; }
   if (!smartCache.busy && Date.now() - smartCache.at > 4000) {
     smartCache.busy = true; smartCache.at = Date.now();
-    execFile(process.execPath, [path.join(__dirname, 'smart.js'), 'status', file], { timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: { ...process.env, MINI_PLAYER_PROJECTS: projects, MINI_PLAYER_BRIDGE: bridge } }, (err, out) => {
+    // In smart.js's kept worker thread (2026-12-03): a new node program every 4 s cost ~60 ms of
+    // a core each time a page was open.
+    smart.inWorker('status', file).then((s) => [null, s], (e) => [e, null]).then(([err, s]) => {
       smartCache.busy = false;
       if (smartCache.path !== file) return;
       try {
-        const s = JSON.parse(out);
-        if (s.error) throw new Error(s.error);
+        if (err) throw err;
         smartCache.value = { working: s.working, estimate: s.estimate, task: s.task && { cost: s.task.cost, minutes: s.task.minutes, steps: s.task.steps }, chatCost: s.chatCost, context: s.context, block: s.block, alerts: s.alerts, summary: s.summary && { done: s.summary.done, minutes: s.summary.minutes, changed: s.summary.changed.length, created: s.summary.created.length, tests: s.summary.tests, cost: s.summary.cost } };
       } catch (e) { note(`smart status failed: ${(err && err.message) || e.message}`); }
     });
@@ -311,23 +313,26 @@ function exportApart(format) {
     done({ ok: false, error: err || (e && e.killed ? 'Making the PDF took too long.' : (e && e.message) || 'The PDF could not be made.') });
   }));
 }
-function smartAction(data) {
+// Every call runs in smart.js's worker thread (git, big records): the server keeps answering
+// every page and the live link meanwhile (2026-12-03: these froze it 0.1 to 1 s a click).
+async function smartAction(data) {
   const followed = pinned || viewCache.path;
   const chat = chats.find((c) => c.path === followed);
+  const run = smart.inWorker;
   try {
     switch (data.action) {
-      case 'handoff': return { ok: true, text: smart.handoff(followed) };
-      case 'search': return { ok: true, hits: smart.search(String(data.q || ''), 60) };
-      case 'export': { const f = smart.exportChat(followed, data.format === 'md' || data.format === 'story' ? data.format : 'pdf'); note(`chat saved: ${f}`); return { ok: true, file: f }; }
-      case 'weekly': { const f = smart.weekly(); openFile(f); return { ok: true, file: f }; }
-      case 'summary': return { ok: true, summary: smart.summary(followed) };
-      case 'snapshots': return { ok: true, list: chat && chat.cwd ? smart.snapshots(chat.cwd) : [] };
-      case 'undoPreview': return { ok: true, preview: smart.undoPreview(String(data.id || '')) };
-      case 'undo': { const r = smart.undo(String(data.id || '')); note(`undo ${data.id}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
-      // The last task's changes, file by file (newest snapshot of the chat's project).
-      case 'changes': { const list = chat && chat.cwd ? smart.snapshots(chat.cwd) : []; const id = String(data.id || (list[0] && list[0].id) || ''); if (!id) return { ok: false, error: 'No snapshot yet for this project. One is saved each time you send Claude a message in a git project.' }; return { ok: true, changes: smart.changes(id) }; }
+      case 'handoff': return { ok: true, text: await run('handoff', followed) };
+      case 'search': return { ok: true, hits: await run('search', String(data.q || ''), 60) };
+      case 'export': { const f = await run('exportChat', followed, data.format === 'md' || data.format === 'story' ? data.format : 'pdf'); note(`chat saved: ${f}`); return { ok: true, file: f }; }
+      case 'weekly': { const f = await run('weekly'); openFile(f); return { ok: true, file: f }; }
+      case 'summary': return { ok: true, summary: await run('summary', followed) };
+      case 'snapshots': return { ok: true, list: chat && chat.cwd ? await run('snapshots', chat.cwd) : [] };
+      case 'undoPreview': return { ok: true, preview: await run('undoPreview', String(data.id || '')) };
+      case 'undo': { const r = await run('undo', String(data.id || '')); note(`undo ${data.id}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
+      // The last task's changes, file by file (newest snapshot of the chat's project; a named one needs no list).
+      case 'changes': { const list = !data.id && chat && chat.cwd ? await run('snapshots', chat.cwd) : []; const id = String(data.id || (list[0] && list[0].id) || ''); if (!id) return { ok: false, error: 'No snapshot yet for this project. One is saved each time you send Claude a message in a git project.' }; return { ok: true, changes: await run('changes', id) }; }
       case 'keepFile': return smart.keepFile(String(data.id || ''), String(data.file || ''));
-      case 'undoFile': { const r = smart.putBack(String(data.id || ''), String(data.file || '')); note(`put back ${data.file}: ${JSON.stringify(r)}`); return r; }
+      case 'undoFile': { const r = await run('putBack', String(data.id || ''), String(data.file || '')); note(`put back ${data.file}: ${JSON.stringify(r)}`); return r; }
       default: return { ok: false, error: 'Unknown action.' };
     }
   } catch (e) { return { ok: false, error: e.message }; }
@@ -545,7 +550,8 @@ function openWindow(url) {
     const size = /^\d{3,4},\d{3,4}$/.test(String(opt('--size', ''))) ? opt('--size', '') : '';
     const [cmd, list] = browsers.launch(b, url, path.join(bridge, gamesWanted ? 'web_games' : 'web_window'), process.platform, { size });
     const p = spawn(cmd, list, { detached: true, stdio: 'ignore', windowsHide: cmd === 'cmd' });
-    p.on('error', (e) => note(`could not open ${b.kind}: ${e.message}`));
+    // No browser and no xdg-open (SSH, a server): say plainly where to go.
+    p.on('error', (e) => { note(`could not open ${b.kind}: ${e.message}`); console.log(`No browser could be opened here; open this address in a browser: ${url}`); });
     p.unref();
     note(`window opened with ${b.kind}${b.path ? ` (${b.path})` : ''}`);
     return b.path || cmd;
@@ -1168,7 +1174,7 @@ async function main() {
         // a separate program so the player keeps answering meanwhile (2026-11-15: done in here, every
         // phone and window waited for it, the live link included).
         if (data.action === 'export' && data.format !== 'md') return sendJson(200, await exportApart(data.format === 'story' ? 'story' : 'pdf'));
-        return sendJson(200, smartAction(data));
+        return sendJson(200, await smartAction(data));
       }
       // Auto-continue after a usage limit: switched only from this computer.
       if (u.pathname === '/autocontinue' && local) {
@@ -1224,7 +1230,7 @@ async function main() {
     if (req.method === 'GET' && u.pathname === '/dashboard') {
       const d = dashboard.of(viewCache.path || '');
       const tab = u.searchParams.get('tab') || 'files';
-      return sendJson(200, { ...d, git: tab === 'project' ? dashboard.git(d.cwd) : null, usage: tab === 'usage' ? await dashboard.usageAsync() : null, chats: tab === 'sessions' ? chats : null, local });
+      return sendJson(200, { ...d, git: tab === 'project' ? await dashboard.gitAsync(d.cwd) : null, usage: tab === 'usage' ? await dashboard.usageAsync() : null, chats: tab === 'sessions' ? chats : null, local });
     }
     if (req.method === 'GET' && u.pathname === '/remote') return sendJson(200, { ...remoteInfo(), via });
     if (req.method === 'GET' && u.pathname === '/lan') return sendJson(200, { ...lanInfo(), via });
@@ -1236,7 +1242,7 @@ async function main() {
       return res.end(qrPng(scanLink(link), Number(u.searchParams.get('scale')) || 6));
     }
     // Every address of this computer that a phone may use (the app keeps them all).
-    if (req.method === 'GET' && u.pathname === '/past') return sendJson(200, require('./past_chats.js').list({ projects, bridge, q: u.searchParams.get('q') || '', offset: Number(u.searchParams.get('offset')) || 0, limit: Number(u.searchParams.get('limit')) || 50 }));
+    if (req.method === 'GET' && u.pathname === '/past') return sendJson(200, await require('./past_chats.js').listAsync({ projects, bridge, q: u.searchParams.get('q') || '', offset: Number(u.searchParams.get('offset')) || 0, limit: Number(u.searchParams.get('limit')) || 50 }));
     if (req.method === 'GET' && u.pathname === '/welcome') { const w = readJson(file('welcome.json')) || {}; return sendJson(200, { seen: !!(w.web || w.windows || w.terminal) }); }
     if (req.method === 'GET' && u.pathname === '/links') return sendJson(200, { links: phoneLinks() });
     sendJson(404, { error: 'not found' });
@@ -1283,7 +1289,8 @@ async function main() {
   kickAll = kick;
   // Any chat's record changing re-reads the chat list too (3 ms), so another chat's row (working,
   // finished, a new chat) shows at once, not at the next 0.4 s read (2026-11-15: ~580 ms).
-  try { fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) { lastScan = 0; kick(); } }); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
+  // The changed record is named to the scanner (hint), which then lists every record only every 30 s.
+  try { const w = fs.watch(projects, { recursive: true }, (e, f) => { if (!f || /\.jsonl$/i.test(String(f))) { if (f) scanner.hint(path.join(projects, String(f))); lastScan = 0; kick(); } }); scanner.watching(true); w.on('error', () => scanner.watching(false)); } catch (e) { note(`watching the records failed (${e.code || e.message}); every 250 ms instead`); }
   try { fs.watch(bridge, (e, f) => { if (!f || /^(permission|question|guard)\.json$|^failed|^compacting/.test(String(f))) kick(); }); } catch {}
   // The page's stream gets a "still here" beat every 5 s it can see (a comment is
   // invisible to the page), so a phone notices a dead link (Wi-Fi slept, computer gone)

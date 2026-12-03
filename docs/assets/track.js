@@ -65,4 +65,40 @@
     var file = /\/download\/|archive\/|\.(zip|vsix|apk)(\?|$)/.test(h);
     send(file ? 'download' : 'click', what + (tab && file ? ' (' + tab.textContent.trim() + ' tab)' : ''));
   }, true);
+
+  // The Install section (#install): once per page load when it is seen (and how the
+  // visitor got there), and every click inside it (tabs, Copy, links).
+  var sec = document.getElementById('install');
+  if (sec) {
+    var how = location.hash === '#install' ? 'Opened by link (#install)' : '';
+    var seen = false;
+    var seenNow = function () {
+      if (seen) return; seen = true;
+      setTimeout(function () { send('install-seen', how || 'Scrolled down to it'); }, geo ? 0 : 1200);
+    };
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href$="#install"]');
+      if (a && !seen) how = 'Clicked "' + a.textContent.trim().slice(0, 40) + '"';
+      var el = e.target.closest && e.target.closest('#install a, #install button');
+      if (!el) return;
+      var tab = sec.querySelector('.tab[aria-selected="true"]');
+      var label = el.classList.contains('tab') ? el.textContent.trim() + ' tab'
+        : (el.classList.contains('copy') ? 'Copy commands' : el.textContent.trim().slice(0, 40))
+          + (tab ? ' (' + tab.textContent.trim() + ')' : '');
+      send('install-click', label);
+    }, true);
+    if (how) seenNow();
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es, o) {
+        if (es.some(function (x) { return x.isIntersecting; })) { seenNow(); o.disconnect(); }
+      }, { threshold: 0.3 }).observe(sec);
+    }
+    var onScroll = function () {          // backup for browsers without the observer
+      if (seen) { removeEventListener('scroll', onScroll); return; }
+      var r = sec.getBoundingClientRect();
+      if (r.top < innerHeight * 0.7 && r.bottom > innerHeight * 0.3) seenNow();
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    setTimeout(onScroll, 0);
+  }
 })();

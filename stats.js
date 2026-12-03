@@ -162,5 +162,7 @@ function siteEvents() {
   if (s.from.length) { console.log('Came from:'); for (const r of s.from) console.log('  ' + r.site + ': ' + r.visits + ' visits, ' + r.people + ' people'); }
   const dl = events.filter(e => e.t === 'download').sort((a, b) => b.ms - a.ms);
   line('Website download clicks', dl.length + ' (' + events.filter(e => e.t === 'visit').length + ' visits)');
+  const iSeen = events.filter(e => e.t === 'install-seen'), iClk = events.filter(e => e.t === 'install-click');
+  line('Install section', new Set(iSeen.map(e => e.id)).size + ' people saw it, ' + iClk.length + ' clicks by ' + new Set(iClk.map(e => e.id)).size + ' people');
   for (const e of dl.slice(0, 15)) console.log('  ' + new Date(e.ms).toLocaleString() + '  ' + [e.city, e.region, e.country].filter(Boolean).join(', ') + '  ' + e.what + '  ' + e.sys);
 })();

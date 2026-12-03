@@ -22,6 +22,7 @@ button:hover, select:hover { border-color:#55555a; } button.on { background:var(
 .lbl { color:var(--dim); font-size:12.5px; } .val { font-size:28px; font-weight:700; letter-spacing:-.02em; font-variant-numeric: tabular-nums; }
 .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px,1fr)); gap:12px; margin-bottom: 12px; }
 .card { margin-bottom: 12px; overflow-x:auto; } .grid .card { margin:0; }
+.grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px,1fr)); gap:12px; } .card h3 { font-size:13px; font-weight:600; margin:10px 0 6px; }
 table { width:100%; border-collapse:collapse; font-size:13.5px; } th { color:var(--dim); text-align:left; font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
 td { padding:7px 8px; border-bottom:1px solid #262628; vertical-align:top; } tr:last-child td { border-bottom:0; }
 .n { text-align:right; font-variant-numeric: tabular-nums; } .dim { color:var(--faint); font-size:12.5px; }
@@ -97,6 +98,21 @@ input.num:focus, input.txt:focus { outline:none; border-color:var(--accent); }
 </div>
 
 <div class="card"><h2>Every comment <span class="dim" id="cmCount"></span></h2><div id="comments"></div><button id="cmMore" hidden>Show more</button></div>
+
+<div class="card"><h2>Install section <span class="dim">(<a href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/#install" target="_blank" rel="noopener">#install</a>: who saw it and what they clicked there)</span></h2>
+<div class="tiles">
+  <div class="tile"><div class="lbl">People who saw Install</div><div class="val" id="iPpl">…</div></div>
+  <div class="tile"><div class="lbl">Times seen</div><div class="val" id="iSeen">…</div></div>
+  <div class="tile"><div class="lbl">Clicks in Install</div><div class="val" id="iClk">…</div></div>
+  <div class="tile"><div class="lbl">People who clicked</div><div class="val" id="iClkPpl">…</div></div>
+  <div class="tile"><div class="lbl">Saw it, then clicked</div><div class="val" id="iRate">…</div></div>
+</div>
+<div class="grid2">
+  <div><h3 class="dim">What they clicked</h3><table><thead><tr><th>Button / link</th><th class="n">Clicks</th><th class="n">People</th></tr></thead><tbody id="iWhat"></tbody></table></div>
+  <div><h3 class="dim">How they got there</h3><table><thead><tr><th>Way</th><th class="n">Times</th><th class="n">People</th></tr></thead><tbody id="iHow"></tbody></table></div>
+</div>
+<h3 class="dim">Latest</h3>
+<table><thead><tr><th>When</th><th>Where</th><th>What</th><th>System</th><th>Came from</th></tr></thead><tbody id="iList"></tbody></table></div>
 
 <div class="card"><h2>Per day <span class="dim">(orange = downloads, grey = visits)</span></h2><div class="days" id="days"></div><div style="height:16px"></div></div>
 
@@ -183,6 +199,29 @@ function count(list, keyFn) {
   list.forEach(function (e) { var k = keyFn(e); if (!k) return; m[k] = m[k] || [0, 0]; m[k][e.t === 'download' ? 0 : 1]++; });
   return Object.keys(m).map(function (k) { return [k, m[k][0], m[k][1]]; }).sort(function (a, b) { return b[1] - a[1] || b[2] - a[2]; });
 }
+function isInst(e) { return e.t === 'install-seen' || e.t === 'install-click'; }
+function drawInstall(list) {
+  var seen = list.filter(function (e) { return e.t === 'install-seen'; });
+  var clk = list.filter(function (e) { return e.t === 'install-click'; });
+  function ppl(l) { var m = {}; l.forEach(function (e) { m[e.id] = 1; }); return m; }
+  var sp = ppl(seen), cp = ppl(clk), both = Object.keys(cp).filter(function (k) { return sp[k]; }).length;
+  var ns = Object.keys(sp).length;
+  $('iPpl').textContent = n(ns); $('iSeen').textContent = n(seen.length);
+  $('iClk').textContent = n(clk.length); $('iClkPpl').textContent = n(Object.keys(cp).length);
+  $('iRate').textContent = ns ? Math.round(both / ns * 100) + '%' : '–';
+  function by(l, id) {
+    var m = {};
+    l.forEach(function (e) { var k = e.what || '?'; m[k] = m[k] || { c: 0, p: {} }; m[k].c++; m[k].p[e.id] = 1; });
+    rows(id, Object.keys(m).sort(function (a, b) { return m[b].c - m[a].c; }).map(function (k) {
+      return '<tr><td>' + esc(k) + '</td><td class="n">' + n(m[k].c) + '</td><td class="n">' + n(Object.keys(m[k].p).length) + '</td></tr>';
+    }), 3, 50);
+  }
+  by(clk, 'iWhat'); by(seen, 'iHow');
+  rows('iList', list.map(function (e) {
+    return '<tr><td>' + when(e) + '</td><td>' + place(e) + '</td><td><span class="tag' + (e.t === 'install-click' ? ' dl' : '') + '">'
+      + (e.t === 'install-click' ? 'Clicked: ' : 'Saw Install: ') + esc(e.what) + '</span></td><td>' + esc(e.sys) + ' · ' + esc(e.br) + '</td><td>' + esc(src(e)) + '</td></tr>';
+  }), 5, 100);
+}
 function rows(id, list, cols, max) {
   var tb = $(id);
   if (!list.length) { tb.innerHTML = '<tr><td colspan="' + cols + '" class="empty">Nothing yet.</td></tr>'; return; }
@@ -193,6 +232,8 @@ function draw() {
   var all = Object.keys(store).map(function (k) { return store[k]; });
   var from = range ? Date.now() - range * 86400000 : 0;
   var ev = all.filter(function (e) { return e.ms >= from; }).sort(function (a, b) { return b.ms - a.ms; });
+  drawInstall(ev.filter(isInst));
+  ev = ev.filter(function (e) { return !isInst(e); });   // the Install card has its own numbers
   var dls = ev.filter(function (e) { return e.t === 'download'; });
   var vis = ev.filter(function (e) { return e.t === 'visit'; });
   var firstSeen = {};
@@ -502,7 +543,7 @@ function ghKeyed() {
 function visitsBy() {
   var from = range ? Date.now() - range * 86400000 : 0, m = {};
   Object.keys(store).forEach(function (k) {
-    var e = store[k]; if (e.ms < from) return;
+    var e = store[k]; if (e.ms < from || isInst(e)) return;
     var p = platOfEvent(e); m[p] = m[p] || { v: 0, d: 0 }; m[p][e.t === 'download' ? 'd' : 'v']++;
   });
   return m;

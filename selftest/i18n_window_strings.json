@@ -877,5 +877,8 @@
  "No",
  "Waiting for permission…",
  "Waiting for your answer…",
-  "Beta: please report problems on GitHub"
+  "Beta: please report problems on GitHub",
+ "A new look that matches Claude Code in VS Code.",
+ "Buttons answer faster; heavy work runs in the background.",
+ "The quick replies can be minimized with the arrow."
 ]

@@ -361,7 +361,7 @@ async function pageTest(url) {
   check('page: top bar shows the followed chat and its tag (as in the design)', /id="topName"[^>]*>Build the page/.test(dom) && /id="topPill"/.test(dom));
   check('page: chat rows have a filled tag and a >_ button', /class="pill tag st-/.test(dom) && /class="jump"/.test(dom));
   check('page: IN and OUT boxes are open, not folded', /class="io mono"><div class="in"><span>IN<\/span>/.test(dom) && /class="out"><span>OUT<\/span>/.test(dom));
-  check('page: the design\'s icons are in the page (mic, slash, clock, bolt, send)', (dom.match(/src="data:image\/svg\+xml;base64,/g) || []).length >= 8, (dom.match(/src="data:image\/svg/g) || []).length);
+  check('page: the design\'s icons are in the page (mic, slash, clock, bolt, send)', (dom.match(/src="data:image\/svg\+xml;base64,/g) || []).length >= 7 && /id="bSend"[^>]*><svg /.test(dom), (dom.match(/src="data:image\/svg/g) || []).length);
   check('page: model in the message box', /id="model">Opus 5\.5</.test(dom), (dom.match(/id="model">[^<]*/) || [''])[0]);
   const shot = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : '';
   if (shot) {

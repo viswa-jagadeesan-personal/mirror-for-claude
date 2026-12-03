@@ -34,7 +34,8 @@ function token() {
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-ovsx-'));
 try {
   const src = path.join(root, 'vscode_button');
-  for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(work, f));
+  // Files only: the readme pictures (images/) are shown from GitHub on the store page.
+  for (const f of fs.readdirSync(src)) if (fs.statSync(path.join(src, f)).isFile()) fs.copyFileSync(path.join(src, f), path.join(work, f));
   const pkg = JSON.parse(fs.readFileSync(path.join(work, 'package.json'), 'utf8'));
   const top = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   pkg.publisher = ns;
@@ -45,15 +46,17 @@ try {
   // The packer rewrites relative markdown links and pictures, not HTML <a href="...">;
   // on the store page those (CONTRIBUTING.md, LICENSE) led nowhere.
   const blob = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/HEAD/';
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
+  // The store page is the add-on's own readme (vscode_button/README.md, with the store pictures).
+  const readme = fs.readFileSync(path.join(src, 'README.md'), 'utf8')
     .replace(/href="(?![a-z]+:|#|\/)([^"]+)"/gi, (m, rel) => `href="${blob}${rel}"`);
   fs.writeFileSync(path.join(work, 'README.md'), readme);
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(work, 'LICENSE'));
 
-  // 2. Package with Microsoft's own packer (relative readme pictures become GitHub links).
+  // 2. Package with Microsoft's own packer (relative readme pictures become GitHub links to vscode_button/).
+  const pics = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/raw/HEAD/vscode_button/';
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   const vsix = path.join(root, 'dist', `${ns}.${pkg.name}-${pkg.version}.vsix`);
-  const p = run(['@vscode/vsce', 'package', '--no-dependencies', '--allow-missing-repository', '-o', vsix], { cwd: work });
+  const p = run(['@vscode/vsce', 'package', '--no-dependencies', '--allow-missing-repository', '--baseImagesUrl', pics, '-o', vsix], { cwd: work });
   if (p.code !== 0 || !fs.existsSync(vsix)) { console.log(p.out); console.log('Packaging failed.'); process.exit(1); }
   console.log('Packaged: ' + vsix);
   if (packageOnly) process.exit(0);

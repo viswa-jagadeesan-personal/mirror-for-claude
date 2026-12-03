@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- The store pictures of the editor add-on (vscode_button/images/*.png).
+     One card per ?c=<name>; node selftest/make_store_images.js saves them all. -->
+<html><head><meta charset="utf-8"><title>Store cards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #141414; overflow: hidden; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: #f3f1ee; }
+  .card { position: relative; overflow: hidden; display: none;
+    background: radial-gradient(900px 500px at 85% 20%, rgba(217,119,87,.28), transparent 60%),
+                radial-gradient(700px 400px at 0% 100%, rgba(217,119,87,.10), transparent 60%),
+                linear-gradient(#1b1a19, #121212); }
+  .card.on { display: block; }
+  .grid { position: absolute; inset: 0; opacity: .35;
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+    background-size: 40px 40px; }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 28px; }
+  .brand img { width: 52px; height: 52px; border-radius: 12px; }
+  .beta { background: #D97757; color: #1b1a19; font-size: 15px; font-weight: 800; padding: 3px 9px; border-radius: 6px; letter-spacing: .06em; }
+  h1 { font-size: 54px; line-height: 1.04; font-weight: 800; letter-spacing: -.02em; }
+  h2 { font-size: 42px; line-height: 1.08; font-weight: 800; letter-spacing: -.015em; }
+  .hot { color: #E8906F; }
+  p.sub { font-size: 23px; line-height: 1.45; color: #c9c4be; }
+  p.sub b { color: #fff; }
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip { border: 1px solid #3a3836; background: #232120; border-radius: 999px; padding: 8px 16px; font-size: 18px; color: #e7e2dc; }
+  .tag { display: inline-block; font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #E8906F; margin-bottom: 14px; }
+  .shot { position: absolute; border-radius: 14px; border: 1px solid #3b3936; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.04); }
+  .phone { position: absolute; border-radius: 46px; padding: 14px; background: #0b0b0b; border: 2px solid #4a4744;
+    box-shadow: 0 40px 90px rgba(0,0,0,.7), inset 0 0 0 2px #222; }
+  .phone img { display: block; width: 100%; border-radius: 34px; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(60px); background: rgba(217,119,87,.35); }
+  .left { position: absolute; left: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+
+  /* Feature cards */
+  .feat .left { width: 540px; }
+  .feat p.sub { font-size: 21px; }
+  ul.ticks { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 20px; color: #ddd7d0; }
+  ul.ticks li::before { content: "✓"; color: #6fcf8f; font-weight: 800; margin-right: 10px; }
+
+  /* Smart helpers */
+  .tiles { position: absolute; right: 56px; top: 100px; display: grid; grid-template-columns: repeat(2, 250px); gap: 16px; }
+  .tile { background: #222120; border: 1px solid #383532; border-radius: 16px; padding: 18px 18px 16px; }
+  .tile .ic { font-size: 30px; }
+  .tile b { display: block; font-size: 20px; margin: 8px 0 4px; }
+  .tile span { font-size: 15.5px; color: #b9b3ac; line-height: 1.35; }
+
+  /* Status bar */
+  .vs { position: absolute; left: 64px; right: 64px; bottom: 70px; height: 300px; border-radius: 14px; overflow: hidden; border: 1px solid #333; background: #1e1e1e; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .vs .title { height: 34px; background: #2b2b2b; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 13px; color: #aaa; }
+  .vs .title i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .vs .code { padding: 18px 26px; font: 16px/1.7 Consolas, monospace; color: #9cdcfe; }
+  .vs .code .k { color: #c586c0; } .vs .code .s { color: #ce9178; } .vs .code .c { color: #6a9955; } .vs .code .f { color: #dcdcaa; }
+  .vs .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: #181818; border-top: 1px solid #2b2b2b; display: flex; align-items: center; font-size: 14px; color: #ccc; }
+  .vs .bar span { padding: 0 12px; height: 100%; display: flex; align-items: center; gap: 6px; }
+  .vs .bar .rem { background: #16825d; color: #fff; }
+  .vs .bar .mirror { margin-left: auto; background: #D97757; color: #1b1a19; font-weight: 800; padding: 0 16px; box-shadow: 0 0 0 3px rgba(217,119,87,.45), 0 0 34px rgba(217,119,87,.9); }
+  .pointer { position: absolute; right: 400px; bottom: 116px; text-align: right; font-size: 26px; font-weight: 800; color: #E8906F; }
+  .pointer svg { display: block; margin: 6px 0 0 auto; }
+
+  /* Steps */
+  .steps { position: absolute; left: 64px; right: 64px; top: 150px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+  .step { background: #201f1e; border: 1px solid #3a3734; border-radius: 20px; padding: 28px 26px; position: relative; }
+  .step .n { width: 54px; height: 54px; border-radius: 50%; background: #D97757; color: #1b1a19; font-size: 28px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  .step b { display: block; font-size: 27px; margin: 18px 0 8px; }
+  .step span { font-size: 18px; color: #bdb7b0; line-height: 1.45; }
+  .step code { font: 16px Consolas, monospace; background: #111; border: 1px solid #333; padding: 2px 7px; border-radius: 6px; color: #f0c2ad; }
+</style></head>
+<body>
+
+<!-- 1280 x 640: the big picture at the top of the page -->
+<section class="card" id="hero" style="width:1280px;height:640px">
+  <div class="grid"></div>
+  <div class="left" style="width:590px">
+    <div class="brand"><img src="../web_assets/logo-256.png" alt=""> Mirror for Claude <span class="beta">BETA</span></div>
+    <h1>See Claude Code work.<br><span class="hot">Answer from anywhere.</span></h1>
+    <p class="sub">Every chat live in a mini window, your browser or your phone. <b>Allow, Deny</b> and answer Claude's questions without switching windows.</p>
+    <div class="chips"><span class="chip">VS Code</span><span class="chip">Cursor</span><span class="chip">Windsurf</span><span class="chip">Terminal</span><span class="chip">Phone</span></div>
+  </div>
+  <div class="glow" style="width:420px;height:420px;right:120px;top:120px"></div>
+  <img class="shot" src="../docs/player-dark.png" style="right:300px;top:96px;width:300px;transform:rotate(-4deg)">
+  <div class="phone" style="right:60px;top:40px;width:285px;transform:rotate(3deg)"><img src="../docs/marketing/phone-allow.png"></div>
+</section>
+
+<!-- 1280 x 560 feature cards -->
+<section class="card feat" id="live" style="width:1280px;height:560px">
+  <div class="grid"></div>
+  <div class="left">
+    <span class="tag">Every chat, live</span>
+    <h2>All your Claude chats.<br><span class="hot">One small window.</span></h2>
+    <p class="sub">Most urgent first, each with a tag: <b>Approval, Processing, Done, Waiting</b>. Every step with its command and output, as it happens.</p>
+    <ul class="ticks"><li>Always on top, never in the way</li><li>Weekly usage bar and cost of the task</li><li>Chime and alert when Claude finishes</li></ul>
+  </div>
+  <div class="glow" style="width:380px;height:380px;right:180px;top:90px"></div>
+  <img class="shot" src="../docs/player-light.png" style="right:330px;top:70px;width:290px;transform:rotate(-3deg);opacity:.9">
+  <img class="shot" src="../docs/player-dark.png" style="right:80px;top:40px;width:300px">
+</section>
+
+<section class="card feat" id="approve" style="width:1280px;height:560px">
+  <div class="grid"></div>
+  <div class="left">
+    <span class="tag">Allow or Deny</span>
+    <h2>Claude asks.<br><span class="hot">One key answers.</span></h2>
+    <p class="sub">Approve commands and answer Claude's questions right in the player: <b>A</b> allow, <b>D</b> deny, <b>1-9</b> pick an answer.</p>
+    <ul class="ticks"><li>Risky steps in red, with the reason</li><li>Danger guard for force-push, rm -rf, .env</li><li>Your editor still asks: first answer wins</li></ul>
+  </div>
+  <div class="glow" style="width:420px;height:420px;right:120px;top:80px;background:rgba(220,80,70,.3)"></div>
+  <img class="shot" src="../docs/marketing/player-allow.png" style="right:110px;top:20px;width:320px">
+</section>
+
+<section class="card feat" id="phone" style="width:1280px;height:560px">
+  <div class="grid"></div>
+  <div class="left">
+    <span class="tag">On your phone</span>
+    <h2>Step away.<br><span class="hot">Claude still reaches you.</span></h2>
+    <p class="sub">Scan a QR code and the player opens on your phone over Wi-Fi. Or get <b>Allow / Deny buttons as notifications</b>: a tap answers Claude.</p>
+    <ul class="ticks"><li>Request on the phone in under 2 seconds</li><li>Alerts to phone, Slack, Discord or Teams</li><li>Quiet hours when you sleep</li></ul>
+  </div>
+  <div class="glow" style="width:380px;height:380px;right:170px;top:100px"></div>
+  <div class="phone" style="right:400px;top:70px;width:250px;transform:rotate(-5deg);opacity:.85"><img src="../docs/player-phone.png"></div>
+  <div class="phone" style="right:90px;top:30px;width:270px;transform:rotate(3deg)"><img src="../docs/marketing/phone-allow.png"></div>
+</section>
+
+<section class="card feat" id="smart" style="width:1280px;height:560px">
+  <div class="grid"></div>
+  <div class="left" style="width:500px">
+    <span class="tag">Smart helpers</span>
+    <h2>More than a mirror.<br><span class="hot">A safety net.</span></h2>
+    <p class="sub">Built-in helpers that catch mistakes before they cost you, and save time when they don't.</p>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="ic">↩️</div><b>Undo a task</b><span>Snapshots each time you send a message. Put files back in one click.</span></div>
+    <div class="tile"><div class="ic">🔐</div><b>Secret alarm</b><span>Stops a step that commits a password, token or .env file.</span></div>
+    <div class="tile"><div class="ic">💰</div><b>Spending caps</b><span>Warned at 80% of your weekly, daily or 5-hour use.</span></div>
+    <div class="tile"><div class="ic">⏰</div><b>Send later</b><span>Queue a message for when a chat finishes, or at a time.</span></div>
+  </div>
+</section>
+
+<!-- 1280 x 520: the Mirror button in the status bar -->
+<section class="card" id="button" style="width:1280px;height:520px">
+  <div class="grid"></div>
+  <div style="position:absolute;left:64px;top:44px">
+    <span class="tag">One button</span>
+    <h2>Click <span class="hot">Mirror</span> in the status bar. That's it.</h2>
+  </div>
+  <div class="vs">
+    <div class="title"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>&nbsp;&nbsp;settings.ts — my-site — Visual Studio Code</div>
+    <div class="code">
+      <div><span class="c">// Claude is working on the dark mode…</span></div>
+      <div><span class="k">export function</span> <span class="f">applyTheme</span>(name) {</div>
+      <div>&nbsp;&nbsp;document.body.dataset.theme = name ?? <span class="s">'dark'</span>;</div>
+      <div>}</div>
+    </div>
+    <div class="bar"><span class="rem">⇆</span><span>⎇ main</span><span>⊗ 0 ⚠ 0</span><span class="mirror">⧓ Mirror</span><span>Ln 3, Col 12</span><span>UTF-8</span><span>TypeScript</span></div>
+  </div>
+  <div class="pointer">opens in milliseconds
+    <svg width="90" height="70" viewBox="0 0 90 70"><path d="M10 6 C 60 6, 78 28, 74 60" stroke="#E8906F" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M62 48 L74 64 L86 48" stroke="#E8906F" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+</section>
+
+<!-- 1280 x 480: three steps -->
+<section class="card" id="steps" style="width:1280px;height:440px">
+  <div class="grid"></div>
+  <div style="position:absolute;left:64px;top:46px">
+    <span class="tag">Set up in a minute</span>
+    <h2>Three steps. <span class="hot">Zero dependencies.</span></h2>
+  </div>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><b>Install the add-on</b><span>From the Extensions view. It adds the <b style="display:inline;font-size:inherit;margin:0">Mirror</b> button.</span></div>
+    <div class="step"><div class="n">2</div><b>Run the installer once</b><span>Double-click <code>Install.cmd</code> or run <code>node setup.js</code>. Only Node.js 18+ needed.</span></div>
+    <div class="step"><div class="n">3</div><b>Click Mirror</b><span>Watch every chat live, approve steps, answer questions, on your desk or your phone.</span></div>
+  </div>
+</section>
+
+<script>
+  const c = new URLSearchParams(location.search).get('c') || 'hero';
+  document.getElementById(c).classList.add('on');
+</script>
+</body></html>

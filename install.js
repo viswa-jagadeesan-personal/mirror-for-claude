@@ -161,7 +161,13 @@ function zip(entries) {
   return Buffer.concat([...parts, ...central, end]);
 }
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function addonFiles() { return fs.readdirSync(addonDir).filter((n) => /\.(js|json|ps1|md|png)$/i.test(n)); }
+// The add-on's own files, and its readme pictures in images/ (the Details page).
+function addonFiles() {
+  const own = fs.readdirSync(addonDir).filter((n) => /\.(js|json|ps1|md|png)$/i.test(n));
+  const pics = path.join(addonDir, 'images');
+  const extra = fs.existsSync(pics) ? fs.readdirSync(pics).filter((n) => /\.(png|gif)$/i.test(n)).map((n) => `images/${n}`) : [];
+  return own.concat(extra);
+}
 function buildVsix() {
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
@@ -187,10 +193,11 @@ function buildVsix() {
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
 ${addon.icon ? `    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${xml(addon.icon)}" Addressable="true" />
+` : ''}${fs.existsSync(path.join(addonDir, 'README.md')) ? `    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
 ` : ''}  </Assets>
 </PackageManifest>
 `;
-  const types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".vsixmanifest" ContentType="text/xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".ps1" ContentType="text/plain"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".png" ContentType="image/png"/></Types>\n';
+  const types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".vsixmanifest" ContentType="text/xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".ps1" ContentType="text/plain"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".png" ContentType="image/png"/><Default Extension=".gif" ContentType="image/gif"/></Types>\n';
   const entries = [{ name: '[Content_Types].xml', data: types }, { name: 'extension.vsixmanifest', data: manifest }];
   for (const n of addonFiles()) entries.push({ name: `extension/${n}`, data: fs.readFileSync(path.join(addonDir, n)) });
   const out = path.join(folder, 'dist', `${addon.name}-${addon.version}.vsix`);

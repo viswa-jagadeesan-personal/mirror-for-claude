@@ -23,6 +23,8 @@
   --chip: #4A4A4A; --send: #865A51; --focus: #007FD4; --track: #3C3C3C; --usage: #D97757; --listedge: #3A3A3A;
   /* Claude's panel (VS Code 2.1.335, Dark+): input border, disabled grey, inline code, code block, mode colours */
   --inborder: #454545; --disabled: #797979; --icode: #D7BA7D; --icodebg: #3B3B3C; --codeblock: #1A1A1B; --clay: #C6613F; --ivory: #FAF9F5; --onfailed: #1E1E1E; --boxhint: #A8A8A8;
+  /* lines added / removed (gitDecoration added / deleted; removed mixed 60 % with the text colour, as the panel) */
+  --diffadd: #81B88B; --diffdel: #C98074; --diffdel0: #C74E39;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="contrast"]):not([data-theme="colorblind"]) {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
@@ -33,6 +35,7 @@
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
   --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
   --inborder: #D4D4D4; --disabled: #6E6E6E; --icode: #A31515; --icodebg: #E2E2E2; --codeblock: #E8E8E8; --onfailed: #FFFFFF; --boxhint: #616161;
+  --diffadd: #587C0C; --diffdel: #74100F; --diffdel0: #AD0707;
 } }
 :root[data-theme="light"] {
   --bg: #F3F3F3; --bar: #E8E8E8; --list: #EDEDED; --pick: #E4E6F1; --box: #FFFFFF; --edge: #D4D4D4; --code: #F7F7F7; --out: #EDEDED;
@@ -43,6 +46,7 @@
   --pill-working: #F6E1DA; --pill-approval: #F5EBCF; --pill-done: #DCEFE2; --pill-compacting: #ECE2F6; --pill-waiting: #DCEAF6; --pill-idle: #E6E6E6;
   --green: #146B2E; --link: #0B6BB5; --chip: #E2E2E2; --send: #B9735F; --track: #DDDDDD; --listedge: #D4D4D4;
   --inborder: #D4D4D4; --disabled: #6E6E6E; --icode: #A31515; --icodebg: #E2E2E2; --codeblock: #E8E8E8; --onfailed: #FFFFFF; --boxhint: #616161;
+  --diffadd: #587C0C; --diffdel: #74100F; --diffdel0: #AD0707;
 }
 /* Colour-blind safe (Phase 7): the dark theme with blue for done and orange for failed, never green against red. Every state also has its word and sign. */
 :root[data-theme="colorblind"] { --done: #6CB6FF; --pill-done: #23384F; --failed: #FFB347; --pill-failed: #4A3820; --working: #E8C07D; --approval: #F2E14E; }
@@ -190,6 +194,49 @@ pre, code, .io, .what, .diff, .mono { direction: ltr; text-align: left; unicode-
 .acts { display: flex; align-items: center; gap: 2px; height: 16px; position: relative; z-index: 3; }   /* above the pinned prompt while a turn scrolls away under it */
 .copyr { width: 20px; height: 20px; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 @media (hover: hover) { .copyr:hover { color: var(--text); background: var(--bar); } }
+/* Bookmark response (.bookmarkButton): beside Copy response, seen on the reply's hover; a filled one always */
+.bmk { opacity: 0; } .bmk.on { opacity: 1; } .bmk svg { width: 14px; height: 14px; }
+@media (hover: hover) { .item:hover .bmk, .bmk:focus-visible { opacity: 1; } }
+@media (hover: none) { .bmk { opacity: .7; } .bmk.on { opacity: 1; } }
+/* Message actions (round arrow) at the top right of a message of yours (.container, .actionButton): 20 px circle,
+   .5 px grey edge, shown at .7 while the message is hovered, whole on its own hover */
+.umc { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.ract { position: absolute; z-index: 10; top: -10px; right: -10px; width: 20px; height: 20px; padding: 3px; border-radius: 14px; border: .5px solid var(--dim); background: var(--code); color: var(--dim); cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s ease-in-out, background-color .15s; }
+.ract svg { transform: scale(.9); width: 14px; height: 14px; }
+.umc:hover .ract { opacity: .7; } .ract:hover, .ract:focus-visible, .ract[aria-expanded="true"] { opacity: 1; color: var(--text); }
+.ract:active { transform: scale(.95); }
+@media (hover: none) { .ract { opacity: .7; } }
+/* The panel's header, right side (VS Code 2.1.335): lines added / removed, Bookmarks, Session history, New session.
+   Ghost buttons 20 px icons with 4 px around, 4 px apart; the counter in the editor font at .85em. */
+.vsh { display: inline-flex; align-items: center; gap: 4px; flex: none; margin: -5px 0; }
+.vsh .gh { width: 28px; height: 28px; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.vsh .gh svg { width: 20px; height: 20px; display: block; }
+.vsh .gh[aria-expanded="true"] { color: var(--text); }
+@media (hover: hover) { .vsh .gh:hover { background: var(--pick); color: var(--text); } }
+.vsh .gh:focus-visible, .vsh .rev:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.vsh .rev { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; flex: none; }
+@media (hover: hover) { .vsh .rev:hover { background: var(--pick); } }
+.vsh .rev[hidden] { display: none; }
+.vsh .ds { display: flex; align-items: center; gap: 3px; font-size: .85em; font-family: Consolas, 'Courier New', monospace; }
+.vsh .ins { color: var(--diffadd); } .vsh .del { color: var(--diffdel); }
+@media (max-width: 360px) { .vsh .rev { display: none; } }
+@media (max-width: 400px) { .vsh #bBook, .vsh #bHist { display: none; } }
+body.tiny .vsh .rev, body.tiny .vsh #bBook, body.tiny .vsh #bHist { display: none; }
+/* Bookmarks (the panel's Bookmarks list): a row = first words + time; the picked one shown whole below */
+.bml { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.bml button { width: 100%; display: flex; gap: 8px; align-items: baseline; text-align: left; background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 6px 8px; cursor: pointer; min-height: 28px; }
+.bml button[aria-current="true"] { background: var(--pick); }
+@media (hover: hover) { .bml button:hover { background: var(--pick); } }
+.bml .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bml .tm { flex: none; color: var(--dim); font-size: .85em; }
+.bmr { border-top: 1px solid var(--edge); margin-top: 8px; padding-top: 8px; }
+.bmr .acts2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.bmr .lnk { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 4px 0; }
+/* Rewind code (the panel's rewind box): summary with red / green line counts, the files, the warning */
+.rwd .sum b.del { color: var(--diffdel0); font-weight: normal; } .rwd .sum b.add { color: var(--diffadd); font-weight: normal; }
+.rwd ul { max-height: 200px; overflow-y: auto; margin: 0 0 0 6px; padding: 0 0 0 16px; }
+.rwd li { font-family: Consolas, 'Courier New', monospace; color: var(--dim); word-break: break-all; padding: 2px 0; }
+.rwd .warn { color: var(--dim); opacity: .8; margin: 12px 0 0; }
 /* Reply text as the panel's markdown (.root): browser sizes for headings and lists */
 .reply { font-size: 13px; line-height: normal; color: var(--text); word-wrap: break-word; overflow-wrap: break-word; min-width: 0; }
 .reply p { white-space: pre-wrap; margin: .1em 0 .2em; }
@@ -438,7 +485,12 @@ body.tiny #tinyline { display: block; } body.tiny header .name, body.tiny header
   <span class="grow"></span>
   <span id="tinyline"></span>
   <span id="conn" title="Connected"></span>
-  <button class="icon" id="bNew" title="New chat in this project (+)" aria-label="New chat"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1.5V10.5M1.5 6H10.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+  <span class="vsh">
+  <button class="rev" id="bDiff" type="button" hidden><span class="ds"><span class="ins" id="diffIns"></span><span class="del" id="diffDel"></span><span id="diffFiles"></span></span></button>
+  <button class="gh" id="bBook" type="button" title="Bookmarks" aria-label="Bookmarks" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z"/></svg></button>
+  <button class="gh" id="bHist" type="button" title="Session history" aria-label="Session history"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5C14.1421 2.5 17.5 5.85786 17.5 10C17.5 14.1421 14.1421 17.5 10 17.5C5.85786 17.5 2.5 14.1421 2.5 10C2.5 5.85786 5.85786 2.5 10 2.5ZM10 3.5C6.41015 3.5 3.5 6.41015 3.5 10C3.5 13.5899 6.41015 16.5 10 16.5C13.5899 16.5 16.5 13.5899 16.5 10C16.5 6.41015 13.5899 3.5 10 3.5ZM10 5C10.2761 5 10.5 5.22386 10.5 5.5V9.66895L13.6973 11.04L13.7852 11.0898C13.9763 11.2224 14.0552 11.4751 13.96 11.6973C13.8647 11.9193 13.6272 12.0372 13.3994 11.9902L13.3027 11.96L9.80273 10.46C9.61896 10.3811 9.5 10.2 9.5 10V5.5C9.5 5.22386 9.72386 5 10 5Z" fill="currentColor"/></svg></button>
+  <button class="gh" id="bNew" type="button" title="New chat in this project (+)" aria-label="New chat"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5C14.1421 2.5 17.5 5.85786 17.5 10C17.5 14.1421 14.1421 17.5 10 17.5H3C2.79779 17.5 2.61549 17.3782 2.53809 17.1914C2.4607 17.0046 2.50349 16.7895 2.64648 16.6465L4.35547 14.9365C3.20124 13.6175 2.5 11.8906 2.5 10C2.5 5.85786 5.85786 2.5 10 2.5ZM10 3.5C6.41015 3.5 3.5 6.41015 3.5 10C3.5 11.7952 4.22659 13.4199 5.40332 14.5967L5.46582 14.6729C5.52017 14.7544 5.5498 14.8508 5.5498 14.9502C5.5498 15.0828 5.49709 15.2099 5.40332 15.3037L4.20703 16.5H10C13.5899 16.5 16.5 13.5899 16.5 10C16.5 6.41015 13.5899 3.5 10 3.5ZM10 7C10.2761 7 10.5 7.22386 10.5 7.5V9.5H12.5C12.7761 9.5 13 9.72386 13 10C13 10.2761 12.7761 10.5 12.5 10.5H10.5V12.5C10.5 12.7761 10.2761 13 10 13C9.72386 13 9.5 12.7761 9.5 12.5V10.5H7.5C7.22386 10.5 7 10.2761 7 10C7 9.72386 7.22386 9.5 7.5 9.5H9.5V7.5C9.5 7.22386 9.72386 7 10 7Z" fill="currentColor"/></svg></button>
+  </span>
   <button class="icon" id="bList" title="Chat list (L)" aria-label="Chat list" aria-pressed="true">▤</button>
   <button class="icon" id="bMenu" title="Smart menu: hand-off note, search, export, weekly report, undo" aria-label="Smart menu">☰</button>
   <button class="icon gear" id="bGear" title="Sound and theme (S, T)" aria-label="Settings: sound, theme, text size"><img class="ring" src="{{asset:gear_ring.png}}" alt=""><img class="hole" src="{{asset:gear_hole.svg}}" alt=""></button>
@@ -694,7 +746,7 @@ function drawConv() {
   const mine = S.chats.find((c) => c.path === S.followed);
   const el = $('conv');
   const working = mine && (mine.state === 'working' || mine.state === 'compacting');
-  const k = JSON.stringify([S.followed, S.items, working, !!(S.plain && S.plain.expert), LANG]);
+  const k = JSON.stringify([S.followed, S.items, working, !!(S.plain && S.plain.expert), LANG, S.marked || []]);
   if (k === convKey) return;
   convKey = k;
   // A new chat started here (+): empty until its first message; that message opens it in VS Code.
@@ -726,12 +778,12 @@ function drawConv() {
         }
         prevDay = day;
       }
-      turn = '<div class="pin">' + (it.time ? '<div class="when">' + esc(clock(it.time)) + '</div>' : '') + '<div class="user">' + esc(it.text) + '</div></div>';
+      turn = '<div class="pin">' + (it.time ? '<div class="when">' + esc(clock(it.time)) + '</div>' : '') + '<div class="umc">' + (it.time && typeof RWSVG !== 'undefined' ? '<button class="ract" data-rewind="' + i + '" title="' + esc(t('Message actions')) + '" aria-label="' + esc(t('Message actions')) + '" aria-expanded="false">' + RWSVG + '</button>' : '') + '<div class="user">' + esc(it.text) + '</div></div></div>';
     }
     else if (it.kind === 'claude') {
       const stamp = it.time ? '<span class="stamp">' + esc(clock(it.time)) + '</span>' : '';
-      const copy = lastReply.has(i) ? '<div class="acts"><button class="copyr" data-copyreply="' + i + '" title="' + esc(t('Copy response')) + '" aria-label="' + esc(t('Copy response')) + '">' + COPYSVG + '</button></div>' : '';
-      tl += row('<span class="dot think"></span>', stamp + '<div class="reply">' + markdown(it.text) + '</div>' + copy, it.time ? 'stamped' : '');
+      const copy = lastReply.has(i) ? '<div class="acts"><button class="copyr" data-copyreply="' + i + '" title="' + esc(t('Copy response')) + '" aria-label="' + esc(t('Copy response')) + '">' + COPYSVG + '</button>' + (typeof bookmarkButton === 'function' ? bookmarkButton(it, i) : '') + '</div>' : '';
+      tl += row('<span class="dot think"></span>', stamp + '<div class="reply"' + (it.mid ? ' data-mid="' + esc(it.mid) + '"' : '') + '>' + markdown(it.text) + '</div>' + copy, it.time ? 'stamped' : '');
     }
     else if (it.interrupt) { closeTl(); turn += '<div class="intr">' + esc(t(it.text)) + '</div>'; }
     else if (it.kind === 'thought') tl += row('<span class="dot think"></span>', '<div class="thought">' + esc(it.ms == null ? t('Thinking') : t('Thought for {n}s').replace('{n}', Math.max(1, Math.round(it.ms / 1000)))) + '</div>');

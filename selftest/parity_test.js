@@ -52,9 +52,13 @@ const REACH = String(async function reach(cat, view) {
   const menuHas = (id) => !!document.querySelector('.menu [data-menu="' + id + '"]');
   const out = {};
   // The bars as in the design: top bar = chat list, Smart menu, settings, tiny, close; nothing extra,
-  // plus the + New chat the user asked for on 2026-11-13 (first, before the chat list).
+  // plus the + New chat the user asked for on 2026-11-13 (first, before the chat list), and before it
+  // the right side of the header of Claude's panel (VS Code 2.1.335, user's request 2026-12-03): the
+  // lines added / removed (only when the chat changed files; hidden at 360 px and less, as VS Code),
+  // Bookmarks and Session history (wider than 400 px; on a phone they are in the Smart menu).
   const barNow = [...document.querySelectorAll('header button')].filter(vis).map((b) => b.dataset.act || b.id).join(' ');
-  out.__bar = view === 'tiny' || barNow === 'newChat chats smart settings tiny close' ? 'ok' : '';
+  const vsh = innerWidth > 400 ? 'bBook bHist ' : '';
+  out.__bar = view === 'tiny' || barNow === vsh + 'newChat chats smart settings tiny close' || (innerWidth > 360 && barNow === 'bDiff ' + vsh + 'newChat chats smart settings tiny close') ? 'ok' : '';
   out.__barIs = barNow;
   const boxNow = [...document.querySelectorAll('#send .bottom button, #send .bottom [role=button], #send .top button')].filter(vis).map((b) => b.dataset.act || b.id);
   out.__box = view === 'tiny' || boxNow.every((x) => ['attach', 'slash', 'model', 'mode', 'mic', 'send', 'stop', 'bCtx'].includes(x)) ? 'ok' : '';

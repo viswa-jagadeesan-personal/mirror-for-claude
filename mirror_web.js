@@ -34,6 +34,7 @@ const autocontinue = require('./autocontinue.js');
 const notify = require('./notify.js');
 const outbox = require('./outbox.js');
 const { recent, fullOutput } = require('./record_view.js');
+const bookmarks = require('./bookmarks.js');
 const { recentCodex } = require('./agents_codex.js');
 const smart = require('./smart.js');
 const tunnel = require('./tunnel.js');
@@ -132,9 +133,11 @@ function state() {
   return {
     chats: chats.map((c) => {
       const now = asking(c) && c.state !== 'approval';
-      return { past: !!c.past, path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [] };
+      return { past: !!c.past, path: c.path, id: c.id, title: c.title, project: c.project, cwd: c.cwd, state: now ? 'approval' : c.state, tag: now ? 'Approval' : c.tag, activity: now ? (permission ? `Allow? ${permission.words || permission.tool}` : 'Claude asks you a question') : c.activity, changed: c.changed, entrypoint: c.entrypoint, agent: c.agent || 'claude', helpers: c.helpers || [], diff: c.diff || null };
     }),
     followed: mine ? mine.path : '', pinned, items,
+    // Replies of the followed chat that carry a bookmark (message ids; the same list as VS Code's).
+    marked: mine && mine.agent !== 'codex' ? (() => { try { return [...bookmarks.marked(mine.id, mine.path)]; } catch { return []; } })() : [],
     fresh: fresh ? { project: fresh.project, cwd: fresh.cwd } : null,
     permission: permission ? { id: permission.id, tool: permission.tool, words: permission.words, input: permission.input, canAlways: !!permission.canAlways, cwd: permission.cwd, danger: permission.danger || [], secrets: permission.secrets || [] } : null,
     question: question && question.input ? { id: question.id, questions: question.input.questions || [] } : null,
@@ -333,6 +336,17 @@ async function smartAction(data) {
       case 'changes': { const list = !data.id && chat && chat.cwd ? await run('snapshots', chat.cwd) : []; const id = String(data.id || (list[0] && list[0].id) || ''); if (!id) return { ok: false, error: 'No snapshot yet for this project. One is saved each time you send Claude a message in a git project.' }; return { ok: true, changes: await run('changes', id) }; }
       case 'keepFile': return smart.keepFile(String(data.id || ''), String(data.file || ''));
       case 'undoFile': { const r = await run('putBack', String(data.id || ''), String(data.file || '')); note(`put back ${data.file}: ${JSON.stringify(r)}`); return r; }
+      // The round arrow beside a message of yours (as Claude's panel): what "Rewind code to here"
+      // would do, then (after the page asked) the files put back to that message's snapshot.
+      case 'rewindPreview': return chat && chat.cwd ? await run('rewindPreview', chat.cwd, chat.id, String(data.time || '')) : { ok: false, error: 'No project for this chat.' };
+      case 'undoRewind': { const p = chat && chat.cwd ? await run('rewindPreview', chat.cwd, chat.id, String(data.time || '')) : null; if (!p || !p.ok || p.id !== String(data.id || '')) return { ok: false, error: (p && p.error) || 'That checkpoint changed. Try again.' }; const r = await run('undo', p.id); note(`rewind to ${data.time}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
+      // Bookmarked replies: the same list as Claude's panel in VS Code (bookmarks.js).
+      case 'bookmark': { if (!chat) return { ok: false, error: 'No chat.' }; const r = bookmarks.set(chat.id, String(data.uuid || ''), data.on === undefined ? undefined : !!data.on, String(data.time || '')); note(`bookmark ${data.uuid}: ${r.on ? 'on' : 'off'}`); return { ok: true, on: r.on }; }
+      case 'bookmarks': {
+        if (!chat) return { ok: true, list: [] };
+        const list = bookmarks.list(chat.id); const words = bookmarks.texts(chat.path, list.map((b) => b.uuid));
+        return { ok: true, list: list.map((b) => ({ uuid: b.uuid, mid: bookmarks.midOf(chat.path, b.uuid), at: b.writtenAt || b.addedAt, text: words[b.uuid], first: words[b.uuid] === null ? null : bookmarks.firstLine(words[b.uuid]) })) };
+      }
       default: return { ok: false, error: 'Unknown action.' };
     }
   } catch (e) { return { ok: false, error: e.message }; }
@@ -610,7 +624,7 @@ async function main() {
     try { return fs.readFileSync(path.join(__dirname, 'mirror_web_plain.js'), 'utf8').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   }).replace('{{palettejs}}', () => {
     // Ctrl+K command palette: the shared finder (palette.js) and the page's box.
-    try { return ['palette.js', 'mirror_web_palette.js', 'timeline.js', 'mirror_web_timeline.js', 'mirror_web_words.js', 'mirror_web_send.js', 'mirror_web_chats.js', 'mirror_web_devices.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
+    try { return ['palette.js', 'mirror_web_palette.js', 'timeline.js', 'mirror_web_timeline.js', 'mirror_web_words.js', 'mirror_web_send.js', 'mirror_web_chats.js', 'mirror_web_devices.js', 'mirror_web_header.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'); } catch { return ''; }
   });
   // games.html with the same words and logo as the page; built again only when it changes.
   // Speed (2026-11-09): only ONE language, and only the words the games use (all 9 languages made

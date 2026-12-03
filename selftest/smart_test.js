@@ -387,8 +387,22 @@ const writeRecord = (name, entries, folder) => { const dir = path.join(projects,
   out = await waiting;
   check('permission request: still answered from the player', /deny/.test(out), out);
 
+  // ============================================================ worker threads
+  // The browser player runs exports in a worker thread, whose process.env is a case-sensitive copy:
+  // 'ProgramFiles' was missed there, Chrome not found and no PDF made (2026-12-03).
+  {
+    const { Worker } = require('worker_threads');
+    const env = { ...process.env }; delete env.MIRROR_BROWSER;
+    const code = `const s = require(${JSON.stringify(path.join(root, 'smart.js'))}); require('worker_threads').parentPort.postMessage(s.findBrowser());`;
+    const inThread = await new Promise((done) => { const w = new Worker(code, { eval: true, env }); w.once('message', done); w.once('error', (e) => done('error ' + e.message)); });
+    const saved = process.env.MIRROR_BROWSER; delete process.env.MIRROR_BROWSER;
+    const inMain = smart.findBrowser();
+    if (saved !== undefined) process.env.MIRROR_BROWSER = saved;
+    check('worker thread: finds the same browser as the main thread (exports need it)', inThread === inMain, `${inThread} / ${inMain}`);
+  }
+
   // ============================================================ command line
-  const cli = spawnSync(process.execPath, [path.join(root, 'smart.js'), 'danger', 'Bash', JSON.stringify({ command: 'git push -f' })], { encoding: 'utf8', env: process.env });
+  const cli =spawnSync(process.execPath, [path.join(root, 'smart.js'), 'danger', 'Bash', JSON.stringify({ command: 'git push -f' })], { encoding: 'utf8', env: process.env });
   check('command line: danger', /force-push/.test(cli.stdout), cli.stdout);
   const bad = spawnSync(process.execPath, [path.join(root, 'smart.js'), 'undo', 'nope'], { encoding: 'utf8', env: process.env });
   check('command line: a wrong snapshot gives an error, not a crash', bad.status === 1 && /not found/.test(bad.stdout), bad.stdout + bad.stderr);

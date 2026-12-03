@@ -147,6 +147,14 @@ $welcomeOpen = {
     $w.Add_MouseLeftButtonDown({ param($s, $e) try { $s.DragMove() } catch { } })
     # Over the player, centred on it.
     $w.Left = $window.Left + [Math]::Max(0, ($window.ActualWidth - 360) / 2); $w.Top = $window.Top + 60
+    # Kept on the screen: a player low in the corner used to push the card under the taskbar
+    # (each card has its own height, so this runs whenever the size changes).
+    $w.Add_SizeChanged({ param($s, $e)
+        $area = [System.Windows.SystemParameters]::WorkArea
+        if ($s.Top + $s.ActualHeight -gt $area.Bottom) { $s.Top = [Math]::Max($area.Top, $area.Bottom - $s.ActualHeight - 8) }
+        if ($s.Left + $s.ActualWidth -gt $area.Right) { $s.Left = [Math]::Max($area.Left, $area.Right - $s.ActualWidth - 8) }
+        if ($s.Left -lt $area.Left) { $s.Left = $area.Left }
+    })
     if ($featThemes -and $featThemes["$($script:featCfg.theme)"]) { try { & $featPaint $w $featThemes["$($script:featCfg.theme)"] } catch { } }
     & $welcomeDraw
     $w.Show()

@@ -573,12 +573,20 @@ $phaseNow = {
 $script:phaseCompact = $false; $script:phaseFull = $null; $script:phaseDot = $null
 $phaseProbe = New-Object System.Windows.Controls.TextBlock
 $phaseFit = {
-    if (-not $script:phaseFull -or -not $phaseHolder.Content) { return }
+    if (-not $script:phaseFull -or -not $phaseHolder.Content) {
+        # No tag: nothing to make room for, so the + and BETA come back (a narrow window may have hidden them).
+        if ($chatsNewBtn -and "$($chatsNewBtn.Visibility)" -ne 'Visible') { $chatsNewBtn.Visibility = 'Visible' }
+        if ($script:betaTag -and "$($script:betaTag.Visibility)" -ne 'Visible') { $script:betaTag.Visibility = 'Visible' }
+        return
+    }
     $inf = New-Object System.Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)
     $script:phaseFull.Measure($inf); $fullW = $script:phaseFull.DesiredSize.Width
     $title = $ui.TitleText
     # Room the heading would have next to the full tag.
     $room = $title.ActualWidth + $phaseHolder.ActualWidth - $fullW
+    # Measured as if the BETA tag were shown, so hiding it does not flip the choice back.
+    if (-not $script:betaTag) { $script:betaTag = $window.FindName('BetaTag') }
+    if ($script:betaTag -and "$($script:betaTag.Visibility)" -ne 'Visible') { $script:betaTag.Measure($inf); $room -= $script:betaTag.DesiredSize.Width + $script:betaTag.Margin.Left }
     $phaseProbe.FontFamily = $title.FontFamily; $phaseProbe.FontSize = $title.FontSize; $phaseProbe.Text = $title.Text
     $phaseProbe.Measure($inf)
     $need = [Math]::Min($phaseProbe.DesiredSize.Width + $title.Margin.Left + $title.Margin.Right, 110)
@@ -587,7 +595,11 @@ $phaseFit = {
         $script:phaseCompact = $compact
         $phaseHolder.Content = if ($compact) { $script:phaseDot } else { $script:phaseFull }
     }
-    # A very narrow window: the + (new chat) gives way too, so the heading keeps its 90 px.
+    # A narrow window: the BETA tag gives way first, then the + (new chat), so the heading keeps its 90 px.
+    if ($script:betaTag) {
+        $betaWant = if ($compact) { 'Collapsed' } else { 'Visible' }
+        if ("$($script:betaTag.Visibility)" -ne $betaWant) { $script:betaTag.Visibility = $betaWant; $window.UpdateLayout() }
+    }
     if ($chatsNewBtn) {
         $plusW = if ($chatsNewBtn.Visibility -eq 'Visible') { $chatsNewBtn.ActualWidth } else { 0 }
         $hide = $compact -and (($title.ActualWidth + $plusW) -lt 120)

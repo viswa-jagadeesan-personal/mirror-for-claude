@@ -633,7 +633,10 @@ function mdToHtml(md) {
 function findBrowser() {
   const c = process.env.MIRROR_BROWSER ? [process.env.MIRROR_BROWSER] : [];
   if (process.platform === 'win32') {
-    for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]) {
+    // Looked up without regard to case: in a worker thread process.env is a plain copy, where
+    // 'ProgramFiles' misses Windows' 'PROGRAMFILES' (Chrome was then not found and no PDF was made).
+    const env = (name) => { const k = Object.keys(process.env).find((x) => x.toLowerCase() === name.toLowerCase()); return k ? process.env[k] : ''; };
+    for (const base of [env('ProgramFiles'), env('ProgramFiles(x86)'), env('LOCALAPPDATA')]) {
       if (!base) continue;
       c.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'), path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
     }

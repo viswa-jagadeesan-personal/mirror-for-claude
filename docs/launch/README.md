@@ -40,7 +40,7 @@ Short (under 100 chars): *See every Claude Code chat live and approve it from an
 
 ## Hacker News: Show HN
 
-**Title:** `Show HN: Mirror for Claude (beta) – watch and approve Claude Code chats from a mini window or your phone`
+**Title:** `Show HN: Mirror for Claude (beta) – approve Claude Code prompts from your phone`
 
 **Text:**
 ```

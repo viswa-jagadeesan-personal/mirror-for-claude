@@ -28,6 +28,9 @@ const crypto = require('crypto');
 const { spawn, spawnSync, execFile } = require('child_process');
 const scanner = require('./sessions_scan.js');
 const limits = require('./limits.js');
+// "Mirror for Claude <v> is out" (update.js): the line under the top bar, Update / Restart.
+const updates = (() => { try { return require('./update.js'); } catch { return null; } })();
+const runningVersion = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 const { qrSvg } = require('./qr.js');
 const lanHelp = require('./lan.js');
 const autocontinue = require('./autocontinue.js');
@@ -144,6 +147,10 @@ function state() {
     canSend: addonAlive(),
     hotkey: lastHotkey,
     limits: limits.read(bridge),
+    // A newer version (bridge/update.json) and the version this server runs (the page
+    // reloads itself when a restarted server runs another one).
+    update: updates ? updates.read(bridge) : null,
+    version: runningVersion,
     autoContinue: autocontinue.config().on,
     caps: (() => { try { return require('./caps.js').check(bridge); } catch { return null; } })(),
     // Quiet hours (notify.js): the page stays silent too.
@@ -554,6 +561,7 @@ function hotkeysWanted(on) {
   note('shortcuts anywhere: on');
 }
 let kickAll = null;
+let restartSelf = () => {};   // set once the server listens (after an update)
 // The player's app window to the front (Ctrl+Alt+M and the others open it).
 function raiseAppWindow() {
   if (process.platform !== 'win32') return;
@@ -636,7 +644,9 @@ async function main() {
     }
   }
 
-  const token = crypto.randomBytes(18).toString('hex');
+  // Restarted after an update (/update restart): the same key, so the open page connects again by itself.
+  const token = /^[0-9a-f]{36}$/.test(String(process.env.MIRROR_WEB_KEY || '')) ? process.env.MIRROR_WEB_KEY : crypto.randomBytes(18).toString('hex');
+  delete process.env.MIRROR_WEB_KEY;
   let pageWords = {};   // web_i18n.json, read while the page is built; served one language at a time (/words)
   const wordsCache = new Map();
   // The design's icons (web_assets/) go into the page as data addresses,
@@ -1187,6 +1197,27 @@ async function main() {
         }
         return sendJson(200, await catalog.tool(id, data.arg, { bridge }));
       }
+      // Update (the "is out" line): only on the computer itself, never through the phone links.
+      // run = node update.js --run in a child process; restart = this server starts again
+      // on the same door with the same key (the page reconnects and reloads itself).
+      if (u.pathname === '/update') {
+        if (!local) return sendJson(200, { ok: false, error: 'Updates work only on the computer itself.' });
+        if (data.run) {
+          note('update: run');
+          const r = await new Promise((done) => {
+            let out = '';
+            let p; try { p = spawn(process.execPath, [path.join(__dirname, 'update.js'), '--run'], { env: { ...process.env, MINI_PLAYER_BRIDGE: bridge }, windowsHide: true }); } catch (e) { return done({ ok: false, words: e.message }); }
+            p.stdout.on('data', (d) => { if (out.length < 40000) out += d; }); p.stderr.on('data', () => {});
+            p.on('error', (e) => done({ ok: false, words: e.message }));
+            p.on('close', () => { try { done(JSON.parse(out.trim().split('\n').pop())); } catch { done({ ok: false, words: out.trim().slice(-300) || 'The update did not answer.' }); } });
+          });
+          note(`update: ${r.ok ? 'done ' + (r.version || '') : 'not done: ' + r.words}`);
+          if (kickAll) kickAll();
+          return sendJson(200, r);
+        }
+        if (data.restart) { note('update: restart'); sendJson(200, { ok: true }); setTimeout(restartSelf, 300); return; }
+        return sendJson(200, { ok: false, error: 'Nothing to do.' });
+      }
       // A picture or file to send with the next message: kept in attachments\, its location given back.
       if (u.pathname === '/attach') return sendJson(200, saveAttachment(data));
       // Dashboard: git push of the followed chat's folder (the page asked first).
@@ -1326,7 +1357,24 @@ async function main() {
   // Counts as an open player only while a window is connected.
   function alive() { if ([...clients].some((c) => !c.game)) { try { fs.writeFileSync(file('player_alive.txt'), `mirror-web ${process.pid}`); } catch {} } }
 
-  await new Promise((done, fail) => { server.once('error', fail); server.listen(Number(opt('--port', 0)), '127.0.0.1', done); });
+  // A restart takes over the same door; the old server may need a moment to let it go.
+  for (let i = 0; ; i++) {
+    try { await new Promise((done, fail) => { server.once('error', fail); server.listen(Number(opt('--port', 0)), '127.0.0.1', done); }); break; } catch (e) { if (e.code !== 'EADDRINUSE' || !process.env.MIRROR_WEB_RESTART || i >= 40) throw e; await new Promise((r) => setTimeout(r, 250)); }
+  }
+  delete process.env.MIRROR_WEB_RESTART;
+  // After an update: this server starts again with the new code, on the same door and key.
+  restartSelf = () => {
+    const keep = args.filter((a, i) => a !== '--port' && args[i - 1] !== '--port' && a !== '--no-open');
+    for (const c of [...clients]) { try { c.res.end(); } catch {} }
+    try { lanOff(); } catch {}
+    try { server.close(); server.closeAllConnections && server.closeAllConnections(); } catch {}
+    try {
+      const p = spawn(process.execPath, [__filename, ...keep, '--port', String(port), '--no-open'], { env: { ...process.env, MIRROR_WEB_KEY: token, MIRROR_WEB_RESTART: '1' }, detached: true, stdio: 'ignore', windowsHide: true });
+      p.on('error', (e) => note(`restart failed: ${e.message}`)); p.unref();
+      note('restarting with the new version');
+    } catch (e) { note(`restart failed: ${e.message}`); }
+    setTimeout(leave, 200);
+  };
   port = server.address().port;
   const url = `http://127.0.0.1:${port}/?t=${token}`;
   writeJson(instanceFile, { pid: process.pid, url, token, started: new Date().toISOString() });
@@ -1377,6 +1425,8 @@ async function main() {
   // The plan's weekly usage for the usage bar (asks at most every 5 min,
   // shared with the other players through bridge/limits_try.txt).
   if (!process.env.MINI_PLAYER_NO_LIMITS) setInterval(() => limits.tick(bridge), 1000);
+  // A newer Mirror for Claude? (asks at most every 6 h, shared with the other players; never in tests)
+  if (updates) setInterval(() => { try { updates.tick(bridge); } catch {} }, 1000);
   setInterval(() => { try { if (Date.now() - lastScan > 1500) state(); autocontinue.tick(bridge, chats); outbox.tick(bridge, chats); } catch (e) { note(`auto-continue / outbox: ${e.message}`); } }, 1000);
   setInterval(() => { try { pushWatch(); } catch (e) { note(`push watch: ${e.message}`); } }, Number(process.env.MIRROR_PUSH_WATCH_MS || 1000));
   setInterval(() => {

@@ -15,7 +15,7 @@ body.lowdata #conv .out pre { display: none; } body.lowdata #conv .out.show pre 
 body.lowdata #conv .out::after { content: attr(data-more); font-size: 11px; color: var(--link); cursor: pointer; } body.lowdata #conv .out.show::after { content: ''; }
 @media (min-width: 900px) {
   body.wide { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; grid-template-rows: auto auto auto 1fr auto auto auto; }
-  body.wide > * { grid-column: 2; } body.wide > header, body.wide > #appBar, body.wide > #usage { grid-column: 1 / span 2; }
+  body.wide > * { grid-column: 2; } body.wide > header, body.wide > #appBar, body.wide > #upd, body.wide > #usage { grid-column: 1 / span 2; }
   body.wide > #chats { grid-column: 1; grid-row: 4 / span 4; max-height: none; border-bottom: 0; border-right: 1px solid var(--listedge); }
   body.wide > #conv { grid-row: 4; } body.wide > #tbar, body.wide > #tbarInfo, body.wide > #boxes, body.wide > #smart, body.wide > #sendBar, body.wide > #send { grid-column: 2; }
 }

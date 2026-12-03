@@ -54,6 +54,8 @@ if (asTest) write('long', [U('A chat with a very very long title that must be cu
 if (asTest) write('old', [U('Old work', 60), A(59, 'end_turn', [{ type: 'text', text: 'Done long ago.' }])], 59);
 const limitsNow = () => fs.writeFileSync(path.join(bridge, 'limits.json'), JSON.stringify({ time: new Date().toISOString(), seven_day: { used: 93, resets_at: new Date(Date.now() + 2 * 86400000).toISOString() }, five_hour: { used: 40, resets_at: new Date(Date.now() + 3 * 3600000).toISOString() } }));
 if (asTest) limitsNow();
+// The "is out" line (update.js) in every picture, so its contrast, size and buttons are checked too.
+if (asTest) fs.writeFileSync(path.join(bridge, 'update.json'), JSON.stringify({ current: require('../package.json').version, latest: '9.9.9', newer: true, kind: 'npm', how: 'npx mirror-for-claude@latest setup', command: '', at: Date.now() }));
 
 // ---------------------------------------------------------------- tiny DevTools client
 function connect(url) {
@@ -171,9 +173,11 @@ const AUDIT = String(function audit() {
       const t = u.querySelector('.track').getBoundingClientRect(); const f = u.querySelector('.fill').getBoundingClientRect();
       out.info.usage = document.getElementById('usagePct').textContent + ' fill ' + Math.round(f.width) + '/' + Math.round(t.width);
       if (Math.abs(f.width - t.width * 0.93) > 1.5) bad('usage fill is not 93%: ' + f.width + ' of ' + t.width);
-      // Right under the top bar, or under the "Open app" bar when Android shows it there.
-      const ab = document.getElementById('appBar');
-      const h = (ab && vis(ab) ? ab : document.querySelector('header')).getBoundingClientRect();
+      // Right under the top bar, or under the "Open app" bar when Android shows it there,
+      // or under the "Mirror for Claude <v> is out" line (update.js) when that shows.
+      const ab = document.getElementById('appBar'); const up = document.getElementById('upd');
+      const h = (up && vis(up) ? up : ab && vis(ab) ? ab : document.querySelector('header')).getBoundingClientRect();
+      if (up && vis(up)) { const hb = document.querySelector('header').getBoundingClientRect(); const ur = up.getBoundingClientRect(); if (Math.abs(ur.top - (ab && vis(ab) ? ab.getBoundingClientRect().bottom : hb.bottom)) > 0.5) bad('update line is not right under the top bar'); if (ur.height > (matchMedia('(pointer: coarse)').matches ? 38 : 26)) bad('update line is not slim: ' + ur.height + ' px'); }
       if (Math.abs(u.getBoundingClientRect().top - h.bottom) > 0.5) bad('usage bar is not right under the top bar' + (ab && vis(ab) ? ' (and its Open app bar)' : ''));
       const z = parseFloat(getComputedStyle(document.body).zoom) || 1;   // text size setting
       if (Math.abs(t.left - 12 * z) > 0.6 || Math.abs(W - t.right - 12 * z) > 0.6) bad('usage track is not 12 px from each side: ' + t.left + ' / ' + (W - t.right));

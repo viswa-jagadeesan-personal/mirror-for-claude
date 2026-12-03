@@ -222,7 +222,7 @@ $hdrToggleMark = {
     if ($on) { $script:hdrMarks[$u] = @{ uuid = $u } }
     else { $script:hdrMarks.Remove($u); foreach ($k in @($script:hdrMarkMids.Keys)) { if ("$($script:hdrMarkMids[$k])" -eq $u) { $script:hdrMarkMids.Remove($k) } } }
     if ($script:hdrBmkItem -and [object]::ReferenceEquals($script:hdrBmkItem, $item)) { & $hdrBmkLook $item $true }
-    & $hdrRun 'bookmarks.js' @('set', $id, $u, $(if ($on) { 'on' } else { 'off' }), (& $hdrIso $item)) {
+    & $hdrRun 'bookmarks.js' @('set', $id, $u, $(if ($on) { 'on' } else { 'off' }), (& $hdrIso $item), "$($live.path)") {
         param($out)
         if ("$out" -match '"error"') { & $say (Tr 'Could not do it'); & $featNote "bookmark: $out" }
         $script:hdrMarksKey = ''; & $hdrReadMarks

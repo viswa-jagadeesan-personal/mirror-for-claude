@@ -389,7 +389,7 @@ async function smartAction(data) {
       case 'rewindCode': return chat ? await rewindChat(chat, data) : { ok: false, error: 'No chat.' };
       case 'forkChat': return chat ? await forkChat(chat, data) : { ok: false, error: 'No chat.' };
       // Bookmarked replies: the same list as Claude's panel in VS Code (bookmarks.js).
-      case 'bookmark': { if (!chat) return { ok: false, error: 'No chat.' }; const r = bookmarks.set(chat.id, String(data.uuid || ''), data.on === undefined ? undefined : !!data.on, String(data.time || '')); note(`bookmark ${data.uuid}: ${r.on ? 'on' : 'off'}`); return { ok: true, on: r.on }; }
+      case 'bookmark': { if (!chat) return { ok: false, error: 'No chat.' }; const r = bookmarks.set(chat.id, String(data.uuid || ''), data.on === undefined ? undefined : !!data.on, String(data.time || ''), chat.path); note(`bookmark ${data.uuid}: ${r.on ? 'on' : 'off'}`); return { ok: true, on: r.on }; }
       case 'bookmarks': {
         if (!chat) return { ok: true, list: [] };
         const list = bookmarks.list(chat.id); const words = bookmarks.texts(chat.path, list.map((b) => b.uuid));

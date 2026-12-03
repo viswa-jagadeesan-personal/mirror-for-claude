@@ -36,13 +36,19 @@ function list(id) {
 
 // Bookmark a reply (on: true), take the bookmark off (on: false) or switch it (on: undefined).
 // writtenAt: when the reply was written (the record's time), shown in the list.
-function set(id, uuid, on, writtenAt) {
+// record: the chat's record; with it a reply made of several record lines counts as one, so
+// taking the bookmark off removes it from every line of that reply (VS Code may have put it on
+// another line of the same reply than the one clicked in a player).
+function set(id, uuid, on, writtenAt, record) {
   if (!okId(id)) throw new Error('Unknown chat');
   uuid = String(uuid || ''); if (!uuid || uuid.length > 128) throw new Error('Unknown reply');
   let j = {}; try { j = JSON.parse(fs.readFileSync(fileOf(id), 'utf8')) || {}; } catch {}
-  const now = list(id); const has = now.some((b) => b.uuid === uuid);
+  const x = record ? indexOf(record) : null;
+  const mid = (x && x.msgOf.get(uuid)) || uuid;
+  const same = (b) => b.uuid === uuid || (!!x && (x.msgOf.get(b.uuid) || b.uuid) === mid);
+  const now = list(id); const has = now.some(same);
   const want = on === undefined ? !has : !!on;
-  let next = now.filter((b) => b.uuid !== uuid);
+  let next = want ? now.filter((b) => b.uuid !== uuid) : now.filter((b) => !same(b));
   if (want) { const w = Date.parse(writtenAt || '') || 0; next.push({ uuid, addedAt: Date.now(), ...(w ? { writtenAt: w } : {}) }); }
   next = next.sort((a, b) => (a.writtenAt || a.addedAt) - (b.writtenAt || b.addedAt));
   const f = fileOf(id);
@@ -116,9 +122,9 @@ if (require.main === module) {
   const [cmd, a, b, c, d] = process.argv.slice(2);
   try {
     if (cmd === 'list') console.log(JSON.stringify(list(a)));
-    else if (cmd === 'set') console.log(JSON.stringify(set(a, b, c === 'on' ? true : c === 'off' ? false : undefined, d)));
+    else if (cmd === 'set') console.log(JSON.stringify(set(a, b, c === 'on' ? true : c === 'off' ? false : undefined, d, process.argv[7])));
     else if (cmd === 'marks') { const x = indexOf(b); const out = {}; for (const m of list(a)) out[m.uuid] = (x && x.msgOf.get(m.uuid)) || m.uuid; console.log(JSON.stringify(out)); }
     else if (cmd === 'texts') { const t = texts(a, process.argv.slice(4)); for (const k of Object.keys(t)) t[k] = t[k] === null ? null : { text: t[k], first: firstLine(t[k]) }; console.log(JSON.stringify(t)); }
-    else { console.log('node bookmarks.js list <chat id> | set <chat id> <uuid> on|off|switch [time] | marks <chat id> <record> | texts <record> <uuid>...'); process.exitCode = 1; }
+    else { console.log('node bookmarks.js list <chat id> | set <chat id> <uuid> on|off|switch [time] [record] | marks <chat id> <record> | texts <record> <uuid>...'); process.exitCode = 1; }
   } catch (e) { console.log(JSON.stringify({ error: e.message })); process.exitCode = 1; }
 }

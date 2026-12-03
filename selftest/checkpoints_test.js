@@ -169,5 +169,26 @@ fs.writeFileSync(rec, lines.join('\n') + '\n');
   check('fork from the command line (the players use it)', j.ok && j.sessionId && j.text === 'Third: a plan file', j);
 }
 
+// ---------------------------------------------------------------- bookmarks: a reply of several record lines
+{
+  // VS Code bookmarked line 2 of a reply; the player shows the bookmark on line 1 (same message id)
+  // and taking it off there must remove VS Code's one too.
+  const bid = crypto.randomUUID(); const brec = path.join(projects, `${bid}.jsonl`);
+  const l1 = crypto.randomUUID(); const l2 = crypto.randomUUID(); const other = crypto.randomUUID();
+  const line = (id, mid, text) => JSON.stringify({ ...base, sessionId: bid, type: 'assistant', uuid: id, timestamp: T(20), message: { id: mid, role: 'assistant', content: [{ type: 'text', text }] } });
+  fs.writeFileSync(brec, [line(l1, 'msg_same', 'Part one'), line(l2, 'msg_same', 'Part two'), line(other, 'msg_other', 'Other')].join('\n') + '\n');
+  bookmarks.set(bid, l2, true, T(20));
+  bookmarks.set(bid, other, true, T(20));
+  check('bookmark: a bookmark on another line of the reply marks the reply', bookmarks.marked(bid, brec).has('msg_same'));
+  const r = bookmarks.set(bid, l1, false, '', brec);
+  check('bookmark: off on the clicked line removes the bookmark on the other line of the same reply', !r.on && bookmarks.list(bid).map((b) => b.uuid).join() === other && !bookmarks.marked(bid, brec).has('msg_same'), bookmarks.list(bid));
+  bookmarks.set(bid, l2, true, T(20));
+  const sw = bookmarks.set(bid, l1, undefined, '', brec);
+  check('bookmark: switching on a marked reply takes it off (any line)', !sw.on && bookmarks.list(bid).length === 1, bookmarks.list(bid));
+  bookmarks.set(bid, l2, true, T(20));
+  const cli = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'bookmarks.js'), 'set', bid, l1, 'off', '', brec], { encoding: 'utf8', windowsHide: true, env: process.env });
+  check('bookmark: the command line (Windows player) takes the record too', JSON.parse(cli.stdout).on === false && bookmarks.list(bid).length === 1, cli.stdout);
+}
+
 console.log(`\n${checks - fails}/${checks} passed${fails ? `, ${fails} FAILED` : ''}`);
 process.exitCode = fails ? 1 : 0;

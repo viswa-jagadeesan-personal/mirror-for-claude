@@ -315,7 +315,10 @@ function uninstall() {
   const removed = removeOurHooks(settings);
   if (removed) { saveSettings(settings, raw); say(`  ${OK} ${removed} hook(s) removed from ${settingsFile}`); } else say(`  ${OK} no player hooks in ${settingsFile}`);
   if (fs.existsSync(noteFile)) { if (!dryRun) fs.unlinkSync(noteFile); say(`  ${OK} removed ${noteFile}`); }
-  if (!has('--no-addon')) uninstallAddon();
+  // The editors' add-ons belong to the user, not to one Claude folder: a test with a throwaway folder must not remove the real add-on.
+  const customDir = configDir !== path.resolve(path.join(os.homedir(), '.claude'));
+  if (customDir && !has('--addon')) say(`  ${WARN} add-on left in place (another Claude folder was chosen); add --addon to remove it too`);
+  else if (!has('--no-addon')) uninstallAddon();
   say('Done. The player\'s folder itself was left as it is; delete it if you want.');
 }
 

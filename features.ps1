@@ -353,11 +353,11 @@ $permTitle = {
     $file = ''
     if ($in -is [System.Collections.IDictionary] -and "$($in.file_path)$($in.notebook_path)") { $file = Split-Path -Leaf "$($in.file_path)$($in.notebook_path)" }
     switch -Regex ($tool) {
-        '^Bash$' { return (Tr 'Allow this {x} command?').Replace('{x}', 'bash') }
-        '^PowerShell$' { return (Tr 'Allow this {x} command?').Replace('{x}', 'PowerShell') }
-        '^(Edit|MultiEdit|NotebookEdit)$' { if ($file) { return (Tr 'Make this edit to {x}?').Replace('{x}', $file) } }
-        '^Write$' { if ($file) { return (Tr 'Allow write to {x}?').Replace('{x}', $file) } }
-        '^Read$' { if ($file) { return (Tr 'Allow reading from {x}?').Replace('{x}', $file) } }
+        '^Bash$' { return (Tr ('Allow this {x} command?'.Replace('{x}', 'bash'))) }
+        '^PowerShell$' { return (Tr ('Allow this {x} command?'.Replace('{x}', 'PowerShell'))) }
+        '^(Edit|MultiEdit|NotebookEdit)$' { if ($file) { return (Tr ('Make this edit to {x}?'.Replace('{x}', $file))) } }
+        '^Write$' { if ($file) { return (Tr ('Allow write to {x}?'.Replace('{x}', $file))) } }
+        '^Read$' { if ($file) { return (Tr ('Allow reading from {x}?'.Replace('{x}', $file))) } }
         '^WebFetch$' { return Tr 'Allow fetching this URL?' }
     }
     Tr 'Allow this?'

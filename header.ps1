@@ -96,7 +96,9 @@ $hdrDrawDiff = {
     $files = 0; $added = 0; $removed = 0
     if ($d -is [System.Collections.IDictionary]) { $files = [int]$d.files; $added = [int]$d.added; $removed = [int]$d.removed }
     $script:hdrFiles = $files
-    $key = "$files|$added|$removed|$($script:featCfg.language)"
+    # The active language (a switch in Settings or by the language menu), not only the saved setting.
+    $lg = try { [MiniPlayerLang.Words]::Lang } catch { "$($script:featCfg.language)" }
+    $key = "$files|$added|$removed|$lg"
     if ($key -eq $script:hdrDiffShown) { return }
     $script:hdrDiffShown = $key
     $hdrDiffIns.Text = if ($added -gt 0) { '+' + (& $hdrShort $added) } else { '' }
@@ -107,7 +109,8 @@ $hdrDrawDiff = {
     $n = [System.Globalization.CultureInfo]::InvariantCulture
     if ($added -gt 0) { $parts += ((Tr $(if ($added -eq 1) { '{n} line added' } else { '{n} lines added' })) -replace '\{n\}', $added.ToString('N0', $n)) }
     if ($removed -gt 0) { $parts += ((Tr $(if ($removed -eq 1) { '{n} line removed' } else { '{n} lines removed' })) -replace '\{n\}', $removed.ToString('N0', $n)) }
-    $hdrDiff.ToolTip = ($parts -join ', ') + '. ' + (Tr 'Leaves out files changed only by shell commands, and may miss others.')
+    # No files changed: the counter is hidden, and so is its tooltip.
+    $hdrDiff.ToolTip = if ($files) { ($parts -join ', ') + '. ' + (Tr 'Leaves out files changed only by shell commands, and may miss others.') } else { $null }
 }
 $script:hdrFiles = 0
 $hdrProbe = New-Object System.Windows.Controls.TextBlock

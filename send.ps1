@@ -71,11 +71,11 @@ $script:sendToShown = $null
 $sendTick = New-Object System.Windows.Threading.DispatcherTimer
 $sendTick.Interval = [TimeSpan]::FromSeconds(1)
 # Redrawn at once after a language switch too (lang.ps1 calls $sendRefresh).
-$sendRefresh = { $script:sendToShown = $null; $script:sendChipsKey = ''; $p = & $sendProject; $text = if ($p) { (Tr 'Sending to: {x}').Replace('{x}', $p) } else { '' }; $script:sendToShown = $text; $sendTo.Text = $text; $sendTo.Visibility = $(if ($text) { 'Visible' } else { 'Collapsed' }); & $sendDrawChips }
+$sendRefresh = { $script:sendToShown = $null; $script:sendChipsKey = ''; $p = & $sendProject; $text = if ($p) { (Tr ('Sending to: {x}'.Replace('{x}', $p))) } else { '' }; $script:sendToShown = $text; $sendTo.Text = $text; $sendTo.Visibility = $(if ($text) { 'Visible' } else { 'Collapsed' }); & $sendDrawChips }
 $sendTick.Add_Tick({
         try {
             $p = & $sendProject
-            $text = if ($p) { (Tr 'Sending to: {x}').Replace('{x}', $p) } else { '' }
+            $text = if ($p) { (Tr ('Sending to: {x}'.Replace('{x}', $p))) } else { '' }
             if ($text -ne $script:sendToShown) { $script:sendToShown = $text; $sendTo.Text = $text; $sendTo.Visibility = $(if ($text) { 'Visible' } else { 'Collapsed' }) }
             # Typing started: remember for which chat.
             if ("$($ui.MessageInput.Text)".Trim()) { if (-not $script:sendTypingFor) { $script:sendTypingFor = $p } } else { $script:sendTypingFor = ''; $script:sendWarned = $false }

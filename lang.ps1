@@ -258,7 +258,7 @@ $langLoad = {
     # Arabic: the window keeps its layout; each Arabic label runs right to left by itself.
     [void][MiniPlayerLang.Words]::Tick($true)
 }
-foreach ($n in 'ChatPanel', 'ClaudeScroll', 'QuestionPanel', 'QuestionScroll', 'MessageInput', 'RecentText', 'RecentScroll', 'UserText', 'ProjectText', 'TitleText', 'StepText', 'QueuePanel', 'AttachText', 'ModelText') { [void][MiniPlayerLang.Words]::Skip.Add($n) }
+foreach ($n in 'ChatPanel', 'ClaudeScroll', 'QuestionPanel', 'QuestionScroll', 'MessageInput', 'RecentText', 'RecentScroll', 'UserText', 'ProjectText', 'TitleText', 'StepText', 'QueuePanel', 'AttachText', 'ModelText', 'PinnedPrompt') { [void][MiniPlayerLang.Words]::Skip.Add($n) }
 # Every status line message ($say) and alert in the chosen language.
 $langSayEnglish = $say
 $say = { param($text) & $langSayEnglish (Tr "$text") }

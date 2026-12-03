@@ -17,13 +17,9 @@ const stripWrappers = (s) => String(s)
   .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
   .replace(/<\/?pasted_content[^>]*>/g, '');
 
-// The player shows all thinking pieces of one reply (same message id, nothing
-// shown between them) as ONE "Thought for Ns" row, like Claude's panel.
-let lastThought = '';
+// The player shows the thinking pieces of one reply as ONE "Thought for Ns" row, like Claude's panel.
 function expected(e) {
-  const out = expectedRaw(e);
-  if (out.length) lastThought = out[out.length - 1].k === 'thought' ? out[out.length - 1].msg || '' : '';
-  return out.map(({ msg, ...rest }) => rest);
+  return expectedRaw(e).map(({ msg, ...rest }) => rest);
 }
 function expectedRaw(e) {
   const out = [];
@@ -46,7 +42,9 @@ function expectedRaw(e) {
     for (const b of (e.message && e.message.content) || []) {
       if (b.type === 'thinking') {
         const msg = (e.message && e.message.id) || '';
-        const prev = out.length ? (out[out.length - 1].k === 'thought' ? out[out.length - 1].msg : '') : lastThought;
+        // Within one entry the pieces make one row. A later entry of the same reply updates that row,
+        // which the replay sees as that row shown again, so it expects 'thought' once per entry.
+        const prev = out.length && out[out.length - 1].k === 'thought' ? out[out.length - 1].msg : '';
         if (!(msg && prev === msg)) out.push({ k: 'thought', msg });
       }
       else if (b.type === 'tool_use') out.push({ k: 'tool', id: b.id });
@@ -111,7 +109,7 @@ for (const file of files) {
   if (take < size) lines = lines.slice(1);
   lines = lines.slice(-perFile);
   // A marker so the test can reset the player between files.
-  sheet.push({ file: path.basename(file), reset: true }); lastThought = '';
+  sheet.push({ file: path.basename(file), reset: true });
   corpus.write(JSON.stringify({ type: 'rig-reset' }) + '\n');
   for (const line of lines) {
     let e = null; try { e = JSON.parse(line); } catch { }

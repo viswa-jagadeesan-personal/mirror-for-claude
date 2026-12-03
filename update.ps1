@@ -78,10 +78,10 @@ $updApply = {
     switch ($script:updState) {
         'busy' { $text = Tr 'Updating...'; $x = $false }
         'restarting' { $text = Tr 'Restarting...'; $x = $false }
-        'done' { $text = (Tr 'Updated to {v}. Restart the player to use it.').Replace('{v}', $script:updVersion); $btn = 'Restart' }
+        'done' { $text = (Tr ('Updated to {v}. Restart the player to use it.'.Replace('{v}', $script:updVersion))); $btn = 'Restart' }
         'error' { $text = $script:updWords; $err = $true }
         'cmd' { $text = $script:updWords }
-        default { if ($d) { $text = (Tr 'Mirror for Claude {v} is out').Replace('{v}', "$($d['latest'])"); $btn = 'Update' } }
+        default { if ($d) { $text = (Tr ('Mirror for Claude {v} is out'.Replace('{v}', "$($d['latest'])"))); $btn = 'Update' } }
     }
     if (-not $text) { if ($updStrip.Visibility -ne 'Collapsed') { $updStrip.Visibility = 'Collapsed' }; return }
     if ($updLabel.Text -ne $text) { $updLabel.Text = $text; $updLabel.ToolTip = $text }
@@ -111,7 +111,7 @@ $updRunUpdate = {
     # Claude Code updates its plugins itself: the command to type, nothing is run.
     if ("$($d['kind'])" -eq 'plugin') {
         $cmd = if ("$($d['command'])") { "$($d['command'])" } else { "$($d['how'])" }
-        $script:updState = 'cmd'; $script:updWords = (Tr 'Type this in Claude Code: {x}').Replace('{x}', $cmd); & $updApply; return
+        $script:updState = 'cmd'; $script:updWords = (Tr ('Type this in Claude Code: {x}'.Replace('{x}', $cmd))); & $updApply; return
     }
     if (-not $script:smartNode) { $script:updState = 'error'; $script:updWords = Tr 'Node.js was not found, so it cannot update.'; & $updApply; return }
     $script:updState = 'busy'; & $updApply

@@ -41,8 +41,15 @@
     try { fetch(TOPIC, { method: 'POST', body: body, keepalive: true, mode: 'no-cors' }); } catch (e) {}
   }
 
+  // get.html counts the download itself (once the place is known, at most 1.5 s) and then starts it.
+  if (typeof window.MFC_READY === 'function') {
+    window.MFC_READY(function (kind, what) {
+      return Promise.race([geoReady, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () { send(kind, what); });
+    });
+  }
+
   // One visit per page load, sent once the place is known (at most 3 s).
-  var sent = false;
+  var sent = !!window.MFC_NO_VISIT;
   function visit() { if (!sent) { sent = true; send('visit'); } }
   geoReady.then(visit); setTimeout(visit, 3000);
 

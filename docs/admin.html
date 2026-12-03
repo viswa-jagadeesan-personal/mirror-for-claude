@@ -68,6 +68,13 @@ input.num:focus, input.txt:focus { outline:none; border-color:var(--accent); }
   <div class="tile"><div class="lbl">Countries</div><div class="val" id="kCty">…</div></div>
   <div class="tile"><div class="lbl">Stars</div><div class="val" id="stars">…</div></div>
 </div>
+<div class="tiles">
+  <div class="tile"><div class="lbl">All downloads + installs</div><div class="val" id="allDl">…</div></div>
+  <div class="tile"><div class="lbl">VS Code Marketplace installs</div><div class="val" id="vsm">…</div></div>
+  <div class="tile"><div class="lbl">Open VSX downloads</div><div class="val" id="ovsx">…</div></div>
+  <div class="tile"><div class="lbl">Downloads with a place</div><div class="val" id="kDlAll">…</div></div>
+  <div class="tile"><div class="lbl">Clones (14 d, needs key)</div><div class="val" id="ghClones2">–</div></div>
+</div>
 
 <div class="tiles">
   <div class="tile"><div class="lbl">People who saw the posts</div><div class="val" id="pSeen">…</div></div>
@@ -192,6 +199,7 @@ function draw() {
   all.slice().sort(function (a, b) { return a.ms - b.ms; }).forEach(function (e) { if (!firstSeen[e.id]) firstSeen[e.id] = e.ms; });
   var people = {}, countries = {};
   ev.forEach(function (e) { people[e.id] = 1; if (e.cc) countries[e.cc] = 1; });
+  $('kDlAll').textContent = n(all.filter(function (e) { return e.t === 'download'; }).length);
   $('kDl').textContent = n(dls.length); $('kVis').textContent = n(vis.length);
   $('kPpl').textContent = n(Object.keys(people).length); $('kCty').textContent = n(Object.keys(countries).length);
 
@@ -239,19 +247,50 @@ function draw() {
   }).join('');
 }
 
+/* Editor add-on stores: VS Code Marketplace installs and Open VSX downloads */
+var EXT = 'viswa-jagadeesan.claude-mini-player', counts = {};
+function showAll() {
+  var k = ['gh', 'vsm', 'ovsx'], t = 0;
+  k.forEach(function (x) { if (typeof counts[x] === 'number') t += counts[x]; });
+  $('allDl').textContent = typeof counts.gh === 'number' ? n(t) : '–';
+  $('allDl').title = 'GitHub release files ' + (counts.gh != null ? counts.gh : '?') + ' + VS Code Marketplace ' + (counts.vsm != null ? counts.vsm : '?') + ' + Open VSX ' + (counts.ovsx != null ? counts.ovsx : '?');
+}
+function stores() {
+  getJ('https://open-vsx.org/api/' + EXT.replace('.', '/')).then(function (j) {
+    counts.ovsx = j.downloadCount || 0; $('ovsx').textContent = n(counts.ovsx); showAll();
+  }).catch(function () { $('ovsx').textContent = '–'; });
+  timed('https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json;api-version=3.0-preview.1' },
+    body: JSON.stringify({ filters: [{ criteria: [{ filterType: 7, value: EXT }], pageSize: 1 }], flags: 914 })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    var ext = j.results[0].extensions[0], st = {};
+    (ext.statistics || []).forEach(function (x) { st[x.statisticName] = x.value; });
+    counts.vsm = Math.round(st.install || 0); $('vsm').textContent = n(counts.vsm);
+    $('vsm').title = st.install == null ? 'The Marketplace has not counted any installs yet' : 'installs ' + n(st.install) + (st.updateCount ? ', updates ' + n(st.updateCount) : '');
+    showAll();
+  }).catch(function () { $('vsm').textContent = '–'; });
+}
+
 function github() {
   ghJ(R).then(function (j) {
     $('stars').textContent = n(j.stargazers_count); $('ghForks').textContent = n(j.forks_count); $('ghWatch').textContent = n(j.subscribers_count);
-  }).catch(function () { $('stars').textContent = '–'; });
+  }).catch(function () { $('stars').textContent = $('ghForks').textContent = $('ghWatch').textContent = '–'; });
   ghIssues();
   ghKeyed();
+  stores();
   ghJ(R + '/releases?per_page=100').then(function (list) {
     var total = 0, out = [];
     list.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; out.push([a.name + ' <span class="dim">' + esc(rel.tag_name) + '</span>', a.download_count]); }); });
     out.sort(function (a, b) { return b[1] - a[1]; });
-    $('gh').textContent = n(total);
+    $('gh').textContent = n(total); $('gh').title = ''; counts.gh = total; showAll();
+    try { localStorage['mfc-admin-ghtotal'] = JSON.stringify({ v: total, ms: Date.now() }); } catch (e) {}
     rows('files', out.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="n">' + n(r[1]) + '</td></tr>'; }), 2);
-  }).catch(function () { $('gh').textContent = '–'; });
+  }).catch(function () {
+    var c = null; try { c = JSON.parse(localStorage['mfc-admin-ghtotal'] || 'null'); } catch (e) {}
+    if (c) { $('gh').textContent = n(c.v); $('gh').title = 'GitHub is busy (too many checks without a key); this is the count from ' + ago(c.ms); counts.gh = c.v; }
+    else $('gh').textContent = '–';
+    showAll();
+  });
 }
 
 document.querySelectorAll('[data-r]').forEach(function (b) {
@@ -451,7 +490,7 @@ function ghKeyed() {
     }), 2);
   }).catch(bad('ghStars', 2));
   ghJ(R + '/traffic/views').then(function (j) { $('ghViews').textContent = n(j.count) + ' · ' + n(j.uniques); $('ghViews').title = 'visits · different people'; }).catch(function () { $('ghViews').textContent = '–'; });
-  ghJ(R + '/traffic/clones').then(function (j) { $('ghClones').textContent = n(j.count) + ' · ' + n(j.uniques); $('ghClones').title = 'clones · different people'; }).catch(function () { $('ghClones').textContent = '–'; });
+  ghJ(R + '/traffic/clones').then(function (j) { $('ghClones').textContent = $('ghClones2').textContent = n(j.count) + ' · ' + n(j.uniques); $('ghClones').title = $('ghClones2').title = 'clones · different people'; }).catch(function () { $('ghClones').textContent = '–'; });
   ghJ(R + '/traffic/popular/referrers').then(function (list) {
     rows('ghRefs', list.map(function (r) { return '<tr><td>' + esc(r.referrer) + ' <span class="dim">' + esc(pname(platOfHost(r.referrer))) + '</span></td><td class="n">' + n(r.count) + '</td><td class="n">' + n(r.uniques) + '</td></tr>'; }), 3);
   }).catch(bad('ghRefs', 3));

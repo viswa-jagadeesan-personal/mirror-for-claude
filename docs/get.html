@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Downloading Mirror for Claude</title>
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<style>
+body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#141415; color:#ececec; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; text-align:center; }
+img { width:48px; height:48px; border-radius:10px; } a { color:#e8916f; }
+</style>
+</head>
+<body>
+<main>
+<img src="assets/logo.svg" alt="">
+<h1 style="font-size:20px">Your download is starting…</h1>
+<p>If it does not start, <a id="go" href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest">click here</a>.</p>
+<p><a href="./">Back to Mirror for Claude</a></p>
+</main>
+<script>
+// get.html?f=<release file>: counts the download (place and time, like every other
+// website download) and then starts it from GitHub. Only Mirror's own release files.
+window.MFC_NO_VISIT = true;
+(function () {
+  var f = new URLSearchParams(location.search).get('f') || 'mirror-for-claude.zip';
+  if (!/^mirror-for-claude[\w.-]*\.(zip|apk|vsix)$/.test(f)) f = 'mirror-for-claude.zip';
+  var url = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/' + f;
+  document.getElementById('go').href = url;
+  var gone = false;
+  function go() { if (!gone) { gone = true; location.replace(url); } }
+  window.MFC_READY = function (track) { track('download', f + ' (README / direct link)').then(go, go); };
+  setTimeout(go, 2500);   // never keep someone waiting if counting is slow or blocked
+})();
+</script>
+<script src="assets/track.js"></script>
+</body>
+</html>

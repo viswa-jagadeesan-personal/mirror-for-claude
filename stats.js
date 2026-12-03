@@ -32,6 +32,28 @@ function token() {
   } catch (e) { return ''; }
 }
 
+// Editor add-on stores: VS Code Marketplace installs and Open VSX downloads (both public).
+function storeCounts() {
+  const ext = 'viswa-jagadeesan.claude-mini-player';
+  const req = (opts, body) => new Promise(resolve => {
+    const r = https.request(Object.assign({ timeout: 15000, headers: {} }, opts), res => {
+      let s = ''; res.on('data', d => s += d); res.on('end', () => { try { resolve(JSON.parse(s)); } catch (e) { resolve(null); } });
+    });
+    r.on('error', () => resolve(null)); r.on('timeout', () => { r.destroy(); resolve(null); });
+    r.end(body);
+  });
+  const body = JSON.stringify({ filters: [{ criteria: [{ filterType: 7, value: ext }], pageSize: 1 }], flags: 914 });
+  return Promise.all([
+    req({ host: 'marketplace.visualstudio.com', path: '/_apis/public/gallery/extensionquery', method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json;api-version=3.0-preview.1', 'Content-Length': Buffer.byteLength(body) } }, body),
+    req({ host: 'open-vsx.org', path: '/api/' + ext.replace('.', '/'), method: 'GET' })
+  ]).then(([m, o]) => {
+    let vsm = null;
+    try { const x = (m.results[0].extensions[0].statistics || []).find(v => v.statisticName === 'install'); vsm = x ? Math.round(x.value) : 0; } catch (e) {}
+    return { vsm, ovsx: o && typeof o.downloadCount === 'number' ? o.downloadCount : null };
+  });
+}
+
 function get(tok, p, accept) {
   return new Promise(resolve => {
     const headers = { 'User-Agent': 'mirror-for-claude-stats', Accept: accept || 'application/vnd.github+json' };
@@ -133,6 +155,10 @@ function siteEvents() {
   line('Clones (14 days)', s.clones14d ? s.clones14d.total + ' by ' + s.clones14d.people + ' people' : 'needs a login with push rights');
   line('Release downloads', s.downloadsTotal);
   for (const d of downloads) console.log('  ' + d.release + '  ' + d.file + ': ' + d.count);
+  const st = await storeCounts();
+  line('VS Code Marketplace', st.vsm == null ? 'could not read' : st.vsm + ' installs');
+  line('Open VSX', st.ovsx == null ? 'could not read' : st.ovsx + ' downloads');
+  line('All downloads+installs', s.downloadsTotal + (st.vsm || 0) + (st.ovsx || 0));
   if (s.from.length) { console.log('Came from:'); for (const r of s.from) console.log('  ' + r.site + ': ' + r.visits + ' visits, ' + r.people + ' people'); }
   const dl = events.filter(e => e.t === 'download').sort((a, b) => b.ms - a.ms);
   line('Website download clicks', dl.length + ' (' + events.filter(e => e.t === 'visit').length + ' visits)');

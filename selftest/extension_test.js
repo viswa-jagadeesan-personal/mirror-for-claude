@@ -152,6 +152,33 @@ async function main() {
   a3 = JSON.parse(fs.readFileSync(path.join(bridge, 'ack.json'), 'utf8'));
   check('ext: a request without a folder that nobody took is taken by any window (never lost)', !fs.existsSync(path.join(bridge, 'request.json')) && a3.id === 'r6' && a3.ok, JSON.stringify(a3));
   check('ext: the diary notes what happened', /request r2: done/.test(fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8')) && /request r3: no VS Code window has/.test(fs.readFileSync(path.join(bridge, 'log.txt'), 'utf8')));
+
+  // ---- sharing, rating and the one polite ask
+  const links = t.shareLinks();
+  check('ext: share offers copy, X, LinkedIn, Reddit, Hacker News, Bluesky and e-mail', links.length === 7 && links[0].copy && links.slice(1).every((l) => /^(https:|mailto:)/.test(l.url)), links.map((l) => l.label).join(' | '));
+  check('ext: share links carry the text whole (no raw & = # + in the encoded text)', links.slice(1).every((l) => !/%2[36B]|%3D/i.test(l.url)), links.map((l) => l.url).join('\n'));
+  check('ext: rating goes to the VS Code Marketplace in VS Code', /marketplace\.visualstudio\.com.*review/.test(t.rateUrl('Visual Studio Code')));
+  check('ext: rating goes to Open VSX in Cursor', /open-vsx\.org.*reviews/.test(t.rateUrl('Cursor')));
+  const day = 24 * 3600 * 1000; let s = null; let asks = 0; const t0 = Date.UTC(2026, 0, 1);
+  for (let i = 0; i < 4; i++) { const r = t.promoUse(s, t0 + i * day); s = r.state; asks += r.ask; }
+  check('ext: no ask before 5 days of use', asks === 0 && s.days.length === 4, JSON.stringify(s));
+  let r = t.promoUse(s, t0 + 4 * day); s = r.state;
+  check('ext: asked on the 5th day of use', r.ask && s.asked === 1);
+  r = t.promoUse(s, t0 + 4 * day + 1000); s = r.state;
+  check('ext: never twice the same day (3 weeks apart)', !r.ask && s.days.length === 5);
+  r = t.promoUse(s, t0 + 26 * day); s = r.state; const second = r.ask;
+  r = t.promoUse(s, t0 + 90 * day);
+  check('ext: asked at most twice', second && !r.ask && r.state.asked === 2, JSON.stringify(r.state));
+  r = t.promoUse({ days: ['a', 'b', 'c', 'd', 'e'], asked: 0, next: 0, never: true }, t0);
+  check('ext: never asked again after rating, starring, sharing or "Don\'t ask again"', !r.ask);
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vscode_button', 'package.json'), 'utf8'));
+  const cmds = new Set(pkg.contributes.commands.map((c) => c.command));
+  const steps = pkg.contributes.walkthroughs[0].steps;
+  const used = steps.flatMap((st) => (st.description.match(/command:([\w.]+)/g) || []).map((m) => m.slice(8)));
+  check('ext: every walkthrough button runs a command the add-on has', used.length >= 5 && used.every((c) => cmds.has(c)), used.join(','));
+  check('ext: every walkthrough picture is in images/', steps.every((st) => fs.existsSync(path.join(__dirname, '..', 'vscode_button', st.media.image))));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'vscode_button', 'extension.js'), 'utf8');
+  check('ext: every command in package.json is registered', [...cmds].every((c) => src.includes(`'${c}'`)), [...cmds].filter((c) => !src.includes(`'${c}'`)).join(','));
 }
 
 main().catch((e) => { fails++; console.log(`FAIL  ext: crashed -> ${e.stack}`); }).finally(() => {

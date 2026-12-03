@@ -76,7 +76,7 @@ Click **Mirror** in the status bar. It opens the best player for your system: th
 2. **Run the installer once.** [Download mirror-for-claude.zip](https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip), unzip it and double-click `Install.cmd` (Windows), `Install.command` (macOS) or `./install.sh` (Linux). Only **Node.js 18 or newer** is needed.
 3. **Click Mirror** in the status bar.
 
-Not set up yet? The first click on **Mirror** offers to download the player or choose its folder.
+Not set up yet? The first click on **Mirror** offers to download the player or choose its folder, and **Mirror for Claude: Get started** walks you through it with pictures.
 
 ## ⚙️ Settings
 
@@ -92,6 +92,12 @@ Not set up yet? The first click on **Mirror** offers to download the player or c
 |---|---|
 | **Mirror for Claude: Open** | Open the player (same as the status bar button). |
 | **Mirror for Claude: Open in a terminal** | Open the terminal player in a VS Code terminal. |
+| **Mirror for Claude: Get started** | A 5-step tour: set up, watch, answer, phone, share. |
+| **Mirror for Claude: Choose the player's folder** | Point the button at the unzipped player and set it up. |
+| **Mirror for Claude: Share with a friend** | Copy a message, or post on X, LinkedIn, Reddit, Hacker News, Bluesky or by e-mail. |
+| **Mirror for Claude: Rate it** / **Star on GitHub** | Help other developers find it. |
+
+Hover the **Mirror** button for quick links to all of them.
 
 ## 🔒 Privacy
 
@@ -100,6 +106,14 @@ Everything stays on your computer. The player listens on `127.0.0.1` only, every
 ## 💬 Works with
 
 Claude Code in **VS Code, Cursor, Windsurf, VSCodium, JetBrains** or any **terminal**, on **Windows, macOS and Linux**, plus your **phone's** browser. Codex CLI chats show up too.
+
+## 💛 Love it? Pass it on
+
+Mirror for Claude is free and independent. Every ⭐ rating, GitHub star and share helps one more developer stop alt-tabbing.
+
+- **Rate it** here on the Marketplace (Rating & Review below), or run **Mirror for Claude: Rate it**.
+- **Star it** on [GitHub](https://github.com/viswa-jagadeesan-personal/mirror-for-claude).
+- **Share it** with your team: run **Mirror for Claude: Share with a friend**, or send them [the website](https://viswa-jagadeesan-personal.github.io/mirror-for-claude/).
 
 ---
 

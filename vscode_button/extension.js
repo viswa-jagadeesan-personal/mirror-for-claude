@@ -348,7 +348,7 @@ function showStarting(child) {
   if (statusButton) { statusButton.text = '$(loading~spin) Mirror'; statusButton.tooltip = 'Mirror for Claude is starting...'; }
   const done = (why) => {
     if (!starting) return; clearInterval(starting.timer); starting = null;
-    if (statusButton) { statusButton.text = '$(mirror) Mirror'; statusButton.tooltip = 'Open Mirror for Claude'; }
+    if (statusButton) { statusButton.text = '$(mirror) Mirror'; statusButton.tooltip = buttonTooltip(); }
     log(`open: ${why} ${Date.now() - t0} ms after the click`);
   };
   starting = { t0, child, exited: false, timer: setInterval(() => {
@@ -403,8 +403,80 @@ async function chooseFolder() {
   log('setup: folder chosen ' + dir + ', setup.js started');
 }
 
+// ---------------------------------------------------------------- sharing and rating
+// Share, Rate and Star commands, a status-bar tooltip with their links, and ONE polite
+// "enjoying it?" message: only after the button was used on 5 different days, at most
+// twice (3 weeks apart), never again once any of its buttons is chosen.
+const REPO = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude';
+const STORE = 'https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player';
+const SHARE_TEXT = 'Mirror for Claude: watch every Claude Code chat live in a small always-on-top window or on your phone, and Allow or Deny its commands with one key. Free, local, zero dependencies.';
+// Share links. The text holds no & = # + characters, so VS Code's link opener keeps it whole.
+function shareLinks(text = SHARE_TEXT, url = SITE) {
+  const e = encodeURIComponent;
+  return [
+    { label: '$(copy) Copy a message to paste anywhere', copy: `${text}\n${url}` },
+    { label: '$(megaphone) Post on X', url: `https://twitter.com/intent/tweet?text=${e(text)}&url=${e(url)}` },
+    { label: '$(globe) Share on LinkedIn', url: `https://www.linkedin.com/sharing/share-offsite/?url=${e(url)}` },
+    { label: '$(comment-discussion) Post on Reddit', url: `https://www.reddit.com/submit?url=${e(url)}&title=${e('Mirror for Claude: every Claude Code chat live, answer from a mini window or your phone')}` },
+    { label: '$(flame) Submit to Hacker News', url: `https://news.ycombinator.com/submitlink?u=${e(url)}&t=${e('Show HN: Mirror for Claude, every Claude Code chat live in a mini window')}` },
+    { label: '$(cloud) Post on Bluesky', url: `https://bsky.app/intent/compose?text=${e(`${text} ${url}`)}` },
+    { label: '$(mail) Send by e-mail', url: `mailto:?subject=${e('Try Mirror for Claude')}&body=${e(`${text}\n\n${url}`)}` },
+  ];
+}
+// Rating page: the VS Code Marketplace in VS Code, Open VSX in Cursor, Windsurf, VSCodium.
+function rateUrl(appName = vscode.env.appName) {
+  return /visual studio code/i.test(String(appName || '')) ? `${STORE}&ssr=false#review-details` : 'https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player/reviews';
+}
+async function sharePlayer() {
+  const pick = await vscode.window.showQuickPick(shareLinks(), { placeHolder: 'Share Mirror for Claude with a friend or your team' });
+  if (!pick) return;
+  if (pick.copy) { await vscode.env.clipboard.writeText(pick.copy); vscode.window.showInformationMessage('Copied. Paste it in a chat, a post or an e-mail. Thank you for sharing!'); }
+  else vscode.env.openExternal(vscode.Uri.parse(pick.url));
+  promoDone();
+  log('share: ' + pick.label.replace(/^\$\([^)]*\)\s*/, ''));
+}
+function ratePlayer() { vscode.env.openExternal(vscode.Uri.parse(rateUrl())); promoDone(); }
+function starPlayer() { vscode.env.openExternal(vscode.Uri.parse(REPO)); promoDone(); }
+
+function buttonTooltip() {
+  if (!vscode.MarkdownString) return 'Open Mirror for Claude';
+  const md = new vscode.MarkdownString('**Mirror for Claude**: every Claude Code chat live, answered with one key.\n\n[$(mirror) Open](command:claudeMiniPlayer.open) · [$(heart) Share](command:claudeMiniPlayer.share) · [$(star) Rate](command:claudeMiniPlayer.rate) · [$(github) Star](command:claudeMiniPlayer.star) · [$(book) Get started](command:claudeMiniPlayer.getStarted)');
+  md.isTrusted = true; md.supportThemeIcons = true;
+  return md;
+}
+
+// The ask. state = { days: ['2026-12-03', ...], asked: 0, next: 0, never: false }
+const PROMO_DAYS = 5, PROMO_GAP = 21 * 24 * 3600 * 1000, PROMO_MAX = 2;
+function promoUse(state, now = Date.now()) {
+  const s = Object.assign({ days: [], asked: 0, next: 0, never: false }, state || {});
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (!s.days.includes(day)) s.days = s.days.concat(day).slice(-30);
+  const ask = !s.never && s.asked < PROMO_MAX && s.days.length >= PROMO_DAYS && now >= s.next;
+  if (ask) { s.asked += 1; s.next = now + PROMO_GAP; }
+  return { state: s, ask };
+}
+let extContext = null;
+function promoState() { return extContext ? extContext.globalState.get('promo') : null; }
+function promoSave(s) { if (extContext) extContext.globalState.update('promo', s); }
+function promoDone() { const s = Object.assign({ days: [], asked: 0, next: 0 }, promoState() || {}); s.never = true; promoSave(s); }
+async function promoAfterOpen() {
+  if (!extContext) return;
+  const { state, ask } = promoUse(promoState());
+  promoSave(state);
+  if (!ask) return;
+  log('promo: asked once (' + state.asked + ' of ' + PROMO_MAX + ')');
+  const pick = await vscode.window.showInformationMessage(
+    'Enjoying Mirror for Claude? A rating or a star helps other developers find it. Thank you!',
+    '⭐ Rate it', 'Star on GitHub', 'Share', "Don't ask again");
+  if (pick === '⭐ Rate it') ratePlayer();
+  else if (pick === 'Star on GitHub') starPlayer();
+  else if (pick === 'Share') sharePlayer();
+  else if (pick === "Don't ask again") promoDone();
+}
+
 let lastStart = 0;
 function openPlayer() {
+  promoAfterOpen().catch(() => {});
   const kind = chosenPlayer();
   if (!fs.existsSync(playerDir)) {
     askForPlayer();
@@ -492,12 +564,19 @@ function activate(context) {
     term.sendText(`"${nodePath()}" mirror.js`);
     term.show();
   }));
+  extContext = context;
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.chooseFolder', chooseFolder));
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.share', sharePlayer));
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.rate', ratePlayer));
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.star', starPlayer));
+  context.subscriptions.push(vscode.commands.registerCommand('claudeMiniPlayer.getStarted', () =>
+    vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#getStarted`, false)));
 
   // On the right side, a lower number sits further right. This puts the
   // button in the right corner of the status bar.
   const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, -100000);
   button.text = '$(mirror) Mirror';
-  button.tooltip = 'Open Mirror for Claude';
+  button.tooltip = buttonTooltip();
   button.accessibilityInformation = { label: 'Mirror for Claude', role: 'button' };
   button.command = 'claudeMiniPlayer.open';
   button.show();
@@ -570,4 +649,4 @@ function activate(context) {
 
 function deactivate() { stopKeyHelper(); }
 
-module.exports = { activate, deactivate, _test: { deliver, keyOrder, startKeyHelper, stopKeyHelper, keyHelper, ownsFolder, chosenPlayer, findPlayerDir, checkForRequest } };
+module.exports = { activate, deactivate, _test: { deliver, keyOrder, startKeyHelper, stopKeyHelper, keyHelper, ownsFolder, chosenPlayer, findPlayerDir, checkForRequest, shareLinks, rateUrl, promoUse } };

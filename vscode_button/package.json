@@ -3,10 +3,14 @@
   "displayName": "Mirror for Claude Code: Live Chats, Alerts & Approvals (Beta)",
   "preview": true,
   "description": "Watch every Claude Code chat live in an always-on-top window, your browser or your phone. Allow or Deny commands, answer Claude's questions, get an alert when it finishes. Usage bar, danger guard, undo. One Mirror button.",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "publisher": "local",
   "license": "PolyForm-Noncommercial-1.0.0",
   "pricing": "Free",
+  "homepage": "https://viswa-jagadeesan-personal.github.io/mirror-for-claude/",
+  "repository": { "type": "git", "url": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git" },
+  "bugs": { "url": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude/issues" },
+  "qna": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude/issues",
   "icon": "logo.png",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["AI", "Chat", "Other"],
@@ -22,7 +26,56 @@
   "contributes": {
     "commands": [
       { "command": "claudeMiniPlayer.open", "title": "Mirror for Claude: Open" },
-      { "command": "claudeMiniPlayer.openTerminal", "title": "Mirror for Claude: Open in a terminal" }
+      { "command": "claudeMiniPlayer.openTerminal", "title": "Mirror for Claude: Open in a terminal" },
+      { "command": "claudeMiniPlayer.getStarted", "title": "Mirror for Claude: Get started", "icon": "$(book)" },
+      { "command": "claudeMiniPlayer.chooseFolder", "title": "Mirror for Claude: Choose the player's folder" },
+      { "command": "claudeMiniPlayer.share", "title": "Mirror for Claude: Share with a friend", "icon": "$(heart)" },
+      { "command": "claudeMiniPlayer.rate", "title": "Mirror for Claude: Rate it", "icon": "$(star)" },
+      { "command": "claudeMiniPlayer.star", "title": "Mirror for Claude: Star on GitHub", "icon": "$(github)" }
+    ],
+    "walkthroughs": [
+      {
+        "id": "getStarted",
+        "title": "Get started with Mirror for Claude",
+        "description": "Every Claude Code chat live in a small window or on your phone. Answer Claude with one key. Ready in 2 minutes.",
+        "steps": [
+          {
+            "id": "setup",
+            "title": "Set up the player once",
+            "description": "The Mirror button opens a small free player. Download it, unzip it and double-click Install.cmd (Windows), Install.command (macOS) or ./install.sh (Linux). Only Node.js 18 or newer is needed.\n[Download the player](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip)\nAlready unzipped? [Choose its folder](command:claudeMiniPlayer.chooseFolder)",
+            "media": { "image": "images/steps.png", "altText": "Three steps: install the add-on, run the installer once, click Mirror" },
+            "completionEvents": ["onCommand:claudeMiniPlayer.chooseFolder", "onLink:https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip"]
+          },
+          {
+            "id": "open",
+            "title": "Click Mirror and watch Claude work",
+            "description": "Every Claude Code chat at once, most urgent first, with each step, command and reply. Click a chat to follow it.\n[Open Mirror](command:claudeMiniPlayer.open)",
+            "media": { "image": "images/live.png", "altText": "Every Claude chat live in one small window" },
+            "completionEvents": ["onCommand:claudeMiniPlayer.open"]
+          },
+          {
+            "id": "approve",
+            "title": "Claude asks. One key answers.",
+            "description": "When Claude wants to run a step, press A to allow, D to deny, or 1 to 9 to answer its questions. Whichever you answer first, editor or player, wins. Risky steps like force-push or rm -rf show in red with the reason.",
+            "media": { "image": "images/approve.png", "altText": "Allow or Deny Claude's requests from the player" },
+            "completionEvents": ["onStepSelected"]
+          },
+          {
+            "id": "phone",
+            "title": "Step away. Claude still reaches you.",
+            "description": "In the player open the menu, choose Phone and scan the code. Or get Allow and Deny as phone notifications with the free ntfy app, and alerts in Slack, Discord or Teams.",
+            "media": { "image": "images/phone.png", "altText": "Mirror for Claude on a phone" },
+            "completionEvents": ["onStepSelected"]
+          },
+          {
+            "id": "share",
+            "title": "Love it? Pass it on",
+            "description": "Mirror for Claude is free and independent. A rating, a star or a share with your team helps more people find it.\n[Share with a friend](command:claudeMiniPlayer.share)\n[Rate it](command:claudeMiniPlayer.rate) [Star on GitHub](command:claudeMiniPlayer.star)",
+            "media": { "image": "images/hero.png", "altText": "Mirror for Claude: see Claude Code work, answer from anywhere" },
+            "completionEvents": ["onCommand:claudeMiniPlayer.share", "onCommand:claudeMiniPlayer.rate", "onCommand:claudeMiniPlayer.star"]
+          }
+        ]
+      }
     ],
     "configuration": {
       "title": "Mirror for Claude",

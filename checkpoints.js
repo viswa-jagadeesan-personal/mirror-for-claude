@@ -86,8 +86,9 @@ function plan(rec, uuid) {
     const was = readText(path.join(dir, bn)); if (!was.exists || was.odd) continue;
     if (now.buf && now.buf.equals(was.buf)) continue;
     if (now.exists && (now.text == null || was.text == null)) { steps.push({ name, file, from: path.join(dir, bn), added: 0, removed: 0 }); continue; }
-    const d = countDiff(now.exists ? now.text : '', was.text == null ? '' : was.text);
-    if (!d) continue;
+    // The bytes differ (or the file is gone) even when the lines are equal: only CRLF / LF or a
+    // byte order mark changed, or a file that was empty then was deleted. Restored with 0 / 0 lines.
+    const d = countDiff(now.exists ? now.text : '', was.text == null ? '' : was.text) || { added: 0, removed: 0 };
     steps.push({ name, file, from: path.join(dir, bn), added: d.added, removed: d.removed });
   }
   steps.sort((a, b) => Number(!!a.del) - Number(!!b.del));

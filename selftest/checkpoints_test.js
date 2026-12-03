@@ -211,6 +211,18 @@ const chat2 = (files) => {
   check('rewind: the restored file keeps its mode (an executable script stays one)', (fs.statSync(path.join(c2.dir, 'run.sh')).mode & 0o7777) === mode && modes.includes(mode) && (process.platform === 'win32' || (mode & 0o111) === 0o111), { mode: mode.toString(8), modes });
 }
 
+{
+  // Changes with equal lines are still changes: CRLF <-> LF, a byte order mark, an empty file deleted.
+  const c3 = chat2({ 'crlf.txt': { was: 'a\r\nb\r\n', now: 'a\nb\n' }, 'bom.txt': { was: 'x\n', now: '﻿x\n' }, 'empty.txt': { was: '', now: null }, 'same.txt': { was: 's\n', now: 's\n' } });
+  const p = cp.rewindPreview(c3.rec, c3.m);
+  check('rewind preview: line endings, a byte order mark and a deleted empty file are changes (0 lines each)', p.ok && !p.same && eq(p.files.slice().sort(), ['bom.txt', 'crlf.txt', 'empty.txt']) && p.added === 0 && p.removed === 0, p);
+  const r = cp.rewind(c3.rec, c3.m, p.id);
+  const bytes = (n) => fs.readFileSync(path.join(c3.dir, n));
+  check('rewind: CRLF, the byte order mark and the empty file are back byte for byte', r.ok && bytes('crlf.txt').equals(Buffer.from('a\r\nb\r\n')) && bytes('bom.txt').equals(Buffer.from('x\n')) && fs.existsSync(path.join(c3.dir, 'empty.txt')) && bytes('empty.txt').length === 0, r);
+  const again = cp.rewindPreview(c3.rec, c3.m);
+  check('rewind again: now the code has not changed', again.ok && again.same, again);
+}
+
 // ---------------------------------------------------------------- bookmarks: a reply of several record lines
 {
   // VS Code bookmarked line 2 of a reply; the player shows the bookmark on line 1 (same message id)

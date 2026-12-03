@@ -197,7 +197,10 @@ function firstStart(list, file) {
 }
 
 // ------------------------------------------------------------------ the count
-const cache = new Map();
+// Kept for the chats looked at most recently only (each holds texts from the record): the
+// scanner lists at most 20 chats, so a server running for days does not keep every chat ever seen.
+const cache = new Map(); const KEEP = 30;
+function remember(map, key, value, keep) { map.delete(key); map.set(key, value); while (map.size > keep) map.delete(map.keys().next().value); }
 function configOf(rec) { return path.dirname(path.dirname(path.dirname(rec))); }
 const realOr = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 
@@ -210,8 +213,8 @@ function of(rec, cwd, opts = {}) {
   let c = cache.get(rec);
   if (!c || st.size < (c.offsets.get(rec) || 0) || c.folder !== (folders[0] || '')) {
     c = { folder: folders[0] || '', offsets: new Map(), byPath: new Map(), byName: new Map(), tracked: new Set(), inSnapshot: 0, uses: new Map(), writes: new Map(), starts: new Map(), compared: new Map(), result: null, stamp: '' };
-    cache.set(rec, c);
   }
+  remember(cache, rec, c, KEEP);
   const records = [rec];
   try { const sub = path.join(rec.replace(/\.jsonl$/i, ''), 'subagents'); for (const f of fs.readdirSync(sub)) if (/\.jsonl$/i.test(f)) records.push(path.join(sub, f)); } catch {}
   for (const r of records) {
@@ -318,7 +321,7 @@ function compareFile(p, config, sessionId) {
 // "1.5k" as Claude's panel writes it: one decimal under 10,000, none above; plain under 1,000.
 function short(n) { return n >= 1000 ? `${Number((n / 1000).toFixed(n < 1e4 ? 1 : 0))}k` : String(n); }
 
-module.exports = { of, short, countDiff, textOf, linesOf, tokensOf, editDistance };
+module.exports = { of, cacheSize: () => cache.size, short, countDiff, textOf, linesOf, tokensOf, editDistance };
 
 if (require.main === module) {
   const [rec, ...dirs] = process.argv.slice(2).filter((a) => a !== '--list');

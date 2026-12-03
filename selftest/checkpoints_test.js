@@ -244,5 +244,20 @@ const chat2 = (files) => {
   check('bookmark: the command line (Windows player) takes the record too', JSON.parse(cli.stdout).on === false && bookmarks.list(bid).length === 1, cli.stdout);
 }
 
+// ---------------------------------------------------------------- long-running servers keep only recent chats
+{
+  const first = ds.of(rec, proj);
+  const many = path.join(work, 'many'); fs.mkdirSync(many);
+  for (let i = 0; i < 40; i++) {
+    const f = path.join(many, `c${i}.jsonl`);
+    fs.writeFileSync(f, JSON.stringify({ type: 'assistant', uuid: `u${i}`, message: { id: `m${i}`, content: [{ type: 'text', text: `reply ${i}` }] } }) + '\n');
+    ds.of(f, proj); bookmarks.marked(`c${i}`, f);
+  }
+  check('memory: the line counter keeps at most 30 chats', ds.cacheSize() <= 30, ds.cacheSize());
+  check('memory: the bookmark index keeps at most 30 records', bookmarks.indexSize() <= 30, bookmarks.indexSize());
+  const back = ds.of(rec, proj);
+  check('memory: a chat dropped from the cache counts the same when it comes back', back.files === first.files && back.added === first.added && back.removed === first.removed, [back, first]);
+}
+
 console.log(`\n${checks - fails}/${checks} passed${fails ? `, ${fails} FAILED` : ''}`);
 process.exitCode = fails ? 1 : 0;

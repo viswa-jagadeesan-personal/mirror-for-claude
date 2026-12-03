@@ -64,11 +64,13 @@ function set(id, uuid, on, writtenAt, record) {
 // A reply made of several record lines (one message id) is put together, as the panel shows it.
 // Index of a record's replies, read on from where the last look stopped:
 // record line id -> reply (message id), reply -> its words and time.
-const indexes = new Map();
+const indexes = new Map(); const KEEP = 30;
 function indexOf(record) {
   let st; try { st = fs.statSync(record); } catch { return null; }
   let x = indexes.get(record);
-  if (!x || st.size < x.offset) { x = { offset: 0, msgOf: new Map(), words: new Map(), at: new Map() }; indexes.set(record, x); }
+  if (!x || st.size < x.offset) x = { offset: 0, msgOf: new Map(), words: new Map(), at: new Map() };
+  // Only the records looked at most recently are kept (each holds the words of its replies).
+  indexes.delete(record); indexes.set(record, x); while (indexes.size > KEEP) indexes.delete(indexes.keys().next().value);
   if (st.size > x.offset) {
     const fd = fs.openSync(record, 'r'); let text = '';
     try { const b = Buffer.alloc(st.size - x.offset); fs.readSync(fd, b, 0, b.length, x.offset); text = b.toString('utf8'); } finally { fs.closeSync(fd); }
@@ -115,7 +117,7 @@ function firstLine(text) {
   return code || String(text || '').trim();
 }
 
-module.exports = { storeDir, list, set, texts, marked, midOf, firstLine };
+module.exports = { indexSize: () => indexes.size, storeDir, list, set, texts, marked, midOf, firstLine };
 
 // node bookmarks.js list <chat id> | set <chat id> <uuid> on|off|switch [writtenAt] | marks <chat id> <record> | texts <record> <uuid>...
 if (require.main === module) {

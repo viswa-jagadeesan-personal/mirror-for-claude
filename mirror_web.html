@@ -616,7 +616,8 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 const money = (n) => (typeof plainMoney === 'function' ? plainMoney(n) : '$' + Number(n || 0).toFixed(2));
 
-function toast(text) { const t = $('toast'); t.textContent = text; const m = document.getElementById('send'); const top = m && m.offsetParent ? m.getBoundingClientRect().top : innerHeight; t.style.bottom = Math.max(14, Math.round(innerHeight - top + 8)) + 'px'; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+// Texts from the server (errors, notes) come in English: shown in the page's language when the word list has them.
+function toast(text) { const box = $('toast'); box.textContent = typeof t === 'function' ? t(String(text == null ? '' : text)) : text; const m = document.getElementById('send'); const top = m && m.offsetParent ? m.getBoundingClientRect().top : innerHeight; box.style.bottom = Math.max(14, Math.round(innerHeight - top + 8)) + 'px'; box.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => box.classList.remove('on'), 2600); }
 async function post(path, body) {
   // A message names the chat it was written for (2026-11-15): the server sends it there even when
   // the followed chat changed meanwhile (another device, a held message sent later), or into the

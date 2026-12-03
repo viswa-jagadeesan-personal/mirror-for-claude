@@ -93,15 +93,20 @@ async function main() {
   // browser, so Chrome never shows the "Allow remote debugging?" consent dialog.
   const chrome = startOwnChrome(true);
   let ws = null;
-  const cleanup = () => { try { if (ws) ws.close(); } catch {} try { chrome.kill(); } catch {} };
-  const portFile = path.join(PROFILE, 'DevToolsActivePort');
-  let port, wsPath;
-  for (let i = 0; i < 100 && !port; i++) {
-    await sleep(100);
-    try { [port, wsPath] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/); } catch {}
+  const cleanup = () => {
+    try { if (ws) ws.close(); } catch {}
+    // chrome.kill() ends only the main process on Windows; /T ends its helpers too
+    try { require('child_process').spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { windowsHide: true }); } catch {}
+    try { chrome.kill(); } catch {}
+  };
+  // A fixed --remote-debugging-port gives no DevToolsActivePort file: ask the port itself.
+  let wsUrl = '';
+  for (let i = 0; i < 150 && !wsUrl; i++) {
+    await sleep(200);
+    try { wsUrl = (await (await fetch('http://127.0.0.1:' + DEBUG_PORT + '/json/version')).json()).webSocketDebuggerUrl || ''; } catch {}
   }
-  if (!port) { log('our Chrome did not open a debug port; will try next time'); cleanup(); return; }
-  ws = new WebSocket('ws://127.0.0.1:' + port + wsPath);
+  if (!wsUrl) { log('our Chrome did not open a debug port; will try next time'); cleanup(); return; }
+  ws = new WebSocket(wsUrl);
   let id = 0; const waits = {};
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && waits[d.id]) { waits[d.id](d); delete waits[d.id]; } };
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; waits[i] = (d) => d.error ? rej(new Error(method + ': ' + d.error.message)) : res(d.result); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });

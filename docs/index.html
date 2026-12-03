@@ -409,5 +409,6 @@ var os = navigator.userAgent;
 var pick = /Mac/.test(os) && !/iPhone|iPad/.test(os) ? 'mac' : /Linux/.test(os) && !/Android/.test(os) ? 'linux' : /Android|iPhone|iPad/.test(os) ? 'phone' : '';
 if (pick) document.querySelector('.tab[data-p="' + pick + '"]').click();
 </script>
+<script src="assets/track.js" defer></script>
 </body>
 </html>

@@ -46,8 +46,34 @@ function get(tok, p, accept) {
   });
 }
 
+// Website visits and download clicks with place and time (docs/assets/track.js
+// sends them to this ntfy topic, which keeps them 12 hours). Each run keeps
+// them in bridge/download_events.json, the same shape as the admin page's backup.
+const EVENTS_TOPIC = 'mfc-dl-2647ab4be10a5120f8';
+function siteEvents() {
+  return new Promise(resolve => {
+    const file = path.join(__dirname, 'bridge', 'download_events.json');
+    let store = {};
+    try { store = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
+    const req = https.get({ host: 'ntfy.sh', path: '/' + EVENTS_TOPIC + '/json?poll=1&since=all', headers: { 'User-Agent': 'mirror-for-claude-stats' }, timeout: 15000 }, res => {
+      let t = '';
+      res.on('data', d => t += d);
+      res.on('end', () => {
+        for (const line of t.split('\n')) {
+          try { const m = JSON.parse(line); if (m.event === 'message' && !store[m.id]) { const e = JSON.parse(m.message); e.ms = m.time * 1000; store[m.id] = e; } } catch (e) {}
+        }
+        try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(store, null, 1)); } catch (e) {}
+        resolve(Object.values(store));
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(Object.values(store)));
+  });
+}
+
 (async () => {
   const tok = token();
+  const eventsP = siteEvents();
   const base = '/repos/' + repo;
   const [info, views, clones, releases, refs, paths] = await Promise.all([
     get(tok, base), get(tok, base + '/traffic/views'), get(tok, base + '/traffic/clones'),
@@ -96,6 +122,7 @@ function get(tok, p, accept) {
       }
     }
   } catch (e) { if (!quiet) console.error('Could not save: ' + e.message); }
+  const events = await eventsP;
   if (quiet) return;
 
   if (asJson) { console.log(JSON.stringify(s, null, 2)); return; }
@@ -107,4 +134,7 @@ function get(tok, p, accept) {
   line('Release downloads', s.downloadsTotal);
   for (const d of downloads) console.log('  ' + d.release + '  ' + d.file + ': ' + d.count);
   if (s.from.length) { console.log('Came from:'); for (const r of s.from) console.log('  ' + r.site + ': ' + r.visits + ' visits, ' + r.people + ' people'); }
+  const dl = events.filter(e => e.t === 'download').sort((a, b) => b.ms - a.ms);
+  line('Website download clicks', dl.length + ' (' + events.filter(e => e.t === 'visit').length + ' visits)');
+  for (const e of dl.slice(0, 15)) console.log('  ' + new Date(e.ms).toLocaleString() + '  ' + [e.city, e.region, e.country].filter(Boolean).join(', ') + '  ' + e.what + '  ' + e.sys);
 })();

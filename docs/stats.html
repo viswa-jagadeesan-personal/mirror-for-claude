@@ -55,5 +55,6 @@ fetch(R + '/releases?per_page=100').then(function (r) { return r.json(); }).then
   if (!rows.length) tb.innerHTML = '<tr><td colspan="2">No release files yet.</td></tr>';
 }).catch(function () { set('downloads', '–'); });
 </script>
+<script src="assets/track.js" defer></script>
 </body>
 </html>

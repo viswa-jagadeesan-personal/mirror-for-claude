@@ -1,9 +1,9 @@
 {
   "_about": "Shown once in every player after an update (3 short lines, English keys of web_i18n.json). The Windows window and the terminal remember the last version shown in bridge/whats_new_seen.txt, the browser in its own storage. A first start shows the welcome tour instead and only remembers the version.",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "lines": [
-    "A new look that matches Claude Code in VS Code.",
-    "Buttons answer faster; heavy work runs in the background.",
-    "The quick replies can be minimized with the arrow."
+    "Rewind code and Fork session use Claude Code's own checkpoints.",
+    "The header shows lines changed, Bookmarks and Session history, as in VS Code.",
+    "A line tells you when an update is out; press Update to get it."
   ]
 }

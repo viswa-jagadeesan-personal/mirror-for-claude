@@ -7,7 +7,7 @@
       "name": "mirror-for-claude",
       "source": "./",
       "description": "See every Claude Code chat live; Allow/Deny commands and answer questions from a mini window, browser, terminal or phone. Usage bar, alerts, danger guard, undo.",
-      "version": "1.5.0",
+      "version": "1.5.2",
       "author": { "name": "Viswa Jagadeesan" },
       "homepage": "https://viswa-jagadeesan-personal.github.io/mirror-for-claude/",
       "repository": "https://github.com/viswa-jagadeesan-personal/mirror-for-claude",

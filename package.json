@@ -1,6 +1,6 @@
 {
   "name": "mirror-for-claude",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Mirror for Claude (beta): See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Viswa Jagadeesan (https://github.com/viswa-jagadeesan-personal)",

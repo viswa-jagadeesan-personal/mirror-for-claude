@@ -49,6 +49,34 @@ Works on **Windows, macOS and Linux**. Needs only **Node.js 18 or newer**.
 
 *Pictures made with made-up chats by `node selftest/make_demo.js`.*
 
+## What's new in 1.5.0
+
+- **Looks like Claude Code in VS Code (2.1.335).** The three-dot working
+  line with Claude's own words, "Thought for Ns", the effort beside the model
+  (for example *Opus 5.5 Medium*), the mode names (Manual, Accept edits, Plan,
+  Auto, Bypass permissions), the permission box as numbered options, your
+  prompt pinned at the top, day separators, reply times and notes when a step
+  was interrupted.
+- **A header like Claude's panel**: a line counter (+N -M lines changed in the
+  chat; click it to review the changes), **Bookmarks** (the same list as VS
+  Code's own bookmarks, both ways), **Session history** and a new-chat button.
+  A bookmark button under replies; the time and a rewind arrow on your own
+  messages (it asks before putting any file back).
+- **Quick replies can be minimized** with an arrow; the player remembers it.
+- **Faster.** Undo, Changes, search, hand-off notes, past chats and the
+  dashboard run in the background, so the browser player never freezes while
+  they work. The server uses about half the processor time when idle, past
+  chats open in 30-40 ms in the Windows player, and PDF export is quicker.
+- **What's new** box after an update, in all 9 languages.
+- **Fixes**: PDF and story export made no file; the welcome tour card could go
+  off screen; in a narrow window the BETA tag now gives way first, so `+` and
+  the title stay; readable hints and buttons on phones at large text sizes;
+  setup without an editor now points to the browser and terminal players
+  instead of a Mirror button that is not there; uninstalling with another
+  Claude folder no longer removes the editor add-on.
+
+All changes: [CHANGELOG.md](CHANGELOG.md).
+
 ## Set up (double-click)
 
 1. [Download mirror-for-claude.zip](https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip) and unzip it, or `git clone` it.

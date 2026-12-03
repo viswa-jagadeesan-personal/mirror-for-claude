@@ -324,6 +324,73 @@ Zero deps, all local, free for personal use. Feedback welcome!
 https://github.com/viswa-jagadeesan-personal/mirror-for-claude
 ```
 
+## Free advertising plan (Google + everything else, no paid ads)
+
+### What people really search (checked 2026-12-03)
+Search results for these are mostly dev.to posts, Product Hunt pages, GitHub
+issues and small GitHub tools. That is where to show up.
+
+| Search intent | Phrases to use (titles, first lines, tags) | Rivals already there |
+|---|---|---|
+| Approve from phone | approve Claude Code permissions from your phone, Claude Code remote approval | claude-remote-approver, claude-ntfy-hook, claude-board, Remote Control (has a hang bug) |
+| Notified when it waits | Claude Code notification when waiting for input, VS Code Claude Code notification | claude-code-notify, HeyAgent, ccn, cmux |
+| Many chats at once | monitor multiple Claude Code sessions, Claude Code dashboard | claudectl, cltop, OpsDeck, Agent View (Anthropic, terminal only) |
+
+**Our edge to say every time:** one tool does all three, works in VS Code /
+Cursor / JetBrains / terminal, answers Claude's multiple-choice questions too
+(not only Allow/Deny), Android app with widget, all local, zero dependencies.
+
+### Google (free)
+1. **Search Console** (5 min, needs your Google login): search.google.com/search-console
+   → Add property → *URL prefix* `https://viswa-jagadeesan-personal.github.io/mirror-for-claude/`
+   → verify with *HTML tag* (paste the `google-site-verification` meta into
+   `docs/index.html` head, commit, push, press Verify) → Sitemaps → `sitemap.xml`
+   → URL inspection → *Request indexing* for the home page. Do the same in
+   **Bing Webmaster Tools** (import from Search Console, one click).
+2. **Rich results**: `docs/index.html` now has SoftwareApplication + FAQPage schema.
+   Check it at search.google.com/test/rich-results after the push.
+3. **YouTube**: long demo kit is above. Add 3 Shorts (vertical, 20-40 s, title = the search phrase):
+   - *"Approve Claude Code from your phone"*: Claude asks "Allow this?" on the laptop → phone buzzes → tap Allow → laptop goes on.
+   - *"Get notified when Claude Code waits for you"*: walk away, chime, the player shows "needs your OK".
+   - *"Watch 5 Claude Code chats at once"*: the chat list with live tags.
+   End card each time: "Mirror for Claude, free, link in description". Pin a comment with the install link.
+4. **Keyword Planner** (free inside a Google Ads account, never start a campaign):
+   enter the phrases in the table above, keep the ones with real volume, use them in titles.
+5. **Google Developer Groups**: gdg.community.dev → find the nearest chapter and
+   an online "AI / tooling" event → offer a 10-minute talk: *"Running Claude Code
+   hands-off: approve from your phone"* (problem 2 min, live demo 6 min, how hooks work 2 min).
+6. **Google Play** later ($25 once, not free): the Android app becomes searchable there.
+
+### Answer people where they already ask (biggest free win)
+- **dev.to articles with the search phrase as title** (dev.to ranks on Google within days):
+  "How to approve Claude Code permissions from your phone (without Remote Control's hang)",
+  "Get a notification when Claude Code is waiting for input (VS Code, Cursor, terminal)",
+  "Monitor all your Claude Code sessions in one window". Cross-post to Hashnode and Medium
+  with the canonical link set to the dev.to copy.
+- **GitHub issues asking for these features** (anthropics/claude-code #36885, #45734,
+  #9878 and the "mobile approval" requests): one honest comment only where it truly
+  helps: "Until this is built in, I made a free tool that does it: <link> (I'm the author)."
+  Never paste the same comment in many issues.
+- **Stack Overflow / Reddit questions** with the same intent: answer the question
+  properly first, mention the tool last, say you made it.
+
+### Free listings (each one is a lasting backlink)
+Product Hunt, AlternativeTo (add it as an alternative to claudectl, claude-code-notify),
+SaaSHub, Open VSX + VS Code Marketplace (done), awesome-claude-code and
+awesome-vscode lists (pull request), Hacker News Show HN, Indie Hackers,
+DevHunt, Uneed, Peerlist launchpad, Fazier, MicroLaunch, BetaList (beta products),
+F-Droid later for the Android app.
+
+### Make every user an advertiser
+Already built: Share with a friend, Rate it, Star on GitHub, one polite rate
+message after 5 days. Also free: a "Made with Mirror for Claude" line in exported
+PDFs and weekly reports (already branded), and a README badge people can add.
+
+### Rules (so nothing gets banned)
+Post by hand from your own accounts, one place a day, answer every comment.
+Never automate posts, comments, votes or stars (every site above bans that).
+Always say "for Claude Code", never suggest it is made by Anthropic.
+
 ## Measuring
 
 `node stats.js`: stars, forks, visits and clones (last 14 days, kept in

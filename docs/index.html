@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mirror for Claude (beta): see every Claude Code chat, approve it from anywhere</title>
-<meta name="description" content="See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.">
-<meta name="keywords" content="Claude Code, Claude, AI coding, developer tools, VS Code, Cursor, Windsurf, JetBrains, permission requests, mini player, Android">
+<meta name="description" content="See every Claude Code chat live, get notified when Claude Code waits for input, and approve permissions or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.">
+<meta name="keywords" content="Claude Code, Claude, AI coding, developer tools, VS Code, Cursor, Windsurf, JetBrains, permission requests, mini player, Android, Claude Code notifications, approve Claude Code from phone, Claude Code remote, multiple Claude Code sessions, Claude Code dashboard">
 <link rel="canonical" href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/logo-32.png">
@@ -19,7 +19,17 @@
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mirror for Claude","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux, Android","softwareVersion":"beta","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://viswa-jagadeesan-personal.github.io/mirror-for-claude/","downloadUrl":"https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mirror for Claude","alternateName":"Mirror for Claude Code","description":"See every Claude Code chat live and approve commands or answer questions from a mini window, your terminal or your phone. Zero dependencies, all local, free for personal use.","applicationCategory":"DeveloperApplication","applicationSubCategory":"Claude Code companion","operatingSystem":"Windows, macOS, Linux, Android","softwareVersion":"beta","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://viswa-jagadeesan-personal.github.io/mirror-for-claude/","downloadUrl":"https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest","installUrl":"https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player","image":"https://viswa-jagadeesan-personal.github.io/mirror-for-claude/social-preview.png","screenshot":["https://viswa-jagadeesan-personal.github.io/mirror-for-claude/player-dark.png","https://viswa-jagadeesan-personal.github.io/mirror-for-claude/player-light.png","https://viswa-jagadeesan-personal.github.io/mirror-for-claude/player-phone.png"],"featureList":["Every Claude Code chat at a glance with live state","Approve commands and answer Claude's questions from anywhere","Live steps with command output and diffs","Phone remote over Wi-Fi or a private link, Android app with widget and push alerts","Weekly usage bar and context ring","Undo snapshots and risky-command warnings","Offline voice input","9 languages, dark, light and high-contrast themes"],"license":"https://polyformproject.org/licenses/noncommercial/1.0.0/","author":{"@type":"Person","name":"Viswa Jagadeesan"},"sameAs":["https://github.com/viswa-jagadeesan-personal/mirror-for-claude","https://marketplace.visualstudio.com/items?itemName=viswa-jagadeesan.claude-mini-player","https://open-vsx.org/extension/viswa-jagadeesan/claude-mini-player"]}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is it free?","acceptedAnswer":{"@type":"Answer","text":"Yes, for personal use, learning, research, hobby projects and non-profits (PolyForm Noncommercial 1.0.0). Commercial use needs a separate licence: open an issue titled “Commercial licence”."}},
+{"@type":"Question","name":"Does it slow Claude Code down?","acceptedAnswer":{"@type":"Answer","text":"No. The hooks are plain Node with no dependencies and return at once when no player is open. The scanner uses under 1% of a core."}},
+{"@type":"Question","name":"Which editors does it work with?","acceptedAnswer":{"@type":"Answer","text":"Anything that runs Claude Code: the terminal, VS Code, Cursor, Windsurf, JetBrains IDEs, and Claude Code inside WSL. Codex CLI chats are listed too."}},
+{"@type":"Question","name":"Does it change my Claude Code settings?","acceptedAnswer":{"@type":"Answer","text":"The installer adds its hooks to ~/.claude/settings.json, keeps every other setting, makes a backup first and refuses to touch broken JSON. node install.js --uninstall takes them out again."}},
+{"@type":"Question","name":"What does “beta” mean here?","acceptedAnswer":{"@type":"Answer","text":"It's used every day and tested on Windows, macOS and Linux (thousands of automated checks), but it's young. Expect fast changes, and please report anything odd on GitHub."}},
+{"@type":"Question","name":"Is it made by Anthropic?","acceptedAnswer":{"@type":"Answer","text":"No. Mirror for Claude is an independent project. “Claude” and “Claude Code” are Anthropic's products; the names are used only to say what this tool works with."}}
+]}
 </script>
 <style>
 :root {

@@ -123,8 +123,14 @@ function rewind(rec, uuid, id) {
       }
       const bytes = fs.readFileSync(s.from);
       fs.mkdirSync(path.dirname(s.file), { recursive: true });
+      // Written beside it and renamed in; the file keeps its mode (an executable script stays one),
+      // and the temporary copy never stays behind in the project when the rename fails.
       const tmp = `${s.file}.mirror-rewind-${process.pid}`;
-      fs.writeFileSync(tmp, bytes); fs.renameSync(tmp, s.file);
+      try {
+        fs.writeFileSync(tmp, bytes);
+        if (st) { try { fs.chmodSync(tmp, st.mode & 0o7777); } catch {} }
+        fs.renameSync(tmp, s.file);
+      } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
       restored.push(shown(s, p.cwd));
     } catch { failed.push(shown(s, p.cwd)); }
   }

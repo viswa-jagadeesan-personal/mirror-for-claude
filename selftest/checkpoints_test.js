@@ -178,6 +178,39 @@ fs.writeFileSync(rec, lines.join('\n') + '\n');
   check('fork from the command line (the players use it)', j.ok && j.sessionId && j.text === 'Third: a plan file', j);
 }
 
+// ---------------------------------------------------------------- rewind: a second chat for the edge cases
+const chat2 = (files) => {
+  const id = crypto.randomUUID(); const dir = path.join(config, 'file-history', id); fs.mkdirSync(dir, { recursive: true });
+  const work2 = path.join(work, 'proj-' + id.slice(0, 8)); fs.mkdirSync(work2);
+  const m = crypto.randomUUID(); const backups = {};
+  for (const [name, { was, now, mode }] of Object.entries(files)) {
+    let bn = null;
+    if (was !== null) { bn = `${hash(name + id)}@v1`; fs.writeFileSync(path.join(dir, bn), was); }
+    backups[name] = { backupFileName: bn, version: 1, backupTime: T(30) };
+    if (now !== null) { fs.writeFileSync(path.join(work2, name), now); if (mode) fs.chmodSync(path.join(work2, name), mode); }
+  }
+  const r = path.join(projects, `${id}.jsonl`);
+  fs.writeFileSync(r, [JSON.stringify({ ...base, sessionId: id, cwd: work2, type: 'user', uuid: m, parentUuid: null, timestamp: T(30), message: { role: 'user', content: 'Go' } }),
+    JSON.stringify({ type: 'file-history-snapshot', messageId: m, snapshot: { messageId: m, trackedFileBackups: backups, timestamp: T(30) }, isSnapshotUpdate: false })].join('\n') + '\n');
+  return { rec: r, m, dir: work2 };
+};
+{
+  // A restore whose rename fails leaves no temporary copy in the project; a restored file keeps its mode.
+  const c2 = chat2({ 'run.sh': { was: 'echo 1\n', now: 'echo 2\n', mode: 0o755 }, 'b.txt': { was: 'b\n', now: 'B\n' } });
+  const p = cp.rewindPreview(c2.rec, c2.m);
+  const rename = fs.renameSync; const chmod = fs.chmodSync; const modes = [];
+  fs.renameSync = (a, b) => { if (/run\.sh\.mirror-rewind-/.test(String(a))) { const e = new Error('busy'); e.code = 'EBUSY'; throw e; } return rename(a, b); };
+  fs.chmodSync = (f, m) => { modes.push(m); return chmod(f, m); };
+  let r; try { r = cp.rewind(c2.rec, c2.m, p.id); } finally { fs.renameSync = rename; fs.chmodSync = chmod; }
+  check('rewind: a failed rename is reported and leaves no temporary copy in the project', r.ok && eq(r.failed, ['run.sh']) && eq(r.restored, ['b.txt']) && !fs.readdirSync(c2.dir).some((f) => /mirror-rewind/.test(f)), { r, files: fs.readdirSync(c2.dir) });
+  const p2 = cp.rewindPreview(c2.rec, c2.m);
+  const mode = fs.statSync(path.join(c2.dir, 'run.sh')).mode & 0o7777;
+  fs.chmodSync = (f, m) => { modes.push(m); return chmod(f, m); };
+  try { r = cp.rewind(c2.rec, c2.m, p2.id); } finally { fs.chmodSync = chmod; }
+  check('rewind: the restored file gets the text back', r.ok && fs.readFileSync(path.join(c2.dir, 'run.sh'), 'utf8') === 'echo 1\n', r);
+  check('rewind: the restored file keeps its mode (an executable script stays one)', (fs.statSync(path.join(c2.dir, 'run.sh')).mode & 0o7777) === mode && modes.includes(mode) && (process.platform === 'win32' || (mode & 0o111) === 0o111), { mode: mode.toString(8), modes });
+}
+
 // ---------------------------------------------------------------- bookmarks: a reply of several record lines
 {
   // VS Code bookmarked line 2 of a reply; the player shows the bookmark on line 1 (same message id)

@@ -11,6 +11,21 @@
   if (ls['mfc-admin'] === '1') return;                 // the owner's own browser is not counted
   if (/bot|crawl|spider|preview|headless/i.test(navigator.userAgent)) return;
 
+  // Google Analytics 4: put the property's measurement id ("G-...") here; empty = off.
+  // GA counts page views by itself; the events below (download, install-seen, ...) go to it too.
+  var GA_ID = '';
+  var ga = function () {};
+  if (/^G-[A-Z0-9]+$/.test(GA_ID)) {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    ga = window.gtag;
+    ga('js', new Date());
+    ga('config', GA_ID);
+    var gs = document.createElement('script');
+    gs.async = true; gs.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+    document.head.appendChild(gs);
+  }
+
   var id = ls['mfc-id'];
   if (!id) { id = Math.random().toString(36).slice(2, 12); try { ls['mfc-id'] = id; } catch (e) {} }
   var ua = navigator.userAgent;
@@ -34,6 +49,7 @@
 
   function send(kind, what) {
     var ev = Object.assign({ t: kind, what: what || '', at: new Date().toISOString() }, base, geo || {});
+    if (kind !== 'visit') ga('event', kind.replace(/-/g, '_'), { detail: what || '', transport_type: 'beacon' });
     var body = JSON.stringify(ev);
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(TOPIC, new Blob([body], { type: 'text/plain' }))) return;

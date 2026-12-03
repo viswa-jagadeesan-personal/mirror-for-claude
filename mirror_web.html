@@ -778,7 +778,7 @@ function drawConv() {
         }
         prevDay = day;
       }
-      turn = '<div class="pin">' + (it.time ? '<div class="when">' + esc(clock(it.time)) + '</div>' : '') + '<div class="umc">' + (it.time && typeof RWSVG !== 'undefined' ? '<button class="ract" data-rewind="' + i + '" title="' + esc(t('Message actions')) + '" aria-label="' + esc(t('Message actions')) + '" aria-expanded="false">' + RWSVG + '</button>' : '') + '<div class="user">' + esc(it.text) + '</div></div></div>';
+      turn = '<div class="pin">' + (it.time ? '<div class="when">' + esc(clock(it.time)) + '</div>' : '') + '<div class="umc">' + (it.uuid && typeof RWSVG !== 'undefined' ? '<button class="ract" data-rewind="' + i + '" title="' + esc(t('Message actions')) + '" aria-label="' + esc(t('Message actions')) + '" aria-expanded="false">' + RWSVG + '</button>' : '') + '<div class="user">' + esc(it.text) + '</div></div></div>';
     }
     else if (it.kind === 'claude') {
       const stamp = it.time ? '<span class="stamp">' + esc(clock(it.time)) + '</span>' : '';

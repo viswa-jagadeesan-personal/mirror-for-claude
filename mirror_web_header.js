@@ -5,8 +5,9 @@
 //   - Bookmarks: the chat's bookmarked replies, the same list VS Code keeps (bookmarks.js).
 //     Each reply's bookmark button sits beside Copy response.
 //   - Session history: Past chats.  - New session: + New chat (as before, new icon).
-//   - The round arrow at the top right of a message of yours: "Rewind code to here" puts the
-//     files back to that message's undo snapshot, after showing what changes and asking.
+//   - The round arrow at the top right of a message of yours: Fork session from here, Rewind code
+//     to here, Fork session and rewind code, with Claude Code's own checkpoints (checkpoints.js);
+//     a rewind shows what changes and asks first.
 // Pulled into mirror_web.html with the other extras ({{palettejs}}).
 'use strict';
 (() => {
@@ -73,29 +74,45 @@
     if (S) { const m = new Set(S.marked || []); if (r.on) m.add(it.mid || it.uuid); else { m.delete(it.mid); m.delete(it.uuid); } S.marked = [...m]; convKey = ''; drawConv(); }
   }
 
-  // ---------------------------------------------------------------- rewind
-  async function rewindBox(it) {
-    let h = '<div class="rwd"><h3>' + esc(t('Rewind code')) + '</h3><div class="desc" id="rwdBody">' + esc(t('Checking code changes…')) + '</div><div class="row sticky"><button class="btn main" id="rwdGo" disabled>' + esc(t('Rewind')) + '</button><button class="btn" data-sheet="close">' + esc(t('Cancel')) + '</button></div></div>';
+  // ---------------------------------------------------------------- rewind / fork (Claude Code's own checkpoints)
+  // The box as Claude's panel: "Rewind code" (or "Fork and rewind" when a fork follows), the line
+  // counts, the files and the warning; nothing changes before Rewind / Fork and rewind is pressed.
+  async function rewindBox(it, withFork) {
+    const title = t(withFork ? 'Fork and rewind' : 'Rewind code');
+    let h = '<div class="rwd"><h3>' + esc(title) + '</h3><div class="desc" id="rwdBody">' + esc(t('Checking code changes…')) + '</div><div class="row sticky"><button class="btn main" id="rwdGo" disabled>' + esc(t(withFork ? 'Fork and rewind' : 'Rewind')) + '</button><button class="btn" data-sheet="close">' + esc(t('Cancel')) + '</button></div></div>';
     sheet(h);
-    const r = await post('/smart', { action: 'rewindPreview', time: it.time });
+    const r = await post('/smart', { action: 'rewindPreview', uuid: it.uuid });
     const body = $('rwdBody'); if (!body) return;
-    if (!r.ok) { body.textContent = t(r.error || 'Couldn’t rewind: no checkpoint for this message'); return; }
-    if (r.same || !r.files.length) body.innerHTML = '<p>' + esc(t('The code has not changed, so no code will be restored.')) + '</p>';
-    else {
+    if (!r.ok) { body.textContent = t('Couldn’t rewind code: {error}').replace('{error}', t(r.error || 'No file checkpoint found for this message.')); return; }
+    const go = $('rwdGo');
+    if (r.same || !r.files.length) {
+      body.innerHTML = '<p>' + esc(t('The code has not changed, so no code will be restored.')) + '</p>';
+      if (!withFork) return;
+    } else {
       body.innerHTML = '<p class="sum">' + t('{del} will be removed and {add} will be added across {files}:')
         .replace('{del}', '<b class="del">' + esc(plural(r.removed, 'line')) + '</b>').replace('{add}', '<b class="add">' + esc(plural(r.added, 'line')) + '</b>').replace('{files}', esc(plural(r.files.length, 'file')))
         + '</p><ul>' + r.files.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><p class="warn">' + esc(t('Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.')) + '</p>';
-      const go = $('rwdGo'); go.disabled = false;
-      go.onclick = async () => {
-        go.disabled = true;
-        const x = await post('/smart', { action: 'undoRewind', id: r.id, time: it.time });
-        if (x.ok) { closeSheet(); toast(t('Code rewind successful')); } else { body.insertAdjacentHTML('beforeend', '<p>' + esc(t(x.error || 'Couldn’t rewind code')) + '</p>'); }
-      };
     }
+    go.disabled = false;
+    go.onclick = async () => {
+      go.disabled = true;
+      const x = withFork ? await post('/smart', { action: 'forkChat', uuid: it.uuid, id: r.same ? '' : r.id }) : await post('/smart', { action: 'rewindCode', uuid: it.uuid, id: r.id });
+      if (x.ok) { closeSheet(); toast(withFork ? forkWords(x) : t('Code rewind successful')); } else { body.insertAdjacentHTML('beforeend', '<p>' + esc(t(withFork ? 'Couldn’t fork the session' : 'Couldn’t rewind code') + ': ' + t(x.error || '')) + '</p>'); }
+    };
+  }
+  const forkWords = (x) => (x.opened === false ? t('Session forked. VS Code did not open it: {error}').replace('{error}', t(x.error || '')) : t('Session forked'));
+  async function forkHere(it) {
+    const x = await post('/smart', { action: 'forkChat', uuid: it.uuid });
+    toast(x.ok ? forkWords(x) : t('Couldn’t fork the session') + ': ' + t(x.error || ''));
   }
   function rewindMenu(btn, it) {
     btn.setAttribute('aria-expanded', 'true');
-    openMenu(btn, [{ id: 'rewindCode', label: t('Rewind code to here'), run: () => (local() ? rewindBox(it) : onlyHere()) }]);
+    const here = (fn) => () => (local() ? fn() : onlyHere());
+    openMenu(btn, [
+      { id: 'forkHere', label: t('Fork session from here'), run: here(() => forkHere(it)) },
+      { id: 'rewindCode', label: t('Rewind code to here'), run: here(() => rewindBox(it, false)) },
+      { id: 'forkRewind', label: t('Fork session and rewind code'), run: here(() => rewindBox(it, true)) },
+    ]);
     const m = document.querySelector('.menu'); if (m) m.dataset.act = 'rewindMenu';
     const done = () => { if (!document.querySelector('.menu')) { btn.setAttribute('aria-expanded', 'false'); clearInterval(h); } };
     const h = setInterval(done, 200);

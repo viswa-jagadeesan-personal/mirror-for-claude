@@ -316,6 +316,46 @@ function exportApart(format) {
     done({ ok: false, error: err || (e && e.killed ? 'Making the PDF took too long.' : (e && e.message) || 'The PDF could not be made.') });
   }));
 }
+// Claude Code's checkpoints (checkpoints.js) in their own program: a big record and its diffs
+// take a moment, and the server keeps answering meanwhile.
+function checkpointRun(args) {
+  return new Promise((done) => execFile(process.execPath, [path.join(__dirname, 'checkpoints.js'), ...args], { windowsHide: true, timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (e, so) => {
+    const last = String(so || '').trim().split(/\r?\n/).pop() || '';
+    try { done(JSON.parse(last)); } catch { done({ ok: false, error: (e && e.message) || 'It did not answer.' }); }
+  }));
+}
+// Asks the add-on in the chat's own VS Code window to do something (open a chat) and waits for its answer.
+async function askAddon(fields, cwd) {
+  if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
+  const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  writeJson(file('request.json'), { id, text: '', ...fields, cwd });
+  const started = Date.now();
+  while (Date.now() - started < 10000) {
+    await new Promise((r) => setTimeout(r, 15));
+    const ack = readJson(file('ack.json'));
+    if (ack && ack.id === id) return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not do it.' };
+  }
+  try { fs.unlinkSync(file('request.json')); } catch {}
+  return { ok: false, error: 'VS Code did not answer in time.' };
+}
+const stillWorking = (chat) => chat.state === 'working' || chat.state === 'compacting';
+async function rewindChat(chat, data) {
+  if (stillWorking(chat)) return { ok: false, error: 'Claude is still working. Rewind once it has finished.' };
+  const r = await checkpointRun(['rewind', chat.path, String(data.uuid || ''), String(data.id || '')]);
+  note(`rewind ${path.basename(chat.path)} to ${data.uuid}: ${JSON.stringify(r)}`);
+  return r;
+}
+// "Fork session from here" (and "Fork session and rewind code": the rewind first, with its preview id).
+async function forkChat(chat, data) {
+  if (stillWorking(chat)) return { ok: false, error: 'Claude is still working. Fork the session once it has finished.' };
+  if (data.id) { const r = await rewindChat(chat, data); if (!r.ok) return r; }
+  const f = await checkpointRun(['fork', chat.path, String(data.uuid || '')]);
+  note(`fork ${path.basename(chat.path)} at ${data.uuid}: ${JSON.stringify({ ok: f.ok, sessionId: f.sessionId, fresh: f.fresh, error: f.error })}`);
+  if (!f.ok) return f;
+  const cwd = f.cwd || chat.cwd;
+  const open = f.fresh ? await askAddon({ text: f.text, newChat: true, draft: true }, cwd) : await askAddon({ text: f.text, openSession: f.sessionId }, cwd);
+  return { ok: true, sessionId: f.sessionId || '', title: f.title || '', opened: open.ok, error: open.ok ? '' : open.error };
+}
 // Every call runs in smart.js's worker thread (git, big records): the server keeps answering
 // every page and the live link meanwhile (2026-12-03: these froze it 0.1 to 1 s a click).
 async function smartAction(data) {
@@ -336,10 +376,11 @@ async function smartAction(data) {
       case 'changes': { const list = !data.id && chat && chat.cwd ? await run('snapshots', chat.cwd) : []; const id = String(data.id || (list[0] && list[0].id) || ''); if (!id) return { ok: false, error: 'No snapshot yet for this project. One is saved each time you send Claude a message in a git project.' }; return { ok: true, changes: await run('changes', id) }; }
       case 'keepFile': return smart.keepFile(String(data.id || ''), String(data.file || ''));
       case 'undoFile': { const r = await run('putBack', String(data.id || ''), String(data.file || '')); note(`put back ${data.file}: ${JSON.stringify(r)}`); return r; }
-      // The round arrow beside a message of yours (as Claude's panel): what "Rewind code to here"
-      // would do, then (after the page asked) the files put back to that message's snapshot.
-      case 'rewindPreview': return chat && chat.cwd ? await run('rewindPreview', chat.cwd, chat.id, String(data.time || '')) : { ok: false, error: 'No project for this chat.' };
-      case 'undoRewind': { const p = chat && chat.cwd ? await run('rewindPreview', chat.cwd, chat.id, String(data.time || '')) : null; if (!p || !p.ok || p.id !== String(data.id || '')) return { ok: false, error: (p && p.error) || 'That checkpoint changed. Try again.' }; const r = await run('undo', p.id); note(`rewind to ${data.time}: ${JSON.stringify(r)}`); return { ok: true, result: r }; }
+      // The round arrow beside a message of yours (as Claude's panel in VS Code): Claude Code's own
+      // checkpoints (checkpoints.js). The preview first; the rewind / fork only after the page asked.
+      case 'rewindPreview': return chat ? await checkpointRun(['rewind-preview', chat.path, String(data.uuid || '')]) : { ok: false, error: 'No chat.' };
+      case 'rewindCode': return chat ? await rewindChat(chat, data) : { ok: false, error: 'No chat.' };
+      case 'forkChat': return chat ? await forkChat(chat, data) : { ok: false, error: 'No chat.' };
       // Bookmarked replies: the same list as Claude's panel in VS Code (bookmarks.js).
       case 'bookmark': { if (!chat) return { ok: false, error: 'No chat.' }; const r = bookmarks.set(chat.id, String(data.uuid || ''), data.on === undefined ? undefined : !!data.on, String(data.time || '')); note(`bookmark ${data.uuid}: ${r.on ? 'on' : 'off'}`); return { ok: true, on: r.on }; }
       case 'bookmarks': {
@@ -1183,7 +1224,7 @@ async function main() {
       }
       if (u.pathname === '/smart') {
         // Putting files back is only done from this computer.
-        if (!local && /^(undo|keepFile)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
+        if (!local && /^(undo|keepFile|rewindCode|forkChat)/.test(String(data.action))) return sendJson(200, { ok: false, error: 'Undo works only on the computer itself.' });
         // A PDF is printed by a browser started for it (1 s, many seconds on a busy computer): made in
         // a separate program so the player keeps answering meanwhile (2026-11-15: done in here, every
         // phone and window waited for it, the live link included).

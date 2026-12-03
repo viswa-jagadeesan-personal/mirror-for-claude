@@ -13,8 +13,9 @@
 #     response (14 px icon in a 20 px button; filled when bookmarked).
 #   - At the top right of a message of yours: the round arrow (20 px circle,
 #     .5 px #9A9A9A edge on #1E1E1E, .7 while the message is hovered) with
-#     "Rewind code to here": the files go back to that message's undo snapshot
-#     after the player shows what changes and asks.
+#     its menu (Fork session from here, Rewind code to here, Fork session and
+#     rewind code) works with Claude Code's own checkpoints (checkpoints.js);
+#     a rewind shows what changes and asks first.
 # As VS Code: the counter hides at 360 px and narrower; Bookmarks and Session
 # history need more than 400 px here (Bookmarks is then in the Smart menu,
 # Past chats already is).
@@ -316,30 +317,102 @@ $hdrOpenBookmarks = {
     }
 }
 
-# ---------------------------------------------------------------- rewind to a message of yours
+# ---------------------------------------------------------------- rewind / fork at a message of yours
+# Claude Code's own checkpoints (checkpoints.js), as the round arrow's menu in Claude's panel:
+# Fork session from here, Rewind code to here, Fork session and rewind code. A rewind first
+# shows what changes (lines, files, the warning) and asks; a fork opens in VS Code through the
+# add-on (Claude's "Open in New Tab" with that chat). The job waits in $script:hdrRwJob because
+# the answers come back later on a timer (a scriptblock does not keep the caller's variables).
+$hdrNoWord = { param($key, $err) (Tr $key) -replace '\{error\}', (Tr "$err") }
+$hdrBusy = {
+    $c = @($script:chatsList) | Where-Object { "$($_.path)" -eq "$($live.path)" } | Select-Object -First 1
+    $c -and ("$($c.state)" -eq 'working' -or "$($c.state)" -eq 'compacting')
+}
 $hdrRewind = {
-    param($item)
-    $cwd = "$script:featCwd"; $id = & $hdrChatId; $iso = & $hdrIso $item
-    if (-not $cwd -or -not $iso) { & $say (Tr "Couldn$([char]0x2019)t rewind: no checkpoint for this message"); return }
+    param($item, [bool]$withFork)
+    $rec = "$($live.path)"; $uuid = "$($item.uuid)"
+    if (-not $rec -or -not $uuid) { & $say (& $hdrNoWord "Couldn$([char]0x2019)t rewind code: {error}" 'No file checkpoint found for this message.'); return }
+    if (& $hdrBusy) { & $say (Tr $(if ($withFork) { 'Claude is still working. Fork the session once it has finished.' } else { 'Claude is still working. Rewind once it has finished.' })); return }
+    $script:hdrRwJob = @{ rec = $rec; uuid = $uuid; fork = $withFork; text = "$($item.text)" }
     & $say (Tr "Checking code changes$([char]0x2026)")
-    & $smartRun @('rewind-preview', $cwd, $id, $iso) {
+    & $hdrRun 'checkpoints.js' @('rewind-preview', $rec, $uuid) {
         param($out)
+        $job = $script:hdrRwJob; if (-not $job) { return }
         $p = & $smartParse $out
-        if (-not ($p -is [System.Collections.IDictionary]) -or -not $p.ok) { & $say (Tr "$(if ($p.error) { $p.error } else { "Couldn$([char]0x2019)t rewind code" })"); return }
-        if ($p.same -or -not @($p.files).Count) { & $say (Tr 'The code has not changed, so no code will be restored.'); return }
-        $sum = (Tr '{del} will be removed and {add} will be added across {files}:') -replace '\{del\}', (& $hdrPlural $p.removed 'line') -replace '\{add\}', (& $hdrPlural $p.added 'line') -replace '\{files\}', (& $hdrPlural @($p.files).Count 'file')
-        $files = (@($p.files) | Select-Object -First 12 | ForEach-Object { "  $_" }) -join "`n"
-        if (@($p.files).Count -gt 12) { $files += "`n  ..." }
-        $ask = "$sum`n$files`n`n" + (Tr 'Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.')
-        $ok = [System.Windows.MessageBox]::Show($ask, (Tr 'Rewind code'), 'OKCancel', 'Warning') -eq 'OK'
-        if (-not $ok) { return }
-        & $smartRun @('undo', "$($p.id)") {
+        if (-not ($p -is [System.Collections.IDictionary]) -or -not $p.ok) { & $say (& $hdrNoWord "Couldn$([char]0x2019)t rewind code: {error}" $(if ($p -is [System.Collections.IDictionary] -and $p.error) { $p.error } else { 'No file checkpoint found for this message.' })); return }
+        $title = Tr $(if ($job.fork) { 'Fork and rewind' } else { 'Rewind code' })
+        $same = $p.same -or -not @($p.files).Count
+        if ($same -and -not $job.fork) { & $say (Tr 'The code has not changed, so no code will be restored.'); return }
+        if ($same) { $ask = Tr 'The code has not changed, so no code will be restored.' }
+        else {
+            $sum = (Tr '{del} will be removed and {add} will be added across {files}:') -replace '\{del\}', (& $hdrPlural $p.removed 'line') -replace '\{add\}', (& $hdrPlural $p.added 'line') -replace '\{files\}', (& $hdrPlural @($p.files).Count 'file')
+            $files = (@($p.files) | Select-Object -First 12 | ForEach-Object { "  $_" }) -join "`n"
+            if (@($p.files).Count -gt 12) { $files += "`n  ..." }
+            $ask = "$sum`n$files`n`n" + (Tr 'Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.')
+        }
+        if ([System.Windows.MessageBox]::Show($ask, $title, 'OKCancel', 'Warning') -ne 'OK') { $script:hdrRwJob = $null; return }
+        $job.id = if ($same) { '' } else { "$($p.id)" }
+        if (-not $job.id) { & $hdrForkNow; return }
+        & $hdrRun 'checkpoints.js' @('rewind', $job.rec, $job.uuid, $job.id) {
             param($out2)
+            $job = $script:hdrRwJob; if (-not $job) { return }
             $r = & $smartParse $out2
-            if ($r -is [System.Collections.IDictionary] -and $r.ok) { & $say (Tr 'Code rewind successful'); & $featNote "rewind: $out2" }
-            else { & $say (Tr "Couldn$([char]0x2019)t rewind code") }
+            if (-not ($r -is [System.Collections.IDictionary] -and $r.ok)) { & $say ((Tr "Couldn$([char]0x2019)t rewind code") + $(if ($r -is [System.Collections.IDictionary] -and $r.error) { ': ' + (Tr "$($r.error)") } else { '' })); $script:hdrRwJob = $null; return }
+            & $featNote "rewind: $out2"
+            if ($job.fork) { & $hdrForkNow } else { & $say (Tr 'Code rewind successful'); $script:hdrRwJob = $null }
         }
     }
+}
+# "Fork session from here": the fork is written by checkpoints.js, then VS Code opens it.
+$hdrFork = {
+    param($item)
+    $rec = "$($live.path)"; $uuid = "$($item.uuid)"
+    if (-not $rec -or -not $uuid) { & $say (Tr "Couldn$([char]0x2019)t fork the session"); return }
+    if (& $hdrBusy) { & $say (Tr 'Claude is still working. Fork the session once it has finished.'); return }
+    $script:hdrRwJob = @{ rec = $rec; uuid = $uuid; fork = $true }
+    & $hdrForkNow
+}
+$hdrForkNow = {
+    $job = $script:hdrRwJob; if (-not $job) { return }
+    & $hdrRun 'checkpoints.js' @('fork', $job.rec, $job.uuid) {
+        param($out)
+        $script:hdrRwJob = $null
+        $f = & $smartParse $out
+        if (-not ($f -is [System.Collections.IDictionary] -and $f.ok)) { & $say ((Tr "Couldn$([char]0x2019)t fork the session") + $(if ($f -is [System.Collections.IDictionary] -and $f.error) { ': ' + "$($f.error)" } else { '' })); return }
+        & $featNote "fork: $out"
+        $c = @($script:chatsList) | Where-Object { "$($_.path)" -eq "$($live.path)" } | Select-Object -First 1
+        $cwd = if ("$($f.cwd)") { "$($f.cwd)" } elseif ($c) { "$($c.cwd)" } else { '' }
+        $fields = if ($f.fresh) { @{ text = "$($f.text)"; newChat = $true; draft = $true } } else { @{ text = "$($f.text)"; openSession = "$($f.sessionId)" } }
+        & $hdrAskAddon $fields $cwd
+    }
+}
+# One request to the add-on in the chat's own VS Code window; its answer is read by a timer.
+$hdrAskAddon = {
+    param([hashtable]$fields, [string]$cwd)
+    $id = "win-fork-$([DateTime]::UtcNow.Ticks)"
+    $req = Join-Path $dir 'bridge\request.json'
+    $fields.id = $id; $fields.cwd = $cwd; if (-not $fields.ContainsKey('text')) { $fields.text = '' }
+    try { [System.IO.File]::WriteAllText("$req.tmp", ($fields | ConvertTo-Json -Compress)); Move-Item "$req.tmp" $req -Force }
+    catch { & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel."); return }
+    $script:hdrAddonWait = @{ id = $id; at = Get-Date }
+    if (-not $script:hdrAddonTimer) {
+        $script:hdrAddonTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:hdrAddonTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+        $script:hdrAddonTimer.Add_Tick({
+                $w = $script:hdrAddonWait; if (-not $w) { $script:hdrAddonTimer.Stop(); return }
+                $ack = $null; try { $ack = Get-Content (Join-Path $dir 'bridge\ack.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
+                if ($ack -and "$($ack.id)" -eq $w.id) {
+                    $script:hdrAddonWait = $null; $script:hdrAddonTimer.Stop()
+                    if ($ack.ok) { & $say (Tr 'Session forked') } else { & $say ((Tr 'Session forked. VS Code did not open it: {error}') -replace '\{error\}', "$($ack.error)") }
+                }
+                elseif (((Get-Date) - $w.at).TotalSeconds -gt 10) {
+                    $script:hdrAddonWait = $null; $script:hdrAddonTimer.Stop()
+                    Remove-Item (Join-Path $dir 'bridge\request.json') -ErrorAction SilentlyContinue
+                    & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel.")
+                }
+            })
+    }
+    $script:hdrAddonTimer.Start()
 }
 
 # ---------------------------------------------------------------- hover buttons over the conversation
@@ -401,7 +474,7 @@ $ui.ClaudeBox.Add_PreviewMouseMove({
             }
             else { $hdrBmk.Visibility = 'Collapsed'; $script:hdrBmkItem = $null }
             # The round arrow: top right of a message of yours, 10 px above it, kept inside the row.
-            if ($f -and $f.item.kind -eq 'user' -and "$($f.item.iso)") {
+            if ($f -and $f.item.kind -eq 'user' -and "$($f.item.uuid)") {
                 $box = @($f.row.Children | Where-Object { $_ -is [System.Windows.Controls.Border] }) | Select-Object -Last 1
                 if ($box) {
                     $p = $box.TranslatePoint((New-Object System.Windows.Point(0, -10)), $hdrLayer)
@@ -429,9 +502,11 @@ $hdrRw.Add_MouseLeftButtonUp({
         $e.Handled = $true
         $item = $script:hdrRwItem; if (-not $item) { return }
         $m = New-Object System.Windows.Controls.ContextMenu
-        $i = New-Object System.Windows.Controls.MenuItem; $i.Header = Tr 'Rewind code to here'; $i.Tag = $item
-        $i.Add_Click({ param($s2) & $hdrRewind $s2.Tag })
-        [void]$m.Items.Add($i)
+        foreach ($pair in @(@('Fork session from here', 'fork'), @('Rewind code to here', 'rewind'), @('Fork session and rewind code', 'both'))) {
+            $i = New-Object System.Windows.Controls.MenuItem; $i.Header = Tr $pair[0]; $i.Tag = @{ item = $item; act = $pair[1] }
+            $i.Add_Click({ param($s2) $t2 = $s2.Tag; switch ($t2.act) { 'fork' { & $hdrFork $t2.item } 'rewind' { & $hdrRewind $t2.item $false } default { & $hdrRewind $t2.item $true } } })
+            [void]$m.Items.Add($i)
+        }
         $hdrRw.ContextMenu = $m; $m.PlacementTarget = $hdrRw; $m.Placement = 'Bottom'; $m.IsOpen = $true
     })
 

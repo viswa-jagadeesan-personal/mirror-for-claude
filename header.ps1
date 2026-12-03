@@ -390,16 +390,23 @@ $hdrForkNow = {
 $hdrAskAddon = {
     param([hashtable]$fields, [string]$cwd)
     $id = "win-fork-$([DateTime]::UtcNow.Ticks)"
-    $req = Join-Path $dir 'bridge\request.json'
     $fields.id = $id; $fields.cwd = $cwd; if (-not $fields.ContainsKey('text')) { $fields.text = '' }
-    try { [System.IO.File]::WriteAllText("$req.tmp", ($fields | ConvertTo-Json -Compress)); Move-Item "$req.tmp" $req -Force }
-    catch { & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel."); return }
-    $script:hdrAddonWait = @{ id = $id; at = Get-Date }
+    # Written only once no other request waits to be taken (chats.ps1): a message just sent is never replaced.
+    $script:hdrAddonWait = @{ id = $id; at = Get-Date; json = ($fields | ConvertTo-Json -Compress); written = $false }
+    if (& $chatsRequestFree) {
+        if (-not (& $chatsRequestWrite $script:hdrAddonWait.json)) { $script:hdrAddonWait = $null; & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel."); return }
+        $script:hdrAddonWait.written = $true
+    }
     if (-not $script:hdrAddonTimer) {
         $script:hdrAddonTimer = New-Object System.Windows.Threading.DispatcherTimer
         $script:hdrAddonTimer.Interval = [TimeSpan]::FromMilliseconds(25)
         $script:hdrAddonTimer.Add_Tick({
                 $w = $script:hdrAddonWait; if (-not $w) { $script:hdrAddonTimer.Stop(); return }
+                if (-not $w.written) {
+                    if ((& $chatsRequestFree) -and (& $chatsRequestWrite $w.json)) { $w.written = $true; $w.at = Get-Date }
+                    elseif (((Get-Date) - $w.at).TotalSeconds -gt 5) { $script:hdrAddonWait = $null; $script:hdrAddonTimer.Stop(); & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel.") }
+                    return
+                }
                 $ack = $null; try { $ack = Get-Content (Join-Path $dir 'bridge\ack.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
                 if ($ack -and "$($ack.id)" -eq $w.id) {
                     $script:hdrAddonWait = $null; $script:hdrAddonTimer.Stop()
@@ -407,7 +414,7 @@ $hdrAskAddon = {
                 }
                 elseif (((Get-Date) - $w.at).TotalSeconds -gt 10) {
                     $script:hdrAddonWait = $null; $script:hdrAddonTimer.Stop()
-                    Remove-Item (Join-Path $dir 'bridge\request.json') -ErrorAction SilentlyContinue
+                    & $chatsRequestTakeBack $w.id
                     & $say (Tr "The fork was made, but VS Code could not open it. Open it from Session history in Claude's panel.")
                 }
             })

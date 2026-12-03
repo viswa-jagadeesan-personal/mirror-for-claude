@@ -950,5 +950,6 @@
  "VS Code did not answer in time.",
  "That message is not in the chat any more.",
  "Unknown chat",
- "Unknown reply"
+ "Unknown reply",
+ "VS Code is still busy with the last request. Try again in a moment."
 ]

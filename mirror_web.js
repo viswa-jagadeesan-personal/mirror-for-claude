@@ -331,19 +331,48 @@ function checkpointRun(args) {
     try { done(JSON.parse(last)); } catch { done({ ok: false, error: (e && e.message) || 'It did not answer.' }); }
   }));
 }
+// One request at a time to the add-on (bridge/request.json, answered in ack.json). A request
+// not taken yet (a message just sent from here or from the Windows player) is never written
+// over: the next one waits until the add-on has taken it (2026-12-04: opening a fork could
+// replace a message sent a moment before, and that message was lost). A request left over by a
+// program that ended (older than 15 s) does not block. After no answer only our own request
+// is taken back, never another one written meanwhile.
+// Answers { ack, ms } | { busy: true } | { late: true }.
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+let addonLine = Promise.resolve();
+function addonRequest(fields, waitMs) {
+  const run = addonLine.then(() => addonRequestNow(fields, waitMs));
+  addonLine = run.catch(() => {});
+  return run;
+}
+async function addonRequestNow(fields, waitMs) {
+  const req = file('request.json');
+  const since = Date.now();
+  for (;;) {
+    let st = null; try { st = fs.statSync(req); } catch {}
+    if (!st || Date.now() - st.mtimeMs > 15000) break;
+    if (Date.now() - since > 5000) return { busy: true };
+    await nap(15);
+  }
+  writeJson(req, fields);
+  const started = Date.now();
+  while (Date.now() - started < waitMs) {
+    await nap(15);
+    const ack = readJson(file('ack.json'));
+    if (ack && ack.id === fields.id) return { ack, ms: Date.now() - started };
+  }
+  const left = readJson(req); if (left && left.id === fields.id) { try { fs.unlinkSync(req); } catch {} }
+  return { late: true };
+}
+const BUSY = 'VS Code is still busy with the last request. Try again in a moment.';
+const LATE = 'VS Code did not answer in time.';
 // Asks the add-on in the chat's own VS Code window to do something (open a chat) and waits for its answer.
 async function askAddon(fields, cwd) {
   if (!addonAlive()) return { ok: false, error: 'The VS Code add-on is not running. Run node install.js, then reload VS Code.' };
   const id = `web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  writeJson(file('request.json'), { id, text: '', ...fields, cwd });
-  const started = Date.now();
-  while (Date.now() - started < 10000) {
-    await new Promise((r) => setTimeout(r, 15));
-    const ack = readJson(file('ack.json'));
-    if (ack && ack.id === id) return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not do it.' };
-  }
-  try { fs.unlinkSync(file('request.json')); } catch {}
-  return { ok: false, error: 'VS Code did not answer in time.' };
+  const r = await addonRequest({ id, text: '', ...fields, cwd }, 10000);
+  if (!r.ack) return { ok: false, error: r.busy ? BUSY : LATE };
+  return r.ack.ok ? { ok: true } : { ok: false, error: r.ack.error || 'VS Code could not do it.' };
 }
 const stillWorking = (chat) => chat.state === 'working' || chat.state === 'compacting';
 async function rewindChat(chat, data) {
@@ -442,15 +471,9 @@ async function send(text, to) {
   if (!chat) return { ok: false, error: to.path ? 'That chat is not on this computer any more.' : 'No chat to send to: pick one in the chat list.' };
   if (!chat.cwd) return { ok: false, error: "This chat's folder is not known, so it cannot be sent safely. Type it in the chat itself." };
   // 30 / 30 ms: the waits proven on the Windows player (15 of 15 messages arrived, 2026-10-12).
-  writeJson(file('request.json'), { id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30 });
-  const started = Date.now();
-  while (Date.now() - started < 8000) {
-    await new Promise((r) => setTimeout(r, 15));
-    const ack = readJson(file('ack.json'));
-    if (ack && ack.id === id) return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not take the message.' };
-  }
-  try { fs.unlinkSync(file('request.json')); } catch {}
-  return { ok: false, error: 'VS Code did not answer in time.' };
+  const r = await addonRequest({ id, text, submit: true, cwd: chat ? chat.cwd : '', focusDelayMs: 30, pasteDelayMs: 30 }, 8000);
+  if (!r.ack) return { ok: false, error: r.busy ? BUSY : LATE };
+  return r.ack.ok ? { ok: true } : { ok: false, error: r.ack.error || 'VS Code could not take the message.' };
 }
 
 // A past chat (Past chats): a record directly in a project folder of Claude's projects
@@ -485,15 +508,11 @@ function startFresh(inChat) {
 }
 async function sendFresh(text) {
   const id = `web-new-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  writeJson(file('request.json'), { id, text, newChat: true, submit: true, cwd: fresh.cwd });
-  const started = Date.now();
-  while (Date.now() - started < 15000) {
-    await new Promise((r) => setTimeout(r, 15));
-    const ack = readJson(file('ack.json'));
-    if (ack && ack.id === id) { note(`new chat: first message ${ack.ok ? 'sent' : 'failed ' + (ack.error || '')} (${Date.now() - started} ms)`); return ack.ok ? { ok: true, ms: Date.now() - started } : { ok: false, error: ack.error || 'VS Code could not open the new chat.' }; }
-  }
-  try { fs.unlinkSync(file('request.json')); } catch {}
-  return { ok: false, error: 'VS Code did not answer in time.' };
+  const r = await addonRequest({ id, text, newChat: true, submit: true, cwd: fresh.cwd }, 15000);
+  if (!r.ack) return { ok: false, error: r.busy ? BUSY : LATE };
+  const ack = r.ack;
+  note(`new chat: first message ${ack.ok ? 'sent' : 'failed ' + (ack.error || '')} (${r.ms} ms)`);
+  return ack.ok ? { ok: true, ms: r.ms } : { ok: false, error: ack.error || 'VS Code could not open the new chat.' };
 }
 
 
@@ -506,15 +525,11 @@ async function sendKey(key) {
   const chat = chats.find((c) => c.path === (pinned || (viewCache.path || '')));
   // Stop / mode only in the followed chat's own window (never another project's).
   if (!chat || !chat.cwd) return { ok: false, error: 'No chat to send the key to: pick one in the chat list.' };
-  writeJson(file('request.json'), { id, text: '', key, cwd: chat.cwd, focusDelayMs: 60 });
-  const started = Date.now();
-  while (Date.now() - started < 8000) {
-    await new Promise((r) => setTimeout(r, 15));
-    const ack = readJson(file('ack.json'));
-    if (ack && ack.id === id) { note(`key ${key}: ${ack.ok ? 'pressed' : 'failed ' + (ack.error || '')}`); return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not press the key.' }; }
-  }
-  try { fs.unlinkSync(file('request.json')); } catch {}
-  return { ok: false, error: 'VS Code did not answer in time.' };
+  const r = await addonRequest({ id, text: '', key, cwd: chat.cwd, focusDelayMs: 60 }, 8000);
+  if (!r.ack) return { ok: false, error: r.busy ? BUSY : LATE };
+  const ack = r.ack;
+  note(`key ${key}: ${ack.ok ? 'pressed' : 'failed ' + (ack.error || '')}`);
+  return ack.ok ? { ok: true } : { ok: false, error: ack.error || 'VS Code could not press the key.' };
 }
 
 // Live preview: a picture of a web page (smart.js shot runs a headless browser;

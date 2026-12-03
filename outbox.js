@@ -9,6 +9,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// A request the add-on has not taken yet (a message just sent from a player) is never written
+// over; this one waits for the next tick. One left by a program that ended (> 15 s) does not count.
+const requestPending = (bridge) => { try { return Date.now() - fs.statSync(path.join(bridge, 'request.json')).mtimeMs < 15000; } catch { return false; } };
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 const writeJson = (f, v) => { const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(v, null, 1)); fs.renameSync(tmp, f); };
@@ -62,6 +65,7 @@ function tick(bridge, chats) {
     if (it.when === 'finish' && c && ['done', 'waiting', 'idle'].includes(c.state)) due = true;
     if (!due) continue;
     if (!addonAlive(bridge)) { if (now - Date.parse(it.at || it.created) > 6 * 3600000) { it.state = 'gave-up'; it.why = 'the VS Code add-on was not running'; changed = true; } continue; }
+    if (requestPending(bridge)) break;
     // Mark first (another player may tick at the same moment), then send.
     const fresh = list(bridge).find((x) => x.id === it.id);
     if (!fresh || fresh.state !== 'waiting') continue;

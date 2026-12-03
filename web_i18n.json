@@ -1349,7 +1349,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "El complemento de VS Code no está en marcha. Ejecuta node install.js y vuelve a cargar VS Code.",
   "That message is not in the chat any more.": "Ese mensaje ya no está en el chat.",
   "Unknown chat": "Chat desconocido",
-  "Unknown reply": "Respuesta desconocida"
+  "Unknown reply": "Respuesta desconocida",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code todavía está ocupado con la última petición. Vuelve a intentarlo en un momento."
  },
  "pt": {
   "   Phone over Wi-Fi (QR code)…": "   Celular pelo Wi-Fi (código QR)…",
@@ -2701,7 +2702,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "O complemento do VS Code não está em execução. Execute node install.js e recarregue o VS Code.",
   "That message is not in the chat any more.": "Essa mensagem não está mais no chat.",
   "Unknown chat": "Chat desconhecido",
-  "Unknown reply": "Resposta desconhecida"
+  "Unknown reply": "Resposta desconhecida",
+  "VS Code is still busy with the last request. Try again in a moment.": "O VS Code ainda está ocupado com o último pedido. Tente de novo daqui a pouco."
  },
  "fr": {
   "   Phone over Wi-Fi (QR code)…": "   Téléphone via Wi-Fi (code QR)…",
@@ -4053,7 +4055,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "Le module VS Code ne tourne pas. Lancez node install.js, puis rechargez VS Code.",
   "That message is not in the chat any more.": "Ce message n'est plus dans la discussion.",
   "Unknown chat": "Discussion inconnue",
-  "Unknown reply": "Réponse inconnue"
+  "Unknown reply": "Réponse inconnue",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code est encore occupé par la dernière demande. Réessayez dans un instant."
  },
  "de": {
   "   Phone over Wi-Fi (QR code)…": "   Handy über Wi-Fi (QR-Code)…",
@@ -5405,7 +5408,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "Das VS-Code-Add-on läuft nicht. Führen Sie node install.js aus und laden Sie VS Code neu.",
   "That message is not in the chat any more.": "Diese Nachricht ist nicht mehr im Chat.",
   "Unknown chat": "Unbekannter Chat",
-  "Unknown reply": "Unbekannte Antwort"
+  "Unknown reply": "Unbekannte Antwort",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code ist noch mit der letzten Anfrage beschäftigt. Versuchen Sie es gleich noch einmal."
  },
  "ja": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi でスマホから使う (QR コード)…",
@@ -6757,7 +6761,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code のアドオンが動いていません。node install.js を実行してから VS Code を再読み込みしてください。",
   "That message is not in the chat any more.": "そのメッセージはもうチャットにありません。",
   "Unknown chat": "不明なチャット",
-  "Unknown reply": "不明な応答"
+  "Unknown reply": "不明な応答",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code はまだ前のリクエストを処理中です。少ししてからもう一度お試しください。"
  },
  "zh": {
   "   Phone over Wi-Fi (QR code)…": "   通过 Wi-Fi 用手机 (QR 码)…",
@@ -8109,7 +8114,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code 插件没有运行。请运行 node install.js，然后重新加载 VS Code。",
   "That message is not in the chat any more.": "该消息已不在聊天中。",
   "Unknown chat": "未知的聊天",
-  "Unknown reply": "未知的回复"
+  "Unknown reply": "未知的回复",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code 仍在处理上一个请求。请稍后再试。"
  },
  "hi": {
   "   Phone over Wi-Fi (QR code)…": "   Wi-Fi से फ़ोन (QR कोड)…",
@@ -9461,7 +9467,8 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "VS Code ऐड-ऑन नहीं चल रहा है। node install.js चलाएँ, फिर VS Code को दोबारा लोड करें।",
   "That message is not in the chat any more.": "वह संदेश अब चैट में नहीं है।",
   "Unknown chat": "अज्ञात चैट",
-  "Unknown reply": "अज्ञात जवाब"
+  "Unknown reply": "अज्ञात जवाब",
+  "VS Code is still busy with the last request. Try again in a moment.": "VS Code अभी भी पिछले अनुरोध में व्यस्त है। थोड़ी देर में फिर कोशिश करें।"
  },
  "ar": {
   "   Phone over Wi-Fi (QR code)…": "   الهاتف عبر Wi-Fi (رمز QR)…",
@@ -10813,6 +10820,7 @@
   "The VS Code add-on is not running. Run node install.js, then reload VS Code.": "إضافة VS Code لا تعمل. شغّل node install.js ثم أعد تحميل VS Code.",
   "That message is not in the chat any more.": "لم تعد هذه الرسالة في المحادثة.",
   "Unknown chat": "محادثة غير معروفة",
-  "Unknown reply": "رد غير معروف"
+  "Unknown reply": "رد غير معروف",
+  "VS Code is still busy with the last request. Try again in a moment.": "لا يزال VS Code مشغولًا بالطلب السابق. حاول مرة أخرى بعد لحظة."
  }
 }

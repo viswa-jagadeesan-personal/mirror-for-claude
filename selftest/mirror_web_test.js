@@ -189,10 +189,11 @@ async function main() {
   const alive = path.join(bridge, 'alive.99999.json');
   const beat = setInterval(() => fs.writeFileSync(alive, JSON.stringify({ version: '0.1.0', time: Date.now() })), 500);
   fs.writeFileSync(alive, JSON.stringify({ version: '0.1.0', time: Date.now() }));
-  let taken = null;
+  let taken = null; let paused = false; const takenIds = [];
   const fake = setInterval(() => {
+    if (paused) return;
     const req = readJson(path.join(bridge, 'request.json'));
-    if (req) { taken = req; fs.unlinkSync(path.join(bridge, 'request.json')); fs.writeFileSync(path.join(bridge, 'ack.json'), JSON.stringify({ id: req.id, ok: true })); }
+    if (req) { taken = req; takenIds.push(req.id); fs.unlinkSync(path.join(bridge, 'request.json')); fs.writeFileSync(path.join(bridge, 'ack.json'), JSON.stringify({ id: req.id, ok: true })); }
   }, 30);
   await sleep(600);
   check('web: with the add-on running, sending is on', (await request(`${base}/state?t=${key}`)).json.canSend === true);
@@ -237,6 +238,16 @@ async function main() {
   check('web: a first message naming a folder of no listed chat is refused, nothing typed', !r.json.ok && !taken, r.body);
   taken = null; r = await post('/send', { text: 'to a gone chat', path: path.join(projects, 'gone', 'x.jsonl') });
   check('web: a message naming a chat that is gone is refused, nothing typed', !r.json.ok && /not on this computer/.test(r.json.error) && !taken, r.body);
+  // A request the add-on has not taken yet (a message just sent from another player) is never
+  // written over: the next one waits until it is taken, then goes (2026-12-04).
+  paused = true; await sleep(60); takenIds.length = 0;
+  fs.writeFileSync(path.join(bridge, 'request.json'), JSON.stringify({ id: 'other-player-1', text: 'sent from the window player', submit: true }));
+  const later = post('/send', { text: 'sent from the page right after', path: record });
+  await sleep(400);
+  const still = readJson(path.join(bridge, 'request.json'));
+  check('web: a request not taken yet is not written over by the next send', still && still.id === 'other-player-1', JSON.stringify(still));
+  paused = false; r = await later;
+  check('web: the next send goes once the earlier one was taken (both arrive, in order)', r.json && r.json.ok && takenIds.length === 2 && takenIds[0] === 'other-player-1' && taken.text === 'sent from the page right after', r.body + ' ' + JSON.stringify(takenIds));
   fs.unlinkSync(born); await post('/follow', { path: '' }); await sleep(500);
   clearInterval(fake);
   r = await post('/send', { text: '' });

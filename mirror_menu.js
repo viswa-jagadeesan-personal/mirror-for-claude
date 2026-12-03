@@ -72,13 +72,20 @@ function create(ctx) {
     // Only to the followed chat's own window: without its folder any window could take it (2026-11-12).
     if (!chat || !chat.cwd) { say(t('No chat to send to: pick one in the chat list.')); return false; }
     const f = path.join(ctx.bridge, 'request.json');
+    // A request not taken yet (sent a moment ago, here or from another player) is not written over.
+    for (let i = 0; ; i++) {
+      let st = null; try { st = fs.statSync(f); } catch {}
+      if (!st || Date.now() - st.mtimeMs > 15000) break;
+      if (i > 330) { say(t('VS Code is still busy with the last request. Try again in a moment.')); return false; }
+      await new Promise((r) => setTimeout(r, 15));
+    }
     fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, cwd: chat.cwd, focusDelayMs: 30, pasteDelayMs: 30, ...body })); fs.renameSync(`${f}.tmp`, f);
     for (let i = 0; i < 530; i++) {
       await new Promise((r) => setTimeout(r, 15));
       const ack = readJson(path.join(ctx.bridge, 'ack.json'));
       if (ack && ack.id === id) { if (!ack.ok) say(ack.error || t('Could not do it')); return !!ack.ok; }
     }
-    try { fs.unlinkSync(f); } catch {}
+    const left = readJson(f); if (left && left.id === id) { try { fs.unlinkSync(f); } catch {} }
     say(t('VS Code did not answer in time.')); return false;
   }
   async function sendText(text) {

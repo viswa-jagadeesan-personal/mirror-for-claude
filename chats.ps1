@@ -889,6 +889,26 @@ $chatsPastOpen = {
     $w.Show(); [void]$find.Focus()
 }
 
+# ---------------------------------------------------------------- requests to the add-on
+# bridge\request.json holds one request; the add-on takes it by renaming it and answers in
+# ack.json. A request not taken yet (a message just sent from this window or from another
+# player) is never written over: the next one waits until it is taken (2026-12-04: opening a
+# fork could replace a message sent a moment before, and it was lost). A request left by a
+# program that ended (older than 15 s) does not block. Only our own request is taken back.
+$chatsRequestFile = Join-Path $dir 'bridge\request.json'
+$chatsRequestFree = {
+    if ($script:pending) { return $false }
+    try { $fi = New-Object System.IO.FileInfo $chatsRequestFile; if (-not $fi.Exists) { return $true }; return ((Get-Date) - $fi.LastWriteTime).TotalSeconds -gt 15 } catch { return $true }
+}
+$chatsRequestWrite = {
+    param([string]$json)
+    try { [System.IO.File]::WriteAllText("$chatsRequestFile.tmp", $json); Move-Item "$chatsRequestFile.tmp" $chatsRequestFile -Force; return $true } catch { return $false }
+}
+$chatsRequestTakeBack = {
+    param([string]$id)
+    try { $j = [System.IO.File]::ReadAllText($chatsRequestFile) | ConvertFrom-Json; if ("$($j.id)" -eq $id) { [System.IO.File]::Delete($chatsRequestFile) } } catch { }
+}
+
 # ---------------------------------------------------------------- + New chat (2026-11-13)
 # A fresh Claude chat in a new tab of the followed chat's project window: the add-on runs
 # Claude's own "Open in New Tab" there (only that window, by the chat's folder). The answer
@@ -897,16 +917,20 @@ $chatsNewChat = {
     $c = @($script:chatsList) | Where-Object { "$($_.path)" -eq "$($live.path)" } | Select-Object -First 1
     if (-not $c -or -not "$($c.cwd)") { & $say (Tr 'No project to open it in: pick a chat in the chat list first.'); return }
     $id = "win-new-$([DateTime]::UtcNow.Ticks)"
-    $req = Join-Path $dir 'bridge\request.json'
-    try { [System.IO.File]::WriteAllText("$req.tmp", (@{ id = $id; text = ''; newChat = $true; cwd = "$($c.cwd)" } | ConvertTo-Json -Compress)); Move-Item "$req.tmp" $req -Force }
-    catch { & $say (Tr 'Could not do it'); return }
-    $script:chatsNewWait = @{ id = $id; at = Get-Date; project = "$($c.project)" }
+    $json = @{ id = $id; text = ''; newChat = $true; cwd = "$($c.cwd)" } | ConvertTo-Json -Compress
+    $script:chatsNewWait = @{ id = $id; at = Get-Date; project = "$($c.project)"; json = $json; written = $false }
+    if (& $chatsRequestFree) { if (-not (& $chatsRequestWrite $json)) { $script:chatsNewWait = $null; & $say (Tr 'Could not do it'); return }; $script:chatsNewWait.written = $true }
     & $say 'Opening a new chat in VS Code...'   # at once; VS Code's answer replaces it
     if (-not $script:chatsNewTimer) {
         $script:chatsNewTimer = New-Object System.Windows.Threading.DispatcherTimer
         $script:chatsNewTimer.Interval = [TimeSpan]::FromMilliseconds(25)
         $script:chatsNewTimer.Add_Tick({
             $w = $script:chatsNewWait; if (-not $w) { $script:chatsNewTimer.Stop(); return }
+            if (-not $w.written) {
+                if (& $chatsRequestFree) { if (& $chatsRequestWrite $w.json) { $w.written = $true; $w.at = Get-Date } else { $script:chatsNewWait = $null; $script:chatsNewTimer.Stop(); & $say (Tr 'Could not do it') } }
+                elseif (((Get-Date) - $w.at).TotalSeconds -gt 5) { $script:chatsNewWait = $null; $script:chatsNewTimer.Stop(); & $say (Tr 'VS Code is still busy with the last request. Try again in a moment.') }
+                return
+            }
             $ack = $null; try { $ack = Get-Content (Join-Path $dir 'bridge\ack.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
             if ($ack -and "$($ack.id)" -eq $w.id) {
                 $script:chatsNewWait = $null; $script:chatsNewTimer.Stop()
@@ -914,7 +938,7 @@ $chatsNewChat = {
             }
             elseif (((Get-Date) - $w.at).TotalSeconds -gt 8) {
                 $script:chatsNewWait = $null; $script:chatsNewTimer.Stop()
-                Remove-Item (Join-Path $dir 'bridge\request.json') -ErrorAction SilentlyContinue
+                & $chatsRequestTakeBack $w.id
                 & $say (Tr 'VS Code did not answer in time.')
             }
         })

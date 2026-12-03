@@ -113,6 +113,7 @@
     "tray.ps1",
     "tunnel.js",
     "usage.ps1",
+    "update.js",
     "usage_scan.js",
     "web_i18n.json",
     "webpush.js",

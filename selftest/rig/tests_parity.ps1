@@ -170,9 +170,17 @@ $whole = RigT '$it = @($script:chat | Where-Object { $_.kind -eq "tool" -and $_.
 Check 'parity: Show the whole step opens all 30 lines' ($whole -eq '30|True') $whole
 
 # ---- 8) the bars exactly as the Figma design (section 5): top bar, message box
-$barNow = RigT '(@($ui.CloseButton.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.IsVisible } | ForEach-Object { "$($_.Content)" })) -join " "'
-# + New chat first (asked by the user on 2026-11-13, on top of the design).
-Check 'parity: top bar is exactly the design (+ new chat, chat list, Smart menu, settings, tiny, close)' ($barNow -eq "+ $([char]0x25A4) $([char]0x2630) $([char]0x2699) $([char]0x2013) $([char]0x2715)") $barNow
+$barNow = RigT '(@($ui.CloseButton.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.IsVisible } | ForEach-Object { if ($_.Content -is [string]) { "$($_.Content)" } else { $_.Name } })) -join " "'
+# + New chat first (asked by the user on 2026-11-13, on top of the design), drawn with the
+# panel's New session icon since 2026-12-03; before it, as in Claude's panel of VS Code 2.1.335,
+# the line counter (only with changed files, wider than 360 px) and Bookmarks + Session history
+# (wider than 400 px); they give way before + and the heading when the bar is full.
+$barTail = "NewChatButton $([char]0x25A4) $([char]0x2630) $([char]0x2699) $([char]0x2013) $([char]0x2715)"
+$barW = [double](RigT '"$($window.ActualWidth)"')
+$barHeads = @('')
+if ($barW -gt 360) { $barHeads += 'DiffButton ' }
+if ($barW -gt 400) { $barHeads += 'BookmarksButton HistoryButton ', 'DiffButton BookmarksButton HistoryButton ' }
+Check 'parity: top bar is exactly the design (+ new chat, chat list, Smart menu, settings, tiny, close; header icons by width)' (@($barHeads | Where-Object { $barNow -eq "$_$barTail" }).Count -eq 1) "$barW px: $barNow"
 $rowNow = RigT '(@($ui.BottomRow.Children | Where-Object { $_.IsVisible } | ForEach-Object { if ($_.Name) { $_.Name } else { "$($_.ToolTip)" } })) -join ","'
 $extra = @($rowNow -split ',' | Where-Object { $_ -and $_ -notin 'SendButton', 'ModeRow', 'AttachButton', 'SlashButton', 'TimeBox', 'ModelChip', 'MemoryButton' })
 Check 'parity: message box has only the design''s buttons (+, /, minutes, model, mode, send)' ($extra.Count -eq 0) "extra: $($extra -join ', ')"

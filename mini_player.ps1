@@ -1465,11 +1465,13 @@ try {
             for ($i = $script:chat.Count - 1; $i -ge [Math]::Max(0, $script:chat.Count - 12); $i--) {
                 $old = $script:chat[$i]
                 $oldText = ("$(if ($old.full) { $old.full } else { $old.text })" -replace '\s+', ' ').Trim()
-                if ($old.kind -eq 'user' -and $old.early -and $oldText -eq $same) { $old.early = $false; return }
+                if ($old.kind -eq 'user' -and $old.early -and $oldText -eq $same) { $old.early = $false; if ($script:entryMeta) { foreach ($k in @($script:entryMeta.Keys)) { $old[$k] = $script:entryMeta[$k] } }; return }
             }
         }
         $item = @{ kind = $kind; text = "$text"; time = "$time" }
         if ($pictures) { $item.pictures = [int]$pictures }
+        # The record line's id and time (header.ps1: bookmarks under a reply, rewind beside a message of yours).
+        if ($script:entryMeta) { foreach ($k in @($script:entryMeta.Keys)) { $item[$k] = $script:entryMeta[$k] } }
         # The day of a message of yours, for the day line above it.
         if ($at -is [datetime]) { $item.day = $at.Date }
         # A very long message of yours is shown shortened; the whole text is
@@ -3984,7 +3986,9 @@ try {
                     $live.claude = & $cleanText $block.text
                     $words = "$($block.text)".Trim()
                     if ($words.Length -gt 8000) { $words = $words.Substring(0, 8000) + '...' }
+                    $script:entryMeta = @{ uuid = "$($entry.uuid)"; mid = "$($entry.message.id)"; iso = "$($entry.timestamp)" }
                     & $addChat 'claude' $words $clock
+                    $script:entryMeta = $null
                     $live.toolPending = $false
                 }
             }
@@ -4038,7 +4042,9 @@ try {
                 $live.user = & $shorten $text 300
                 # The whole text goes in: it is compared with the copy the
                 # player showed when you sent it, and shortened after that.
+                $script:entryMeta = @{ uuid = "$($entry.uuid)"; iso = "$($entry.timestamp)" }
                 & $addChat 'user' $text.Trim() $clock $pictures $stamp
+                $script:entryMeta = $null
                 $live.turnTokens = @{}; $live.lastTokens = 0
                 $live.state = 'working'; $live.activity = Tr 'Reading your message'; $live.toolPending = $false; $live.asking = $false
             }

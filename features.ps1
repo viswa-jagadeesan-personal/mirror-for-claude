@@ -1149,6 +1149,8 @@ try { . (Join-Path $dir 'send.ps1') } catch { & $featNote "send.ps1 failed to lo
 if ($startPump) { & $startPump }
 # Your own names, colours, notes and pins for chats (organise.ps1).
 try { . (Join-Path $dir 'organise.ps1') } catch { & $featNote "organise.ps1 failed to load: $_" }
+# The header of Claude's panel: line counter, Bookmarks, Session history, New session; rewind and bookmark buttons (header.ps1).
+try { . (Join-Path $dir 'header.ps1') } catch { & $featNote "header.ps1 failed to load: $_" }
 if ($startPump) { & $startPump }
 # Mini games in a window docked to the player's side (games.ps1, games.html).
 try { . (Join-Path $dir 'games.ps1') } catch { & $featNote "games.ps1 failed to load: $_" }

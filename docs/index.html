@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror for Claude (beta): see every Claude Code chat, approve it from anywhere</title>
+<meta name="description" content="A tiny always-on-top player for Claude Code. See every chat live, approve commands and answer Claude's questions from a mini window, your terminal or your phone. Zero dependencies, all local. Free for personal use.">
+<meta name="keywords" content="Claude Code, Claude, AI coding, developer tools, VS Code, Cursor, Windsurf, JetBrains, permission requests, mini player, Android">
+<link rel="canonical" href="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/logo-32.png">
+<meta name="theme-color" content="#1a1a1b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mirror for Claude (beta)">
+<meta property="og:description" content="See every Claude Code chat live and approve it from anywhere, even your phone. Zero dependencies, all local.">
+<meta property="og:url" content="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/">
+<meta property="og:image" content="https://viswa-jagadeesan-personal.github.io/mirror-for-claude/player-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mirror for Claude","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux, Android","softwareVersion":"beta","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://viswa-jagadeesan-personal.github.io/mirror-for-claude/","downloadUrl":"https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest"}
+</script>
+<style>
+:root {
+  --bg: #141415; --bg2: #1a1a1b; --card: #212122; --line: #2e2e30; --text: #ececec; --dim: #a3a3a3; --faint: #7d7d7d;
+  --accent: #D97757; --accent2: #e8916f; --cream: #FAF9F5; --ok: #6bbf7a; --warn: #e2b441; --bad: #e0624b;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent2); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; display: block; }
+code, pre { font-family: var(--mono); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* nav */
+nav { position: sticky; top: 0; z-index: 10; background: rgba(20,20,21,.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; letter-spacing: -.01em; }
+.brand:hover { text-decoration: none; }
+.brand img { width: 26px; height: 26px; border-radius: 6px; }
+.beta { font: 600 10px/1 var(--sans); letter-spacing: .06em; padding: 3px 6px; border-radius: 4px; background: var(--accent); color: #1a1a1b; }
+nav .links { display: flex; gap: 20px; margin-left: auto; font-size: 14px; }
+nav .links a { color: var(--dim); }
+nav .links a:hover { color: var(--text); text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 9px; font-weight: 600; font-size: 15px; border: 1px solid transparent; transition: transform .15s, background .15s, border-color .15s; }
+.btn:hover { text-decoration: none; transform: translateY(-1px); }
+.btn.main { background: var(--accent); color: #1a1a1b; }
+.btn.main:hover { background: var(--accent2); }
+.btn.ghost { border-color: var(--line); color: var(--text); background: var(--bg2); }
+.btn.ghost:hover { border-color: #4a4a4d; }
+.btn.small { padding: 7px 13px; font-size: 14px; }
+.btn svg { width: 18px; height: 18px; }
+
+/* hero */
+.hero { position: relative; overflow: hidden; padding: 84px 0 70px; }
+.hero::before { content: ""; position: absolute; inset: -40% -10% auto; height: 700px; background: radial-gradient(closest-side, rgba(217,119,87,.20), transparent 70%); pointer-events: none; }
+.hero .wrap > *, .how > *, .grid > *, .players > * { min-width: 0; }
+.hero .wrap { position: relative; display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: center; }
+.eyebrow { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); border: 1px solid var(--line); background: var(--bg2); padding: 5px 12px 5px 6px; border-radius: 99px; }
+h1 { font-size: clamp(34px, 4.6vw, 56px); text-wrap: balance; line-height: 1.05; letter-spacing: -.035em; margin: 20px 0 18px; font-weight: 750; }
+h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), #f0b394); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: 19px; color: var(--dim); max-width: 560px; margin: 0 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 30px; color: var(--faint); font-size: 14px; }
+.facts span::before { content: "✓"; color: var(--ok); margin-right: 7px; font-weight: 700; }
+.shot { position: relative; justify-self: center; }
+.shot img { width: 340px; border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px var(--line); }
+.shot .float { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,.45); white-space: nowrap; }
+.shot .f1 { left: -120px; top: 150px; }
+.shot .f2 { right: -60px; bottom: 90px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+
+/* sections */
+section { padding: 84px 0; }
+section.alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.kicker { color: var(--accent); font: 600 13px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+h2 { font-size: clamp(28px, 3.6vw, 40px); letter-spacing: -.025em; line-height: 1.15; margin: 12px 0 14px; }
+.sub { color: var(--dim); font-size: 18px; max-width: 680px; margin: 0 0 44px; }
+
+/* problem */
+.problem { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.pcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+.pcard .num { font: 700 34px/1 var(--sans); letter-spacing: -.03em; color: var(--accent); }
+.pcard p { color: var(--dim); margin: 10px 0 0; }
+
+/* features */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.feat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; transition: border-color .2s, transform .2s; }
+.feat:hover { border-color: #47474a; transform: translateY(-2px); }
+.feat .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: rgba(217,119,87,.13); color: var(--accent); margin-bottom: 14px; }
+.feat .ic svg { width: 21px; height: 21px; }
+.feat h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -.01em; }
+.feat p { margin: 0; color: var(--dim); font-size: 15px; }
+
+/* players */
+.players { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.player { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.player .pic { background: #0f0f10; height: 250px; overflow-x: auto; display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid var(--line); }
+.player .pic img { max-height: 250px; width: auto; }
+.player .body { padding: 18px 20px 20px; }
+.player h3 { margin: 0 0 4px; font-size: 16px; }
+.player p { margin: 0; color: var(--dim); font-size: 14px; }
+.term { font: 11.5px/1.55 var(--mono); color: #cfcfcf; padding: 14px; width: 100%; text-align: left; white-space: pre; }
+.term .o { color: var(--accent); } .term .g { color: var(--ok); } .term .y { color: var(--warn); } .term .d { color: var(--faint); } .term .b { font-weight: 700; color: #fff; }
+
+/* how */
+.how { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+.steps li { position: relative; padding: 0 0 22px 48px; }
+.steps li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.steps b { display: block; margin-bottom: 2px; }
+.steps span { color: var(--dim); font-size: 15px; }
+.diagram { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.diagram svg { width: 100%; height: auto; display: block; }
+
+/* install */
+.tabs { display: flex; gap: 6px; margin-bottom: 0; flex-wrap: wrap; }
+.tab { background: none; border: 1px solid var(--line); border-bottom: none; color: var(--dim); padding: 10px 18px; border-radius: 10px 10px 0 0; font: 600 14px var(--sans); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--card); color: var(--text); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 26px; }
+.panel[hidden] { display: none; }
+.panel ol { margin: 0 0 18px; padding-left: 20px; color: var(--dim); }
+.panel ol b { color: var(--text); }
+.code { position: relative; background: #0f0f10; border: 1px solid var(--line); border-radius: 10px; padding: 16px 52px 16px 18px; font: 14px/1.7 var(--mono); color: #d7d7d7; overflow-x: auto; white-space: pre; }
+.code .c { color: var(--faint); }
+.copy { position: absolute; top: 9px; right: 9px; background: var(--card); border: 1px solid var(--line); color: var(--dim); border-radius: 7px; padding: 5px 9px; font: 12px var(--sans); cursor: pointer; }
+.copy:hover { color: var(--text); }
+
+/* privacy */
+.priv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.priv div { border-left: 2px solid var(--accent); padding: 2px 0 2px 16px; }
+.priv b { display: block; margin-bottom: 4px; }
+.priv span { color: var(--dim); font-size: 15px; }
+
+/* faq */
+details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 22px; margin-bottom: 10px; }
+summary { cursor: pointer; padding: 18px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; color: var(--accent); font-size: 22px; line-height: 1; }
+details[open] summary::after { content: "–"; }
+details p { margin: 0 0 18px; color: var(--dim); }
+
+/* final cta */
+.final { text-align: center; }
+.final .cta { justify-content: center; }
+.final h2 { margin-top: 0; }
+
+footer { border-top: 1px solid var(--line); padding: 34px 0 44px; color: var(--faint); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; }
+footer a { color: var(--dim); }
+
+@media (max-width: 960px) {
+  .hero .wrap, .how { grid-template-columns: 1fr; }
+  .shot .float { display: none; }
+  .grid, .problem { grid-template-columns: 1fr 1fr; }
+  .players, .priv { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 620px) {
+  nav .links a:not(.gh) { display: none; }
+  .grid, .problem, .players, .priv { grid-template-columns: 1fr; }
+  .hero { padding-top: 54px; }
+  section { padding: 64px 0; }
+  .shot img { width: 290px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Mirror for Claude <span class="beta">BETA</span></a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#players">Players</a>
+      <a href="#how">How it works</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a class="gh" href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow"><span class="beta">BETA</span> Free for personal use · Windows · macOS · Linux · Android</span>
+      <h1>Never miss Claude Code asking <em>“Allow this?”</em> again.</h1>
+      <p class="lead">Mirror for Claude is a tiny always-on-top player that shows what Claude Code is doing in <b>every chat at once</b>, and lets you approve commands and answer questions from a mini window, your terminal or your phone.</p>
+      <div class="cta">
+        <a class="btn main" href="#install">Get started, free</a>
+        <a class="btn ghost" href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Star on GitHub</a>
+      </div>
+      <div class="facts"><span>Zero dependencies</span><span>Everything stays local</span><span>Terminal, VS Code, Cursor, Windsurf, JetBrains</span></div>
+    </div>
+    <div class="shot">
+      <img src="player-demo.gif" width="440" height="720" alt="Mirror for Claude at work: a running task, the weekly usage bar and an Allow request">
+      <div class="float f1"><span class="dot" style="background:var(--warn)"></span>api-server · needs your OK</div>
+      <div class="float f2"><span class="dot" style="background:var(--ok)"></span>landing-page · finished</div>
+    </div>
+  </div>
+</header>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="kicker">The problem</div>
+    <h2>Claude Code works on its own, until it stops and waits for you.</h2>
+    <p class="sub">Run three or four chats at once and the costly moments are the ones you never see: a chat sitting silent behind another window, waiting for one click.</p>
+    <div class="problem">
+      <div class="pcard"><div class="num">Hidden</div><p>Permission prompts and questions appear only in the window that asked, often buried under your editor or browser.</p></div>
+      <div class="pcard"><div class="num">Blind</div><p>No single place shows which chat is working, which finished, which failed and which is waiting on you.</p></div>
+      <div class="pcard"><div class="num">Tied down</div><p>Step away from the desk and every chat stops at the next “Allow?” until you come back.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="kicker">Features</div>
+    <h2>Everything you need to run Claude Code hands-off.</h2>
+    <p class="sub">One small player, every chat, from anywhere. The same buttons and settings in every player.</p>
+    <div class="grid">
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/></svg></div><h3>Every chat at a glance</h3><p>All Claude Code chats, also WSL and Codex CLI, with live state: <i>needs your OK, working, compacting, finished, failed</i>. The most urgent first.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><h3>Approve from anywhere</h3><p>Allow, Always allow or Deny, and Claude's multiple-choice questions, right in the player. With no player open, your editor asks as usual.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></svg></div><h3>Live steps</h3><p>Commands with their output, file reads, edits with diffs and searches, shown within milliseconds of your editor.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div><h3>Your phone, a remote</h3><p>Scan a QR code on home Wi-Fi, or open a private link from anywhere. Android app with a home-screen widget, a quick-settings tile and push alerts.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></div><h3>Talk back</h3><p>Send messages, pictures and files to any chat. Queue a message for “when it finishes” or “at 6 pm”.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></div><h3>Know your limits</h3><p>Weekly usage bar (the numbers <code>/usage</code> shows), a context ring, a cost estimate and the 5-hour window.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><h3>Safety net</h3><p>Warnings before risky commands or secrets in files, an undo snapshot before every prompt, and a Changes view with put-back.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg></div><h3>Alerts your way</h3><p>Sound, desktop notification, phone push, ntfy, Slack, Discord or Teams, with quiet hours.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></div><h3>Offline voice</h3><p>Dictate with local speech models (Parakeet, Whisper). Nothing is sent to a cloud.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div><h3>Smart helpers</h3><p>Search across chats, export to PDF, a weekly report, a hand-off note for the next chat, past chats.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></div><h3>For everyone</h3><p>9 languages, dark, light and high-contrast themes, text size, screen-reader names and keyboard shortcuts.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8l-9-5-9 5v8l9 5 9-5z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></div><h3>Zero dependencies</h3><p>Plain Node 18, no npm packages. Hooks start in milliseconds and nothing extra lands on your machine.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="players">
+  <div class="wrap">
+    <div class="kicker">Players</div>
+    <h2>Pick the player that fits where you are.</h2>
+    <p class="sub">They all read the same chats and send the same answers, so you can switch at any time.</p>
+    <div class="players">
+      <div class="player"><div class="pic"><img src="player-dark.png" width="440" height="720" alt="Window player, dark theme"></div><div class="body"><h3>Window</h3><p>A small always-on-top window on Windows; an app window on macOS and Linux. One click on <b>Mirror</b> in VS Code's status bar.</p></div></div>
+      <div class="player"><div class="pic"><img src="player-light.png" width="440" height="720" alt="Browser player, light theme"></div><div class="body"><h3>Browser</h3><p>The same player in any Chromium browser or Firefox, with themes, tiny view and notifications.</p></div></div>
+      <div class="player"><div class="pic"><img src="player-phone.png" width="780" height="1688" alt="Player on a phone"></div><div class="body"><h3>Phone</h3><p>Over Wi-Fi or from anywhere. Install it as an app, or use the Android app with widget and tile.</p></div></div>
+      <div class="player"><div class="pic"><div class="term" role="img" aria-label="Terminal player"><span class="o">▶|◁</span> <span class="b">Mirror for Claude</span> <span class="o">beta</span>
+<span class="d">────────────────────────────</span>
+<span class="y">●</span> api-server    <span class="y">needs your OK</span>
+<span class="o">✻</span> landing-page  working
+<span class="g">●</span> docs          finished
+<span class="d">────────────────────────────</span>
+<span class="b">Bash</span>  Run the test suite
+<span class="d">IN </span> npm test
+<span class="d">OUT</span> <span class="g">83 passing</span>
+
+<span class="y">Allow this command?</span>
+ <span class="b">a</span> allow  <span class="b">A</span> always  <span class="b">d</span> deny</div></div><div class="body"><h3>Terminal</h3><p>Any terminal, any system: <code>node mirror.js</code>. Answer with a key, hear a bell when a chat finishes.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap how">
+    <div>
+      <div class="kicker">How it works</div>
+      <h2>It reads Claude Code. It never wraps it.</h2>
+      <p class="sub" style="margin-bottom:30px">No proxy, no patched editor, no API key of its own. Claude Code keeps working exactly as before.</p>
+      <ol class="steps">
+        <li><b>Reads the chat records</b><span>Claude Code writes every chat to JSONL files in <code>~/.claude/projects</code>. A small scanner follows the newest lines.</span></li>
+        <li><b>Answers through official hooks</b><span>Before Claude Code asks “Allow this?”, its <code>PermissionRequest</code> hook hands the question to the player and waits for your answer.</span></li>
+        <li><b>Steps aside when you're not there</b><span>No player open? The hook returns at once and your editor asks as usual.</span></li>
+        <li><b>One list drives every player</b><span>Every button and setting lives in one <code>catalog.json</code>, so window, browser, phone and terminal stay the same.</span></li>
+      </ol>
+    </div>
+    <div class="diagram" role="img" aria-label="Diagram: Claude Code writes chat records and calls hooks; Mirror for Claude reads them and shows them in the window, browser, phone and terminal players; your answer goes back through the hook.">
+      <svg viewBox="0 0 420 360" fill="none" font-family="system-ui, Segoe UI, sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#7d7d7d"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#D97757"/></marker></defs>
+        <rect x="20" y="20" width="380" height="64" rx="10" fill="#2a2a2c" stroke="#3a3a3d"/>
+        <text x="210" y="46" text-anchor="middle" fill="#ececec" font-size="15" font-weight="650">Claude Code</text>
+        <text x="210" y="67" text-anchor="middle" fill="#a3a3a3" font-size="12">terminal · VS Code · Cursor · Windsurf · JetBrains</text>
+        <path d="M120 84v54" stroke="#7d7d7d" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="128" y="114" fill="#a3a3a3" font-size="11.5">chat records</text>
+        <path d="M290 84v54" stroke="#7d7d7d" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="298" y="108" fill="#a3a3a3" font-size="11.5">hooks:</text>
+        <text x="298" y="123" fill="#a3a3a3" font-size="11.5">“Allow this?”</text>
+        <rect x="20" y="142" width="380" height="64" rx="10" fill="rgba(217,119,87,.12)" stroke="#D97757"/>
+        <text x="210" y="168" text-anchor="middle" fill="#ececec" font-size="15" font-weight="650">Mirror for Claude</text>
+        <text x="210" y="189" text-anchor="middle" fill="#a3a3a3" font-size="12">scanner · bridge · local server on 127.0.0.1</text>
+        <path d="M70 206v44M163 206v44M257 206v44M350 206v44" stroke="#7d7d7d" stroke-width="1.5" marker-end="url(#ar)"/>
+        <g font-size="12.5" text-anchor="middle" fill="#ececec">
+          <rect x="24" y="254" width="92" height="44" rx="8" fill="#2a2a2c" stroke="#3a3a3d"/><text x="70" y="281">Window</text>
+          <rect x="117" y="254" width="92" height="44" rx="8" fill="#2a2a2c" stroke="#3a3a3d"/><text x="163" y="281">Browser</text>
+          <rect x="211" y="254" width="92" height="44" rx="8" fill="#2a2a2c" stroke="#3a3a3d"/><text x="257" y="281">Phone</text>
+          <rect x="304" y="254" width="92" height="44" rx="8" fill="#2a2a2c" stroke="#3a3a3d"/><text x="350" y="281">Terminal</text>
+        </g>
+        <path d="M400 276c14 0 14-200-80-200" stroke="#D97757" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#ao)" transform="translate(-4 8)"/>
+        <text x="210" y="330" text-anchor="middle" fill="#D97757" font-size="12">your answer goes back through the hook, in milliseconds</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="install">
+  <div class="wrap">
+    <div class="kicker">Install</div>
+    <h2>Up and running in a minute.</h2>
+    <p class="sub">You need <b>Node.js 18 or newer</b> and Claude Code. The installer checks both and offers a fix for anything missing.</p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-p="win">Windows</button>
+      <button class="tab" role="tab" aria-selected="false" data-p="mac">macOS</button>
+      <button class="tab" role="tab" aria-selected="false" data-p="linux">Linux</button>
+      <button class="tab" role="tab" aria-selected="false" data-p="phone">Phone</button>
+    </div>
+    <div class="panel" id="p-win" role="tabpanel">
+      <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/archive/refs/heads/main.zip">Download the ZIP</a> and unzip it, or clone it.</li><li>Double-click <b>Install.cmd</b>.</li><li>Click <b>Mirror</b> in VS Code's status bar, or start <b>Start Mirror for Claude.cmd</b>.</li></ol>
+      <div class="code"><button class="copy">Copy</button>git clone https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git
+cd mirror-for-claude
+node install.js      <span class="c"># or double-click Install.cmd</span></div>
+    </div>
+    <div class="panel" id="p-mac" role="tabpanel" hidden>
+      <ol><li><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/archive/refs/heads/main.zip">Download the ZIP</a> and unzip it, or clone it.</li><li>Double-click <b>Install.command</b>.</li><li>The browser player opens in its own app window.</li></ol>
+      <div class="code"><button class="copy">Copy</button>git clone https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git
+cd mirror-for-claude
+node install.js && npm start</div>
+    </div>
+    <div class="panel" id="p-linux" role="tabpanel" hidden>
+      <ol><li>Clone the repo.</li><li>Run <b>./install.sh</b>.</li><li>Open the browser player, or the terminal player for SSH and servers.</li></ol>
+      <div class="code"><button class="copy">Copy</button>git clone https://github.com/viswa-jagadeesan-personal/mirror-for-claude.git
+cd mirror-for-claude
+./install.sh
+npm start            <span class="c"># browser player</span>
+node mirror.js       <span class="c"># terminal player</span></div>
+    </div>
+    <div class="panel" id="p-phone" role="tabpanel" hidden>
+      <ol><li>In the player, open the menu and choose <b>Phone</b>.</li><li>Scan the QR code with your phone's camera (same Wi-Fi), or turn on <b>Anywhere</b> for a private link.</li><li>Optional: install the Android app from the <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest">latest release</a> for the widget, tile and push alerts.</li></ol>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="kicker">Privacy and safety</div>
+    <h2>Your code and chats stay on your computer.</h2>
+    <p class="sub">Nothing leaves the machine unless you turn it on, and you can read every line that does it.</p>
+    <div class="priv">
+      <div><b>Local only</b><span>The server listens on 127.0.0.1 with a random key that changes at every start.</span></div>
+      <div><b>No accounts</b><span>No sign-up, no telemetry, no analytics. No API key of its own.</span></div>
+      <div><b>Signed answers</b><span>A phone answer counts only when it carries that request's own random secret.</span></div>
+      <div><b>Opt-in sharing</b><span>Wi-Fi, the anywhere link and alerts are off until you switch them on.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="faq">
+  <div class="wrap">
+    <div class="kicker">FAQ</div>
+    <h2>Questions developers ask.</h2>
+    <div style="max-width:820px;margin-top:30px">
+      <details><summary>Is it free?</summary><p>Yes, for personal use, learning, research, hobby projects and non-profits (PolyForm Noncommercial 1.0.0). Commercial use needs a separate licence: open an issue titled “Commercial licence”.</p></details>
+      <details><summary>Does it slow Claude Code down?</summary><p>No. The hooks are plain Node with no dependencies and return at once when no player is open. The scanner uses under 1% of a core.</p></details>
+      <details><summary>Which editors does it work with?</summary><p>Anything that runs Claude Code: the terminal, VS Code, Cursor, Windsurf, JetBrains IDEs, and Claude Code inside WSL. Codex CLI chats are listed too.</p></details>
+      <details><summary>Does it change my Claude Code settings?</summary><p>The installer adds its hooks to <code>~/.claude/settings.json</code>, keeps every other setting, makes a backup first and refuses to touch broken JSON. <code>node install.js --uninstall</code> takes them out again.</p></details>
+      <details><summary>What does “beta” mean here?</summary><p>It's used every day and tested on Windows, macOS and Linux (thousands of automated checks), but it's young. Expect fast changes, and please report anything odd on GitHub.</p></details>
+      <details><summary>Is it made by Anthropic?</summary><p>No. Mirror for Claude is an independent project. “Claude” and “Claude Code” are Anthropic's products; the names are used only to say what this tool works with.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Give your Claude Code chats a mirror.</h2>
+    <p class="sub" style="margin:0 auto 30px">Free for personal use. Takes a minute to set up.</p>
+    <div class="cta">
+      <a class="btn main" href="#install">Install now</a>
+      <a class="btn ghost" href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest">Download the latest release</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Viswa Jagadeesan · Mirror for Claude <span class="beta">BETA</span> · Not affiliated with Anthropic</div>
+    <div><a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude">GitHub</a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/issues">Issues</a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/main/LICENSE">License</a> · <a href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/main/CONTRIBUTING.md">Contribute</a></div>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('.tab').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+    document.querySelectorAll('.panel').forEach(function (p) { p.hidden = p.id !== 'p-' + b.dataset.p; });
+  });
+});
+document.querySelectorAll('.copy').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var text = Array.prototype.filter.call(b.parentNode.childNodes, function (n) { return n !== b; })
+      .map(function (n) { return n.textContent; }).join('').replace(/\s+#.*$/gm, '').trim();
+    navigator.clipboard.writeText(text).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });
+  });
+});
+var os = navigator.userAgent;
+var pick = /Mac/.test(os) && !/iPhone|iPad/.test(os) ? 'mac' : /Linux/.test(os) && !/Android/.test(os) ? 'linux' : /Android|iPhone|iPad/.test(os) ? 'phone' : '';
+if (pick) document.querySelector('.tab[data-p="' + pick + '"]').click();
+</script>
+</body>
+</html>

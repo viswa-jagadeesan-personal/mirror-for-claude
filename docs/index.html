@@ -257,6 +257,71 @@ section.alt::before { content: ""; position: absolute; top: -1px; left: 50%; wid
 .js .rv { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0s); }
 .js .rv.in { opacity: 1; transform: none; }
 
+/* cursor glow, rotating word, magnetic buttons */
+#glow { position: fixed; top: 0; left: 0; width: 520px; height: 520px; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(closest-side, rgba(217,119,87,.11), transparent 70%); will-change: transform; }
+#glow.on { opacity: 1; }
+.swap { margin: 22px 0 0; color: var(--dim); font-size: 15px; }
+.swap b { color: var(--accent2); display: inline-block; transition: opacity .3s, transform .3s; }
+.swap b.out { opacity: 0; transform: translateY(8px); }
+.btn.main, .btn.ghost { will-change: transform; }
+
+/* bento features: wide cards break the grid rhythm */
+#features .wrap > .grid { grid-template-columns: repeat(4, 1fr); }
+#features .wrap > .grid > .feat:nth-child(1), #features .wrap > .grid > .feat:nth-child(6), #features .wrap > .grid > .feat:nth-child(7), #features .wrap > .grid > .feat:nth-child(12) { grid-column: span 2; }
+#features .wrap > .grid > .feat:nth-child(1), #features .wrap > .grid > .feat:nth-child(7) { background: linear-gradient(135deg, rgba(217,119,87,.16), var(--card) 60%); }
+#features .wrap > .grid > .feat:nth-child(6), #features .wrap > .grid > .feat:nth-child(12) { background: linear-gradient(225deg, rgba(122,92,255,.12), var(--card) 60%); }
+#features .wrap > .grid > .feat:nth-child(1) h3, #features .wrap > .grid > .feat:nth-child(6) h3, #features .wrap > .grid > .feat:nth-child(7) h3, #features .wrap > .grid > .feat:nth-child(12) h3 { font-size: 21px; }
+#features .wrap > .grid > .feat:nth-child(1) p, #features .wrap > .grid > .feat:nth-child(6) p, #features .wrap > .grid > .feat:nth-child(7) p, #features .wrap > .grid > .feat:nth-child(12) p { font-size: 16px; max-width: 46ch; }
+@media (max-width: 960px) { #features .wrap > .grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 620px) { #features .wrap > .grid { grid-template-columns: 1fr; } #features .wrap > .grid > .feat:nth-child(n) { grid-column: auto; } }
+
+/* try it: a live, clickable mock of the player */
+#try { position: relative; background: radial-gradient(ellipse 60% 80% at 80% 50%, rgba(217,119,87,.10), transparent 70%); }
+.try { display: grid; grid-template-columns: .85fr 1.15fr; gap: 56px; align-items: center; }
+.try > * { min-width: 0; }
+.try .hint { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 14px; color: var(--faint); }
+.try .hint::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: ring 2s infinite; --c: 226,180,65; }
+.mock { position: relative; width: 100%; max-width: 520px; justify-self: center; overflow: hidden; background: #252526; border: 1px solid #3a3a3d; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.5); font-size: 13px; }
+.mock .mbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #333; color: #ccc; font-weight: 600; }
+.mock .mbar img { width: 16px; height: 16px; border-radius: 4px; }
+.mock .mbar .beta { margin-left: 2px; }
+.mock .week { display: flex; align-items: center; gap: 10px; padding: 8px 14px; color: #9a9a9a; font-size: 11px; border-bottom: 1px solid #333; }
+.mock .week i { flex: 1; height: 4px; border-radius: 3px; background: #3c3c3d; overflow: hidden; display: block; }
+.mock .week i b { display: block; height: 100%; width: 64%; background: var(--accent); }
+.mrow { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #2e2e30; transition: background .3s; }
+.mrow .dot { margin: 0; flex: none; background: var(--accent); }
+.mrow[data-s="n"] .dot { background: var(--warn); animation: ring 2s infinite; --c: 226,180,65; }
+.mrow[data-s="d"] .dot { background: var(--ok); }
+.mrow.need { background: rgba(226,180,65,.07); }
+.mrow .nm { flex: 1; min-width: 0; color: #e6e6e6; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .nm small { display: block; color: #8c8c8c; font-weight: 400; font-size: 11px; }
+.tag { font-size: 11px; padding: 2px 8px; border-radius: 5px; white-space: nowrap; transition: background .3s, color .3s; }
+.tag.w { background: rgba(217,119,87,.18); color: #f0a184; } .tag.n { background: rgba(226,180,65,.18); color: var(--warn); } .tag.d { background: rgba(107,191,122,.18); color: var(--ok); }
+.mstream { display: flex; flex-direction: column; justify-content: flex-end; gap: 9px; height: 218px; padding: 14px; overflow: hidden; color: #9a9a9a; }
+.ms { animation: msin .35s ease both; }
+@keyframes msin { from { opacity: 0; transform: translateY(8px); } }
+.ms b { color: #fff; }
+.ms pre { margin: 6px 0 0; padding: 6px 10px; background: #161616; border: 1px solid #333; border-radius: 6px; font: 12px/1.5 var(--mono); color: #d0d0d0; white-space: pre-wrap; }
+.ms pre .g { color: var(--ok); } .ms pre .r { color: var(--bad); }
+.perm { margin: 0 14px 14px; padding: 12px 14px; background: #3c3c3c; border: 1px solid #474747; border-radius: 10px; animation: msin .35s ease both; }
+.perm[hidden] { display: none; }
+.perm p { margin: 0 0 8px; color: #e6e6e6; font-weight: 600; }
+.perm code { display: block; margin-bottom: 10px; padding: 6px 10px; background: #161616; border-radius: 6px; font: 12px var(--mono); color: #d7d7d7; }
+.perm .ch { display: flex; flex-wrap: wrap; gap: 8px; }
+.perm button { font: 600 12.5px var(--sans); border-radius: 7px; padding: 7px 12px; cursor: pointer; border: 1px solid #5a5a5a; background: #2b2b2c; color: #e6e6e6; transition: transform .15s, background .15s; }
+.perm button:hover { transform: translateY(-1px); background: #353536; }
+.perm button.go { background: #0e639c; border-color: #0e639c; color: #fff; animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { box-shadow: 0 0 0 5px rgba(14,99,156,.35); } }
+.mock .foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-top: 1px solid #333; color: #8c8c8c; font-size: 11px; }
+.mock .foot button { background: none; border: 1px solid #444; border-radius: 6px; color: #bbb; padding: 3px 10px; font: inherit; cursor: pointer; }
+.mock .foot button:hover { color: #fff; border-color: #666; }
+.mtoast { position: absolute; top: 46px; right: 12px; padding: 8px 12px; border-radius: 9px; background: #1f3a26; border: 1px solid #2f5a3a; color: #bfe8c8; font-size: 12px; transform: translateY(-14px); opacity: 0; pointer-events: none; transition: transform .35s, opacity .35s; }
+.mtoast.show { transform: none; opacity: 1; }
+.conf { position: absolute; left: 50%; top: 40%; width: 7px; height: 7px; border-radius: 2px; pointer-events: none; animation: conf 1.1s cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes conf { to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+@media (max-width: 960px) { .try { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .perm button.go, .try .hint::before, .mrow[data-s="n"] .dot { animation: none !important; } }
+
 @media (max-width: 960px) { .stats .wrap { grid-template-columns: 1fr 1fr; } .st:nth-child(3) { border-left: none; } }
 @media (max-width: 620px) { .stats .wrap { gap: 28px 8px; } .final .wrap { padding: 44px 20px; } }
 @media (prefers-reduced-motion: reduce) {
@@ -273,6 +338,7 @@ section.alt::before { content: ""; position: absolute; top: -1px; left: 50%; wid
   <div class="wrap">
     <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Mirror for Claude <span class="beta">BETA</span></a>
     <div class="links">
+      <a href="#try">Try it</a>
       <a href="#features">Features</a>
       <a href="#new">What's new</a>
       <a href="#players">Players</a>
@@ -296,6 +362,7 @@ section.alt::before { content: ""; position: absolute; top: -1px; left: 50%; wid
         <a class="btn main" href="#install">Get started, free</a>
         <a class="btn ghost" href="https://github.com/viswa-jagadeesan-personal/mirror-for-claude"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Star on GitHub</a>
       </div>
+      <p class="swap">Approve it from your <b id="rw">phone</b>.</p>
       <div class="facts"><span>Zero dependencies</span><span>Everything stays local</span><span>Terminal, VS Code, Cursor, Windsurf, JetBrains</span></div>
     </div>
     <div class="shot">
@@ -319,6 +386,34 @@ section.alt::before { content: ""; position: absolute; top: -1px; left: 50%; wid
     <div class="st"><b data-to="4">4</b><span>systems: Windows, macOS, Linux, Android</span></div>
     <div class="st"><b data-to="9">9</b><span>languages, three themes</span></div>
     <div class="st"><b data-to="0">0</b><span>dependencies to install</span></div>
+  </div>
+</section>
+
+<section id="try">
+  <div class="wrap try">
+    <div>
+      <div class="kicker">Try it</div>
+      <h2>Press Allow. That is the whole product.</h2>
+      <p class="sub" style="margin-bottom:22px">This is a live mock of the player. One chat is about to ask for permission, exactly like Claude Code does. Answer it and watch the others carry on.</p>
+      <div class="hint">Click a button in the player. Nothing leaves your browser.</div>
+    </div>
+    <div class="mock" id="mock" role="group" aria-label="Interactive demo of the Mirror for Claude player">
+      <div class="mbar"><img src="assets/logo.svg" alt="">Mirror for Claude <span class="beta">BETA</span></div>
+      <div class="week"><span>Weekly (7 day)</span><i><b></b></i><span>64%</span></div>
+      <div class="rows">
+        <div class="mrow" data-c="api" data-s="w"><span class="dot"></span><div class="nm">api-server<small></small></div><span class="tag w"></span></div>
+        <div class="mrow" data-c="land" data-s="w"><span class="dot"></span><div class="nm">landing-page<small></small></div><span class="tag w"></span></div>
+        <div class="mrow" data-c="docs" data-s="d"><span class="dot"></span><div class="nm">docs<small></small></div><span class="tag d"></span></div>
+      </div>
+      <div class="mstream" aria-hidden="true"></div>
+      <div class="perm" hidden>
+        <p>Allow this command?</p>
+        <code>npm test</code>
+        <div class="ch"><button class="go" data-k="allow">1 · Allow</button><button data-k="always">2 · Always allow</button><button data-k="deny">3 · Deny</button></div>
+      </div>
+      <div class="mtoast">api-server finished</div>
+      <div class="foot"><span class="mlive" aria-live="polite">Starting…</span><button type="button" class="replay">Replay</button></div>
+    </div>
   </div>
 </section>
 
@@ -555,7 +650,7 @@ if (pick) document.querySelector('.tab[data-p="' + pick + '"]').click();
   var mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   // progress bar, sticky nav shadow, active menu item
-  var ids = ['features', 'new', 'players', 'how', 'install', 'faq'];
+  var ids = ['try', 'features', 'new', 'players', 'how', 'install', 'faq'];
   var links = {};
   d.querySelectorAll('nav .links a[href^="#"]').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
   var queued = false;
@@ -624,10 +719,112 @@ if (pick) document.querySelector('.tab[data-p="' + pick + '"]').click();
     hero.addEventListener('mouseleave', function () { img.style.removeProperty('--ry'); img.style.removeProperty('--rx'); });
   }
 
+  // rotating word in the hero
+  var rw = d.getElementById('rw');
+  if (rw && !calm) {
+    var words = ['phone', 'terminal', 'browser', 'mini window', 'editor'], wi = 0;
+    setInterval(function () {
+      rw.classList.add('out');
+      setTimeout(function () { wi = (wi + 1) % words.length; rw.textContent = words[wi]; rw.classList.remove('out'); }, 300);
+    }, 2400);
+  }
+
+  // cursor glow and magnetic buttons (real mice only)
+  if (mouse && !calm) {
+    var glow = d.createElement('div'); glow.id = 'glow'; glow.setAttribute('aria-hidden', 'true'); d.body.appendChild(glow);
+    d.addEventListener('mousemove', function (e) {
+      glow.classList.add('on');
+      glow.style.transform = 'translate(' + (e.clientX - 260) + 'px,' + (e.clientY - 260) + 'px)';
+    }, { passive: true });
+    d.documentElement.addEventListener('mouseleave', function () { glow.classList.remove('on'); });
+    d.querySelectorAll('.btn.main, .btn.ghost').forEach(function (b) {
+      b.addEventListener('mousemove', function (e) {
+        var r = b.getBoundingClientRect();
+        b.style.transform = 'translate(' + ((e.clientX - r.left - r.width / 2) * 0.22).toFixed(1) + 'px,' + ((e.clientY - r.top - r.height / 2) * 0.3).toFixed(1) + 'px)';
+      });
+      b.addEventListener('mouseleave', function () { b.style.transform = ''; });
+    });
+  }
+
   // mark the install tab chosen for this system
   if (typeof pick !== 'undefined' && pick) {
     var t = d.querySelector('.tab[data-p="' + pick + '"]'); if (t) { var s = d.createElement('span'); s.className = 'det'; s.textContent = 'your system'; t.appendChild(s); }
   }
+})();
+</script>
+<script>
+// the clickable demo player (all text here is fixed, nothing from outside)
+(function () {
+  var m = document.getElementById('mock'); if (!m) return;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var q = function (s) { return m.querySelector(s); };
+  var rows = { api: q('[data-c=api]'), land: q('[data-c=land]'), docs: q('[data-c=docs]') };
+  var stream = q('.mstream'), perm = q('.perm'), toast = q('.mtoast'), live = q('.mlive');
+  var run = 0, timers = [], started = false;
+  function later(f, ms) { var id = run; timers.push(setTimeout(function () { if (id === run) f(); }, ms)); }
+  function set(key, cls, label, sub) {
+    var r = rows[key], t = r.querySelector('.tag');
+    t.className = 'tag ' + cls; t.textContent = label; r.querySelector('small').textContent = sub || '';
+    r.dataset.s = cls; r.classList.toggle('need', cls === 'n');
+  }
+  function step(html) {
+    var el = document.createElement('div'); el.className = 'ms'; el.innerHTML = html; stream.appendChild(el);
+    while (stream.children.length > 5) stream.removeChild(stream.firstChild);
+  }
+  function say(s) { live.textContent = s; }
+  function confetti() {
+    if (calm) return;
+    var cols = ['#D97757', '#f0b394', '#6bbf7a', '#e2b441', '#7a5cff', '#FAF9F5'];
+    for (var i = 0; i < 26; i++) {
+      var c = document.createElement('i'); c.className = 'conf';
+      c.style.background = cols[i % cols.length];
+      c.style.setProperty('--x', (Math.random() * 360 - 180).toFixed(0) + 'px');
+      c.style.setProperty('--y', (Math.random() * 260 - 120).toFixed(0) + 'px');
+      c.style.setProperty('--r', (Math.random() * 540 - 270).toFixed(0) + 'deg');
+      m.appendChild(c); setTimeout(function (x) { x.remove(); }, 1300, c);
+    }
+  }
+  function finish() {
+    set('api', 'd', 'finished', 'Finished. Your turn.');
+    toast.classList.add('show'); confetti(); say('api-server finished');
+    later(function () { toast.classList.remove('show'); }, 2600);
+  }
+  function reset() {
+    run++; timers.forEach(clearTimeout); timers = [];
+    stream.innerHTML = ''; perm.hidden = true; toast.classList.remove('show');
+    set('api', 'w', 'working', 'Starting…'); set('land', 'w', 'working', 'Editing styles.css'); set('docs', 'd', 'finished', 'Finished. Your turn.');
+    say('Starting…');
+  }
+  function play() {
+    reset();
+    step('<b>Read</b> <span>src/server.js</span>');
+    later(function () { set('api', 'w', 'working', 'Writing the health check'); step('<b>Edit</b> <span>src/server.js</span><pre><span class="g">+ app.get("/health", ok)</span></pre>'); }, 1100);
+    later(function () { set('land', 'd', 'finished', 'Finished. Your turn.'); }, 2000);
+    later(function () {
+      step('<b>Bash</b> <span>Run the test suite</span>');
+      perm.hidden = false; set('api', 'n', 'needs your OK', 'Waiting for you'); say('api-server needs your OK');
+    }, 2700);
+  }
+  function answer(k) {
+    if (perm.hidden) return;
+    perm.hidden = true;
+    if (k === 'deny') {
+      step('<b>Bash</b> <span>denied</span><pre><span class="r">You denied npm test</span></pre>');
+      set('api', 'w', 'working', 'Trying another way'); say('Denied. Claude tries another way.');
+      later(function () { step('<b>Read</b> <span>package.json</span>'); }, 1200);
+      later(finish, 2600);
+    } else {
+      step('<pre>$ npm test\n<span class="g">83 passing</span></pre>');
+      if (k === 'always') step('<span>Always allowed for “npm test”. It will not ask again.</span>');
+      set('api', 'w', 'working', 'Tests passed'); say('Allowed. Claude carries on.');
+      later(finish, 1600);
+    }
+  }
+  m.querySelectorAll('.perm button').forEach(function (b) { b.addEventListener('click', function () { answer(b.dataset.k); }); });
+  q('.replay').addEventListener('click', play);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (l, o) { if (l[0].isIntersecting && !started) { started = true; o.disconnect(); play(); } }, { threshold: 0.35 }).observe(m);
+  } else { play(); }
 })();
 </script>
 <script src="assets/track.js" defer></script>

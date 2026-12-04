@@ -9,7 +9,12 @@
   var TOPIC = 'https://ntfy.sh/mfc-dl-2647ab4be10a5120f8';
   var ls = {}; try { ls = window.localStorage || {}; } catch (e) {}
   if (ls['mfc-admin'] === '1') return;                 // the owner's own browser is not counted
-  if (/bot|crawl|spider|preview|headless/i.test(navigator.userAgent)) return;
+  // Automated browsers and known crawlers are never counted (the admin page also drops visits from
+  // data-centre networks, which the browser cannot see).
+  if (navigator.webdriver || /bot|crawl|spider|preview|headless|lighthouse|monitor|curl|wget|python|node-fetch|axios|slurp|facebookexternalhit|phantom|puppeteer|playwright|selenium/i.test(navigator.userAgent)) return;
+  // Real people touch the page: the first pointer, key, touch or scroll sends one 'engaged' event, and
+  // every event after it carries act=1. A visit with no such sign is shown as unconfirmed, not as a person.
+  var act = 0;
 
   // Google Analytics 4: put the property's measurement id ("G-...") here; empty = off.
   // GA counts page views by itself; the events below (download, install-seen, ...) go to it too.
@@ -48,7 +53,7 @@
   }).catch(function () {});
 
   function send(kind, what) {
-    var ev = Object.assign({ t: kind, what: what || '', at: new Date().toISOString() }, base, geo || {});
+    var ev = Object.assign({ t: kind, what: what || '', at: new Date().toISOString(), act: act }, base, geo || {});
     if (kind !== 'visit') ga('event', kind.replace(/-/g, '_'), { detail: what || '', transport_type: 'beacon' });
     var body = JSON.stringify(ev);
     try {
@@ -63,6 +68,13 @@
       return Promise.race([geoReady, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () { send(kind, what); });
     });
   }
+
+  function engaged() {
+    if (act) return; act = 1;
+    ['pointerdown', 'mousemove', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(function (n) { removeEventListener(n, engaged, true); });
+    send('engaged');
+  }
+  ['pointerdown', 'mousemove', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(function (n) { addEventListener(n, engaged, { capture: true, passive: true }); });
 
   // One visit per page load, sent once the place is known (at most 3 s).
   var sent = !!window.MFC_NO_VISIT;

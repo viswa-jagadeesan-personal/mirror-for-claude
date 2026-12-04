@@ -7,83 +7,256 @@
 <title>Mirror admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <style>
-:root { --bg:#141415; --card:#1f1f20; --line:#2e2e30; --text:#ececec; --dim:#a3a3a3; --accent:#D97757; }
+:root { --bg:#141415; --card:#1f1f20; --line:#2e2e30; --text:#ececec; --dim:#a3a3a3; --accent:#D97757; --ok:#7fc77f; }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
-body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; display:grid; place-items:center; }
-main { width:min(420px, 92vw); text-align:center; }
-.top { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:22px; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:980px; margin:0 auto; padding:26px 20px 60px; }
+.top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .top img { width:26px; height:26px; border-radius:6px; }
-h1 { font-size:20px; margin:0; }
+h1 { font-size:22px; margin:0; } h2 { font-size:15px; margin:0 0 4px; }
 .beta { font:600 10px/1 system-ui,sans-serif; letter-spacing:.06em; padding:3px 6px; border-radius:4px; background:var(--accent); color:#1a1a1b; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:34px 20px 28px; }
-.lbl { color:var(--dim); font-size:15px; }
-.val { font-size:96px; line-height:1.1; font-weight:700; margin:6px 0 4px; font-variant-numeric:tabular-nums; }
-.note { color:var(--dim); font-size:12px; margin:14px 0 0; }
-.foot { margin-top:14px; color:var(--dim); font-size:12px; }
-button { background:#2a2a2c; color:var(--text); border:1px solid #3a3a3c; border-radius:7px; padding:5px 10px; font:inherit; cursor:pointer; margin-left:8px; }
-button:hover { border-color:#55555a; }
+.sp { flex:1; }
+.dim { color:var(--dim); } .small { font-size:12px; }
+button { background:#2a2a2c; color:var(--text); border:1px solid #3a3a3c; border-radius:7px; padding:5px 10px; font:inherit; cursor:pointer; }
+button:hover { border-color:#55555a; } button.on { background:var(--accent); color:#1a1a1b; border-color:var(--accent); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-top:14px; }
+.hero { text-align:center; padding:30px 20px 24px; }
+.hero .val { font-size:92px; line-height:1.1; font-weight:700; font-variant-numeric:tabular-nums; }
+.hero .lbl { color:var(--dim); font-size:15px; }
+.sum { display:flex; justify-content:center; flex-wrap:wrap; gap:8px 26px; margin-top:12px; }
+.sum b { font-size:20px; } .sum span { display:block; color:var(--dim); font-size:12px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:12px; }
+.tile { background:#18181a; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+.tile .v { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; } .tile .l { color:var(--dim); font-size:12px; }
+.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+table { width:100%; border-collapse:collapse; margin-top:6px; } th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--dim); font-weight:500; font-size:12px; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+tr:last-child td { border-bottom:0; } .empty { color:var(--dim); padding:10px 6px; }
+.bar { display:flex; align-items:center; gap:8px; } .bar i { display:block; height:7px; border-radius:4px; background:var(--accent); min-width:2px; }
+.days { display:flex; align-items:flex-end; gap:3px; height:110px; margin-top:10px; }
+.days div { flex:1; min-width:3px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; position:relative; }
+.days b { width:100%; display:block; border-radius:2px 2px 0 0; background:#4a4a4e; } .days b.d { background:var(--accent); margin-top:1px; }
+.axis { display:flex; justify-content:space-between; color:var(--dim); font-size:11px; margin-top:4px; }
+.warn { color:#e0b25a; } .ok { color:var(--ok); }
+input { background:#18181a; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:6px 9px; font:inherit; min-width:260px; }
+details summary { cursor:pointer; color:var(--dim); } details[open] summary { margin-bottom:6px; }
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><img src="assets/logo.svg" alt=""><h1>Mirror admin</h1><span class="beta">BETA</span></div>
-  <div class="card">
+  <div class="top"><img src="assets/logo.svg" alt=""><h1>Mirror admin</h1><span class="beta">BETA</span><span class="sp"></span>
+    <span class="dim small" id="when">Checking…</span>
+    <button id="refresh" type="button">Refresh</button><button id="save" type="button">Save backup</button><button id="load" type="button">Load backup</button><input id="file" type="file" accept=".json" hidden>
+  </div>
+
+  <div class="card hero">
     <div class="lbl">People who downloaded</div>
     <div class="val" id="num">…</div>
-    <p class="note">Real downloads only: GitHub release files + VS Code Marketplace installs. npm and Open VSX are left out (mostly bots and mirrors).</p>
+    <div class="sum">
+      <div><b id="sGh">…</b><span>GitHub release files</span></div>
+      <div><b id="sVsm">…</b><span>VS Code Marketplace installs</span></div>
+    </div>
+    <p class="small dim" style="margin:14px 0 0">Real downloads only: npm and Open VSX are not added (mostly bots and mirrors, see below). No site can tell two downloads by one person apart, so this is a ceiling for people, never more.</p>
   </div>
-  <div class="foot"><span id="when">Checking…</span><button id="refresh" type="button">Refresh</button></div>
+
+  <div class="card">
+    <h2>Every file, straight from GitHub and the Marketplace</h2>
+    <table><thead><tr><th>File</th><th>Release</th><th>Published</th><th class="n">Size</th><th class="n">Downloads</th></tr></thead><tbody id="files"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table>
+    <div class="grid" id="mk"></div>
+  </div>
+
+  <div class="card">
+    <div class="top"><h2 style="margin:0">Website visitors (bots removed)</h2><span class="sp"></span>
+      <span id="ranges"><button data-r="1" type="button">24 hours</button> <button data-r="7" type="button">7 days</button> <button data-r="30" type="button" class="on">30 days</button> <button data-r="0" type="button">All</button></span></div>
+    <div class="grid" id="vt"></div>
+    <div class="days" id="days"></div><div class="axis"><span id="d0"></span><span class="dim">grey = people, orange = people who downloaded</span><span id="d1"></span></div>
+    <div class="cols" style="margin-top:12px">
+      <div><h2>Country</h2><table><tbody id="tCountry"></tbody></table></div>
+      <div><h2>Came from</h2><table><tbody id="tSrc"></tbody></table></div>
+      <div><h2>System</h2><table><tbody id="tSys"></tbody></table></div>
+      <div><h2>Browser</h2><table><tbody id="tBr"></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Downloads from the website: who, where, when</h2>
+    <table><thead><tr><th>When</th><th>File</th><th>Where</th><th>System</th><th>Came from</th></tr></thead><tbody id="dls"></tbody></table>
+    <p class="small dim" style="margin:8px 0 0">Downloads made straight on GitHub (README, release page) are in the GitHub count above but have no place, so they cannot appear here.</p>
+  </div>
+
+  <div class="card">
+    <h2>GitHub</h2>
+    <div class="grid" id="gh"></div>
+    <p class="small dim" style="margin:10px 0 6px" id="keyNote">Visitors and clones of the last 14 days need a GitHub key (fine-grained, this repo only, Administration: read-only). It stays in this browser.</p>
+    <span><input id="key" type="password" placeholder="GitHub key"> <button id="keySave" type="button">Save key</button> <button id="keyForget" type="button">Forget key</button></span>
+  </div>
+
+  <div class="card">
+    <h2>Left out of the number, on purpose</h2>
+    <div class="grid" id="skip"></div>
+    <p class="small dim" style="margin:8px 0 0">npm counts registry mirrors and scanners; Open VSX is crawled by mirrors and security tools. Neither can be turned into people, so they are shown here only so nothing is hidden.</p>
+    <details style="margin-top:10px"><summary id="autoSum">Website visits filtered out as automated</summary>
+      <table><thead><tr><th>Network</th><th>Country</th><th class="n">Events</th><th>Last seen</th></tr></thead><tbody id="auto"></tbody></table></details>
+  </div>
+
+  <div class="card">
+    <h2>How far to trust this page</h2>
+    <p class="small dim" style="margin:4px 0 0" id="health"></p>
+  </div>
 </main>
+<script src="assets/admin_logic.js"></script>
 <script>
 (function () {
   'use strict';
   try { localStorage['mfc-admin'] = '1'; } catch (e) {}   // the owner's own browser is not counted by the site tracker
+  var A = window.MFCAdmin;
+  var TOPIC = 'https://ntfy.sh/mfc-dl-2647ab4be10a5120f8';
   var R = 'https://api.github.com/repos/viswa-jagadeesan-personal/mirror-for-claude';
   var EXT = 'viswa-jagadeesan.claude-mini-player';
-  var CACHE = 'mfc-admin-people';
+  var EVKEY = 'mfc-admin-events', GKEY = 'mfc-admin-gh', CACHE = 'mfc-admin-counts';
+  var store = {}; try { store = JSON.parse(localStorage[EVKEY] || '{}'); } catch (e) { store = {}; }
+  var counts = { gh: null, vsm: null }, range = 30, ntfyOk = null;
   var $ = function (id) { return document.getElementById(id); };
-
+  var n = function (v) { return Number(v).toLocaleString('en-US'); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var tile = function (v, l, tip) { return '<div class="tile"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><div class="v">' + v + '</div><div class="l">' + esc(l) + '</div></div>'; };
+  var pct = function (x) { return Math.round(x * 100) + '%'; };
+  var ago = function (ms) { var s = Math.round((Date.now() - ms) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; };
+  var fmt = function (ms) { return new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  var kb = function (b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; };
   function timed(url, opt) {
     var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 15000);
     return fetch(url, Object.assign({ signal: c.signal }, opt || {})).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
   }
-  function github() {
-    return timed(R + '/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
-      .then(function (r) { if (!r.ok) throw new Error('GitHub ' + r.status); return r.json(); })
-      .then(function (list) {
-        var total = 0;
-        list.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; }); });
-        return total;
-      });
+  function getJ(u, h) { return timed(u, { headers: h || {} }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  function gkey() { try { return localStorage[GKEY] || ''; } catch (e) { return ''; } }
+  function ghJ(u) { var h = { Accept: 'application/vnd.github+json' }; if (gkey()) h.Authorization = 'Bearer ' + gkey(); return getJ(u, h); }
+  function saveEv() { try { localStorage[EVKEY] = JSON.stringify(store); } catch (e) {} }
+  function rows(id, html, cols, empty) { $(id).innerHTML = html.length ? html.join('') : '<tr><td colspan="' + cols + '" class="empty">' + empty + '</td></tr>'; }
+  function list(id, arr) {
+    var max = arr.length ? arr[0][1] : 1;
+    rows(id, arr.slice(0, 8).map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td class="n"><div class="bar" style="justify-content:flex-end"><i style="width:' + Math.max(2, Math.round(r[1] / max * 60)) + 'px"></i>' + n(r[1]) + '</div></td></tr>'; }), 2, 'Nothing yet.');
   }
-  function marketplace() {
+
+  /* ---------- website events (the tracker) ---------- */
+  function pull() {
+    return timed(TOPIC + '/json?poll=1&since=all').then(function (r) { return r.text(); }).then(function (txt) {
+      var added = 0;
+      txt.split('\n').forEach(function (line) {
+        if (!line.trim()) return;
+        try { var m = JSON.parse(line); if (m.event !== 'message' || store[m.id]) return; var e = JSON.parse(m.message); e.ms = m.time * 1000; store[m.id] = e; added++; } catch (x) {}   // ntfy's own time, not the visitor's clock
+      });
+      if (added) saveEv();
+      ntfyOk = true; return added;
+    }).catch(function () { ntfyOk = false; return 0; });
+  }
+  function drawWeb() {
+    var a = A.analyse(store, Date.now(), range ? range * A.DAY : 0);
+    $('vt').innerHTML = tile(n(a.visitors), 'People who visited', 'Visitors who touched the page (pointer, key, touch, scroll or click), data-centre networks removed')
+      + tile(n(a.downloadPeople), 'People who downloaded')
+      + tile(a.visitors ? pct(a.conversion) : '–', 'Visitors who downloaded')
+      + tile(n(a.returning), 'Came back another day')
+      + tile(n(a.installViews), 'Saw the Install section')
+      + tile(n(a.unconfirmed), 'Loaded, no sign of a person', 'Not counted as people: no pointer, key, touch, scroll or click was ever seen');
+    var days = a.days.slice(-30), mx = Math.max.apply(null, [1].concat(days.map(function (d) { return d.visitors; })));
+    $('days').innerHTML = days.map(function (d) { return '<div title="' + d.day + ': ' + d.visitors + ' people, ' + d.downloaders + ' downloaded"><b style="height:' + (d.visitors / mx * 100) + '%"></b><b class="d" style="height:' + (d.downloaders / mx * 100) + '%"></b></div>'; }).join('');
+    $('d0').textContent = days.length ? days[0].day : ''; $('d1').textContent = days.length ? days[days.length - 1].day : '';
+    list('tCountry', a.countries); list('tSrc', a.sources); list('tSys', a.systems); list('tBr', a.browsers);
+    rows('dls', a.downloads.slice(0, 50).map(function (d) {
+      var p = d.place ? [d.place.city, d.place.region, d.place.country].filter(Boolean).join(', ') : 'unknown';
+      return '<tr><td>' + esc(fmt(d.ms)) + '<div class="dim small">' + ago(d.ms) + '</div></td><td>' + esc(d.what) + '</td><td>' + esc(p) + '</td><td>' + esc(d.sys + (d.br ? ' / ' + d.br : '')) + '</td><td>' + esc(d.src || 'direct / unknown') + '</td></tr>';
+    }), 5, 'No website download in this time.');
+    $('autoSum').textContent = 'Website visits filtered out as automated: ' + a.automated + ' visitor' + (a.automated === 1 ? '' : 's') + ', ' + a.automatedEvents + ' events';
+    rows('auto', a.automatedList.map(function (p) { return '<tr><td>' + esc(p.net || 'unknown network') + '</td><td>' + esc(p.country) + '</td><td class="n">' + p.events + '</td><td>' + esc(ago(p.last)) + '</td></tr>'; }), 4, 'None.');
+    var all = A.analyse(store, Date.now(), 0);
+    $('health').innerHTML = 'The website tracker has saved <b>' + n(all.saved) + '</b> events' + (all.firstEvent ? ' from ' + esc(fmt(all.firstEvent)) + ' to ' + esc(fmt(all.lastEvent)) : '') + '. '
+      + 'ntfy.sh keeps new events for only 12 hours, so open this page at least once a day (or let the daily check run); anything older than that which was never saved is gone, so website numbers can only be too low, never made up. '
+      + (ntfyOk === false ? '<span class="warn">ntfy.sh did not answer just now; showing saved events.</span> ' : '')
+      + 'A "person" is a random id kept in one browser: the same human on two browsers counts twice. The GitHub and Marketplace numbers come from those sites and are exact counts of files fetched, not of people.';
+  }
+
+  /* ---------- GitHub files, Marketplace, repo ---------- */
+  function files() {
+    return ghJ(R + '/releases?per_page=100').then(function (rels) {
+      var total = 0, out = [];
+      rels.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; out.push({ name: a.name, tag: rel.tag_name, at: Date.parse(a.created_at), size: a.size, dl: a.download_count }); }); });
+      out.sort(function (x, y) { return y.dl - x.dl || y.at - x.at; });
+      counts.gh = total;
+      rows('files', out.map(function (f) { return '<tr><td>' + esc(f.name) + '</td><td>' + esc(f.tag) + '</td><td>' + esc(fmt(f.at)) + '</td><td class="n">' + kb(f.size) + '</td><td class="n">' + n(f.dl) + '</td></tr>'; }), 5, 'No release files.');
+    }).catch(function () { counts.gh = null; rows('files', [], 5, 'GitHub did not answer; try Refresh in a minute.'); });
+  }
+  function market() {
     return timed('https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json;api-version=3.0-preview.1' },
       body: JSON.stringify({ filters: [{ criteria: [{ filterType: 7, value: EXT }], pageSize: 1 }], flags: 914 })
     }).then(function (r) { return r.json(); }).then(function (j) {
-      var st = {};
-      (j.results[0].extensions[0].statistics || []).forEach(function (x) { st[x.statisticName] = x.value; });
-      return Math.round(st.install || 0);
+      var x = j.results[0].extensions[0], st = {};
+      (x.statistics || []).forEach(function (s) { st[s.statisticName] = s.value; });
+      counts.vsm = Math.round(st.install || 0);
+      var v = x.versions && x.versions[0];
+      $('mk').innerHTML = tile(n(counts.vsm), 'Marketplace installs') + tile(n(Math.round(st.updateCount || 0)), 'Updates by existing users')
+        + tile(st.ratingcount ? (st.averagerating || 0).toFixed(1) + ' (' + n(st.ratingcount) + ')' : 'none yet', 'Rating (how many)')
+        + tile(v ? esc(v.version) : '–', 'Add-on version' + (v && v.lastUpdated ? ', ' + fmt(Date.parse(v.lastUpdated)) : ''));
+    }).catch(function () { counts.vsm = null; $('mk').innerHTML = '<div class="dim small">The Marketplace did not answer.</div>'; });
+  }
+  function repo() {
+    var cells = [];
+    return ghJ(R).then(function (j) {
+      cells.push(tile(n(j.stargazers_count), 'Stars'), tile(n(j.forks_count), 'Forks'), tile(n(j.subscribers_count), 'Watching'), tile(n(j.open_issues_count), 'Open issues and pull requests'));
+    }).catch(function () { cells.push('<div class="dim small">GitHub did not answer.</div>'); }).then(function () {
+      if (!gkey()) return;
+      return Promise.all([ghJ(R + '/traffic/views'), ghJ(R + '/traffic/clones')]).then(function (r) {
+        cells.push(tile(n(r[0].uniques), 'People who opened the repo page (14 days)'), tile(n(r[1].uniques), 'Unique clones (14 days, bots included)'));
+        $('keyNote').textContent = 'GitHub key saved in this browser.';
+      }).catch(function (e) { $('keyNote').innerHTML = '<span class="warn">GitHub refused the key (' + esc(e.message) + '). It needs the rights shown above.</span>'; });
+    }).then(function () { $('gh').innerHTML = cells.join(''); });
+  }
+  function skipped() {
+    var c = [];
+    return Promise.all([
+      getJ('https://api.npmjs.org/downloads/point/1000-01-01:2030-01-01/mirror-for-claude').then(function (j) { c.push(tile(n(j.downloads), 'npm downloads (mirrors and bots included)')); }).catch(function () { c.push(tile('–', 'npm did not answer')); }),
+      getJ('https://open-vsx.org/api/' + EXT.replace('.', '/')).then(function (j) { c.push(tile(n(j.downloadCount || 0), 'Open VSX downloads (mirrors and bots included)')); }).catch(function () { c.push(tile('–', 'Open VSX did not answer')); })
+    ]).then(function () { $('skip').innerHTML = c.join(''); });
+  }
+  function drawHero() {
+    // each source keeps its own last good value, so one site being busy never blanks the other
+    var c = {}; try { c = JSON.parse(localStorage[CACHE] || '{}') || {}; } catch (e) { c = {}; }
+    var stale = [];
+    ['gh', 'vsm'].forEach(function (k) {
+      if (typeof counts[k] === 'number') c[k] = { v: counts[k], ms: Date.now() };
+      else if (c[k] && typeof c[k].v === 'number') stale.push((k === 'gh' ? 'GitHub' : 'The Marketplace') + ' did not answer; its number is from ' + ago(c[k].ms));
     });
+    try { localStorage[CACHE] = JSON.stringify(c); } catch (e) {}
+    var g = c.gh ? c.gh.v : null, m = c.vsm ? c.vsm.v : null;
+    $('sGh').textContent = g == null ? '–' : n(g); $('sVsm').textContent = m == null ? '–' : n(m);
+    $('num').textContent = g == null || m == null ? (g == null && m == null ? '–' : n((g || 0) + (m || 0))) : n(g + m);
+    $('when').innerHTML = stale.length ? '<span class="warn">' + esc(stale.join('. ')) + '</span>' : 'Checked ' + new Date().toLocaleTimeString();
+    if (g == null || m == null) $('when').innerHTML += ' <span class="warn">Total is incomplete.</span>';
   }
-  function show(v, ms, stale) {
-    $('num').textContent = v.toLocaleString();
-    $('when').textContent = (stale ? 'GitHub or the Marketplace did not answer; showing the count from ' : 'Checked ') + new Date(ms).toLocaleTimeString();
-  }
+
   function load() {
     $('when').textContent = 'Checking…';
-    Promise.all([github(), marketplace()]).then(function (r) {
-      var v = r[0] + r[1], ms = Date.now();
-      try { localStorage[CACHE] = JSON.stringify({ v: v, ms: ms }); } catch (e) {}
-      show(v, ms, false);
-    }).catch(function () {
-      var c = null; try { c = JSON.parse(localStorage[CACHE] || 'null'); } catch (e) {}
-      if (c) show(c.v, c.ms, true); else { $('num').textContent = '–'; $('when').textContent = 'Could not reach GitHub or the Marketplace.'; }
-    });
+    counts = { gh: null, vsm: null };
+    return Promise.all([files(), market(), repo(), skipped(), pull()]).then(function () { drawHero(); drawWeb(); });
   }
+
+  document.querySelectorAll('[data-r]').forEach(function (b) {
+    b.onclick = function () { range = +b.dataset.r; document.querySelectorAll('[data-r]').forEach(function (x) { x.classList.toggle('on', x === b); }); drawWeb(); };
+  });
   $('refresh').onclick = load;
-  load();
+  $('save').onclick = function () {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 2, events: store }, null, 1)], { type: 'application/json' }));
+    a.download = 'mirror-admin-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  };
+  $('load').onclick = function () { $('file').click(); };
+  $('file').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    f.text().then(function (t) { var j = JSON.parse(t), ev = j.v === 2 ? j.events || {} : j; Object.keys(ev).forEach(function (k) { if (!store[k]) store[k] = ev[k]; }); saveEv(); drawWeb(); });
+  };
+  $('keySave').onclick = function () { var k = $('key').value.trim(); if (!k) return; try { localStorage[GKEY] = k; } catch (e) {} $('key').value = ''; repo(); };
+  $('keyForget').onclick = function () { try { delete localStorage[GKEY]; } catch (e) {} $('keyNote').textContent = 'Key forgotten.'; repo(); };
+  window.mirrorAdminReady = load().then(function () { document.body.setAttribute('data-ready', '1'); });
 })();
 </script>
 </body>

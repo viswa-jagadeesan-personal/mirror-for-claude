@@ -55,12 +55,14 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
     <div class="sum">
       <div><b id="sWeb">…</b><span>website downloads by verified people</span></div>
       <div><b id="sVsm">…</b><span>VS Code Marketplace installs</span></div>
+      <div><b id="sGh">…</b><span>GitHub release downloads (GitHub's own count)</span></div>
     </div>
-    <p class="small dim" style="margin:14px 0 0">Real people only. A website download counts only when the visitor touched the page and did not come from a data-centre, crawler or archive network. Marketplace installs are counted by VS Code on real machines. GitHub release files, npm and Open VSX cannot be checked for bots, so they are <b>not</b> in this number (see below).</p>
+    <p class="small ok" style="margin:10px 0 0" id="growth"></p>
+    <p class="small dim" style="margin:14px 0 0">Real people only. A website download counts only when the visitor touched the page and did not come from a data-centre, crawler or archive network. Marketplace installs are counted by VS Code on real machines. GitHub's release download count is added as GitHub reports it (GitHub cannot separate bots from people there, so treat it as a ceiling). npm and Open VSX are <b>not</b> added (see below).</p>
   </div>
 
   <div class="card">
-    <h2>Release files on GitHub <span class="dim small">(cannot be checked for bots, not in the number above)</span></h2>
+    <h2>Release files on GitHub <span class="dim small">(GitHub's own count per file)</span></h2>
     <table><thead><tr><th>File</th><th>Release</th><th>Published</th><th class="n">Size</th><th class="n">Downloads</th></tr></thead><tbody id="files"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table>
     <div class="grid" id="mk"></div>
   </div>
@@ -113,7 +115,7 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
   var TOPIC = 'https://ntfy.sh/mfc-dl-2647ab4be10a5120f8';
   var R = 'https://api.github.com/repos/viswa-jagadeesan-personal/mirror-for-claude';
   var EXT = 'viswa-jagadeesan.claude-mini-player';
-  var EVKEY = 'mfc-admin-events', GKEY = 'mfc-admin-gh', CACHE = 'mfc-admin-counts';
+  var EVKEY = 'mfc-admin-events', GKEY = 'mfc-admin-gh', CACHE = 'mfc-admin-counts', HIST = 'mfc-admin-history';
   var store = {}; try { store = JSON.parse(localStorage[EVKEY] || '{}'); } catch (e) { store = {}; }
   var counts = { gh: null, vsm: null }, range = 30, ntfyOk = null;
   var $ = function (id) { return document.getElementById(id); };
@@ -176,14 +178,39 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
   }
 
   /* ---------- GitHub files, Marketplace, repo ---------- */
+  // GitHub answer with a saved copy: an unchanged answer (304) costs nothing against GitHub's limit,
+  // a dropped connection is tried again, and a refusal says why and until when.
+  function ghCached(u, tries) {
+    var ck = 'mfc-admin-etag:' + u, c = null; try { c = JSON.parse(localStorage[ck] || 'null'); } catch (e) {}
+    var h = { Accept: 'application/vnd.github+json' }; if (gkey()) h.Authorization = 'Bearer ' + gkey(); if (c && c.etag) h['If-None-Match'] = c.etag;
+    return timed(u, { headers: h }).then(function (r) {
+      if (r.status === 304 && c) return { body: c.body, link: c.link };
+      if (r.status === 403 || r.status === 429) {
+        var reset = Number(r.headers.get('X-RateLimit-Reset')), e = new Error(reset ? 'GitHub limit reached, back at ' + new Date(reset * 1000).toLocaleTimeString() : 'GitHub refused (HTTP ' + r.status + ')');
+        e.final = true; throw e;
+      }
+      if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status);
+      return r.json().then(function (b) { var o = { body: b, link: r.headers.get('Link') || '' }; try { localStorage[ck] = JSON.stringify({ etag: r.headers.get('ETag'), body: b, link: o.link }); } catch (e) {} return o; });
+    }).catch(function (e) {
+      if (e.final || !tries) throw e;
+      return new Promise(function (res) { setTimeout(res, 1200); }).then(function () { return ghCached(u, tries - 1); });
+    });
+  }
+  function allReleases(u, acc, page) {
+    return ghCached(u, 2).then(function (o) {
+      acc = acc.concat(o.body);
+      var m = /<([^>]+)>; rel="next"/.exec(o.link || '');
+      return m && page < 5 ? allReleases(m[1], acc, page + 1) : acc;
+    });
+  }
   function files() {
-    return ghJ(R + '/releases?per_page=100').then(function (rels) {
+    return allReleases(R + '/releases?per_page=100', [], 1).then(function (rels) {
       var total = 0, out = [];
       rels.forEach(function (rel) { rel.assets.forEach(function (a) { total += a.download_count; out.push({ name: a.name, tag: rel.tag_name, at: Date.parse(a.created_at), size: a.size, dl: a.download_count }); }); });
       out.sort(function (x, y) { return y.dl - x.dl || y.at - x.at; });
       counts.gh = total;
       rows('files', out.map(function (f) { return '<tr><td>' + esc(f.name) + '</td><td>' + esc(f.tag) + '</td><td>' + esc(fmt(f.at)) + '</td><td class="n">' + kb(f.size) + '</td><td class="n">' + n(f.dl) + '</td></tr>'; }), 5, 'No release files.');
-    }).catch(function () { counts.gh = null; rows('files', [], 5, 'GitHub did not answer; try Refresh in a minute.'); });
+    }).catch(function (e) { counts.gh = null; counts.ghErr = e.message; rows('files', [], 5, esc(e.message) + '. The last good count is kept; press Refresh later.'); });
   }
   function market() {
     return timed('https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery', {
@@ -221,19 +248,35 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
   function drawHero() {
     var web = A.analyse(store, Date.now(), 0).downloadPeople;
     var c = {}; try { c = JSON.parse(localStorage[CACHE] || '{}') || {}; } catch (e) { c = {}; }
-    if (typeof counts.vsm === 'number') c.vsm = { v: counts.vsm, ms: Date.now() };
+    var stale = [];
+    ['gh', 'vsm'].forEach(function (k) {
+      if (typeof counts[k] === 'number') c[k] = { v: counts[k], ms: Date.now() };
+      else if (c[k]) stale.push((k === 'gh' ? (counts.ghErr || 'GitHub did not answer') : 'The Marketplace did not answer') + '; its number is from ' + ago(c[k].ms));
+      else stale.push((k === 'gh' ? (counts.ghErr || 'GitHub did not answer') : 'The Marketplace did not answer') + ', so it is missing from the total');
+    });
     try { localStorage[CACHE] = JSON.stringify(c); } catch (e) {}
-    var m = c.vsm ? c.vsm.v : null, note = '';
-    if (typeof counts.vsm !== 'number') note = m == null ? 'The Marketplace did not answer, so its installs are missing from the total.' : 'The Marketplace did not answer; its number is from ' + ago(c.vsm.ms) + '.';
-    $('sWeb').textContent = n(web); $('sVsm').textContent = m == null ? '–' : n(m);
-    $('num').textContent = n(web + (m || 0));
-    $('when').innerHTML = note ? '<span class="warn">' + esc(note) + '</span>' : 'Checked ' + new Date().toLocaleTimeString();
+    var g = c.gh ? c.gh.v : null, m = c.vsm ? c.vsm.v : null;
+    $('sWeb').textContent = n(web); $('sVsm').textContent = m == null ? '–' : n(m); $('sGh').textContent = g == null ? '–' : n(g);
+    $('num').textContent = n(web + (m || 0) + (g || 0));
+    $('when').innerHTML = stale.length ? '<span class="warn">' + esc(stale.join('. ')) + '.</span>' : 'Checked ' + new Date().toLocaleTimeString();
     if (ntfyOk === false) $('when').innerHTML += ' <span class="warn">Website tracker did not answer; showing saved events.</span>';
+    growth(web + (m || 0) + (g || 0), stale.length === 0);
+  }
+  // every complete check is remembered in this browser, so the page can say how much the total grew
+  function growth(total, complete) {
+    var h = []; try { h = JSON.parse(localStorage[HIST] || '[]') || []; } catch (e) { h = []; }
+    if (complete && (!h.length || h[h.length - 1].v !== total)) { h.push({ ms: Date.now(), v: total }); h = h.slice(-200); try { localStorage[HIST] = JSON.stringify(h); } catch (e) {} }
+    var day = Date.now() - 86400000, week = Date.now() - 7 * 86400000;
+    var at = function (t) { var r = null; h.forEach(function (x) { if (x.ms <= t) r = x; }); return r; };
+    var d = at(day), w = at(week), parts = [];
+    if (d) parts.push((total - d.v >= 0 ? '+' : '') + (total - d.v) + ' in the last 24 hours');
+    if (w) parts.push((total - w.v >= 0 ? '+' : '') + (total - w.v) + ' in the last 7 days');
+    $('growth').textContent = parts.length ? parts.join(' · ') : (h.length ? 'First check saved ' + fmt(h[0].ms) + '; growth shows once there is a day of history.' : '');
   }
 
   function load() {
     $('when').textContent = 'Checking…';
-    counts = { gh: null, vsm: null };
+    counts = { gh: null, vsm: null, ghErr: '' };
     return Promise.all([files(), market(), repo(), skipped(), pull()]).then(function () { drawHero(); drawWeb(); });
   }
 

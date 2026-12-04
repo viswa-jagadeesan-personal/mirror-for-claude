@@ -3,6 +3,10 @@
 Changes to the **Mirror** button add-on. Newest first. The player the button
 opens has its own list: [CHANGELOG.md on GitHub](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/blob/HEAD/CHANGELOG.md).
 
+## 0.3.8 (2026-12-04)
+
+- Listing only: clearer description, search keywords and a questions-and-answers section so people find the add-on. No change in behaviour.
+
 ## With player 1.5.2 (2026-12-04)
 
 - **Fork session from here** in the player opens the forked chat in Claude's

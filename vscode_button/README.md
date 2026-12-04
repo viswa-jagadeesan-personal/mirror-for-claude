@@ -80,6 +80,20 @@ Click **Mirror** in the status bar. It opens the best player for your system: th
 
 ---
 
+## ❓ Questions people ask
+
+**How do I get a notification when Claude Code finishes?** Install this add-on, run the installer once, click **Mirror**. You get a chime and a desktop alert when a chat finishes, fails or needs you. Phone alerts use the free ntfy app, Slack, Discord or Teams.
+
+**Can I approve Claude Code commands from my phone?** Yes. Scan the QR code in the player, or turn on phone notifications: **Allow** and **Deny** are buttons in the notification.
+
+**How do I monitor several Claude Code sessions at once?** The player lists every chat, most urgent first, with a tag (Approval, Processing, Done, Waiting) and each step's command and output.
+
+**How do I see my Claude Code usage and limits?** A weekly usage bar, the cost of the task, the 5-hour window and spending caps sit in the player.
+
+**Does it work in Cursor, Windsurf or VSCodium?** Yes, and in JetBrains and plain terminals. It is free for personal use and keeps everything on your computer.
+
+---
+
 ## 🚀 Get started
 
 ![Three steps: install the add-on, run the installer once, click Mirror](images/steps.png)

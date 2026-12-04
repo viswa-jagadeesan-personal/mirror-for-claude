@@ -408,7 +408,7 @@ function nodeTerminal(name, script) {
 // Installed from the store, the add-on is only the button: the player itself
 // is a download. Say so with buttons instead of an error that leads nowhere.
 const SITE = 'https://viswa-jagadeesan-personal.github.io/mirror-for-claude/';
-const ZIP = 'https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip';
+const ZIP = 'https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip';
 async function askForPlayer() {
   const pick = await vscode.window.showInformationMessage(
     'Mirror for Claude: one more step. This button opens the player, which is a small free download. Download it, unzip it, then choose its folder here.',

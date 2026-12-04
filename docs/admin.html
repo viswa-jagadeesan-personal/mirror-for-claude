@@ -55,10 +55,10 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
     <div class="sum">
       <div><b id="sWeb">…</b><span>website downloads by verified people</span></div>
       <div><b id="sVsm">…</b><span>VS Code Marketplace installs</span></div>
-      <div><b id="sGh">…</b><span>GitHub release downloads (GitHub's own count)</span></div>
+      <div><b id="sGh">…</b><span>GitHub release files fetched (raw, bots and repeats included; <b>not</b> in the total)</span></div>
     </div>
     <p class="small ok" style="margin:10px 0 0" id="growth"></p>
-    <p class="small dim" style="margin:14px 0 0">Real people only. A website download counts only when the visitor touched the page and did not come from a data-centre, crawler or archive network. Marketplace installs are counted by VS Code on real machines. GitHub's release download count is added as GitHub reports it (GitHub cannot separate bots from people there, so treat it as a ceiling). npm and Open VSX are <b>not</b> added (see below).</p>
+    <p class="small dim" style="margin:14px 0 0">Real people only. A website download counts only when the visitor touched the page and did not come from a data-centre, crawler or archive network. Marketplace installs are counted by VS Code on real machines. GitHub's own release count is shown for comparison only and is <b>not</b> added: GitHub cannot tell a person from a bot, a scanner or your own test there. Every download link on the website, README and add-on goes through the counted download page, so each real click is in the website number. npm and Open VSX are <b>not</b> added (see below).</p>
   </div>
 
   <div class="card">
@@ -267,15 +267,15 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
     ['gh', 'vsm'].forEach(function (k) {
       if (typeof counts[k] === 'number') c[k] = { v: counts[k], ms: Date.now() };
       else if (c[k]) stale.push((k === 'gh' ? (counts.ghErr || 'GitHub did not answer') : 'The Marketplace did not answer') + '; its number is from ' + ago(c[k].ms));
-      else stale.push((k === 'gh' ? (counts.ghErr || 'GitHub did not answer') : 'The Marketplace did not answer') + ', so it is missing from the total');
+      else stale.push((k === 'gh' ? (counts.ghErr || 'GitHub did not answer') : 'The Marketplace did not answer') + ', so it is not shown');
     });
     try { localStorage[CACHE] = JSON.stringify(c); } catch (e) {}
     var g = c.gh ? c.gh.v : null, m = c.vsm ? c.vsm.v : null;
     $('sWeb').textContent = n(web); $('sVsm').textContent = m == null ? '–' : n(m); $('sGh').textContent = g == null ? '–' : n(g);
-    $('num').textContent = n(web + (m || 0) + (g || 0));
+    $('num').textContent = n(web + (m || 0));
     $('when').innerHTML = stale.length ? '<span class="warn">' + esc(stale.join('. ')) + '.</span>' : 'Checked ' + new Date().toLocaleTimeString();
     if (ntfyOk === false) $('when').innerHTML += ' <span class="warn">Website tracker did not answer; showing saved events.</span>';
-    growth(web + (m || 0) + (g || 0), stale.length === 0);
+    growth(web + (m || 0), stale.length === 0);
   }
   // every complete check is remembered in this browser, so the page can say how much the total grew
   function growth(total, complete) {

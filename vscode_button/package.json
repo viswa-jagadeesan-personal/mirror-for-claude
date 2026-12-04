@@ -42,9 +42,9 @@
           {
             "id": "setup",
             "title": "Set up the player once",
-            "description": "The Mirror button opens a small free player. Download it, unzip it and double-click Install.cmd (Windows), Install.command (macOS) or ./install.sh (Linux). Only Node.js 18 or newer is needed.\n[Download the player](https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip)\nAlready unzipped? [Choose its folder](command:claudeMiniPlayer.chooseFolder)",
+            "description": "The Mirror button opens a small free player. Download it, unzip it and double-click Install.cmd (Windows), Install.command (macOS) or ./install.sh (Linux). Only Node.js 18 or newer is needed.\n[Download the player](https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip)\nAlready unzipped? [Choose its folder](command:claudeMiniPlayer.chooseFolder)",
             "media": { "image": "images/steps.png", "altText": "Three steps: install the add-on, run the installer once, click Mirror" },
-            "completionEvents": ["onCommand:claudeMiniPlayer.chooseFolder", "onLink:https://github.com/viswa-jagadeesan-personal/mirror-for-claude/releases/latest/download/mirror-for-claude.zip"]
+            "completionEvents": ["onCommand:claudeMiniPlayer.chooseFolder", "onLink:https://viswa-jagadeesan-personal.github.io/mirror-for-claude/get.html?f=mirror-for-claude.zip"]
           },
           {
             "id": "open",

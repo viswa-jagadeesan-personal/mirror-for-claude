@@ -122,12 +122,12 @@ async function pageTest(chrome) {
     if (vals) {
       const num = vals.num.replace(/,/g, '');
       ok(/^[0-9]+$/.test(num), 'page run ' + i + ': hero number is "' + vals.num + '"');
-      ok(Number(vals.web) + Number(vals.vsm) + Number(vals.gh) === Number(num), 'page run ' + i + ': hero ' + vals.num + ' is not website ' + vals.web + ' + Marketplace ' + vals.vsm + ' + GitHub ' + vals.gh);
+      ok(Number(vals.web) + Number(vals.vsm) === Number(num), 'page run ' + i + ': hero ' + vals.num + ' is not website ' + vals.web + ' + Marketplace ' + vals.vsm);
       if (total != null) ok(Number(vals.gh) === total, 'page run ' + i + ': GitHub tile ' + vals.gh + ' differs from the API total ' + total);
       if (total != null) ok(vals.filesum === total, 'page run ' + i + ': file table adds to ' + vals.filesum + ', the GitHub API says ' + total);
       ok(!/Loading…/.test(vals.text), 'page run ' + i + ': something still says Loading');
       ok(/GitHub release files/.test(vals.text) && /Website visitors/.test(vals.text) && /Left out of the number/.test(vals.text), 'page run ' + i + ': a section is missing');
-      console.log('page run ' + i + ': ' + (fail === before ? 'ok' : 'FAILED') + '  hero ' + vals.num + ' = website ' + vals.web + ' + Marketplace ' + vals.vsm + ' + GitHub ' + vals.gh + ', ' + vals.files + ' file rows');
+      console.log('page run ' + i + ': ' + (fail === before ? 'ok' : 'FAILED') + '  hero ' + vals.num + ' = website ' + vals.web + ' + Marketplace ' + vals.vsm + ' (GitHub raw ' + vals.gh + ' not added), ' + vals.files + ' file rows');
     }
   }
   srv.close();

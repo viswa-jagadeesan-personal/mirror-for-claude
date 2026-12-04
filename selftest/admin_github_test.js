@@ -75,7 +75,7 @@ async function runCase(name, c, i, srv) {
   ok(vals && vals.ready === '1', tag + 'page did not finish');
   if (vals) {
     ok(Number(vals.gh) === c.expect, tag + 'GitHub tile ' + vals.gh + ', expected ' + c.expect);
-    ok(Number(vals.num) === c.expect + 2, tag + 'hero ' + vals.num + ', expected ' + (c.expect + 2));
+    ok(Number(vals.num) === 2, tag + 'hero ' + vals.num + ', expected 2 (Marketplace only; GitHub raw count is not added)');
     if (c.warn) ok(c.warn.test(vals.when) || c.warn.test(vals.files), tag + 'reason not shown: ' + vals.when);
     ok(/alice/.test(vals.ppl) && /bob/.test(vals.ppl) && /carol/.test(vals.ppl) && vals.ppl.indexOf('bot[bot]') < 0 && vals.ppl.indexOf('viswa-jagadeesan-personal') < 0, tag + 'GitHub people list wrong: ' + vals.ppl.split(String.fromCharCode(10)).join(' '));
     if (name === 'cached') ok(state.calls >= 1, tag + 'no request was sent');

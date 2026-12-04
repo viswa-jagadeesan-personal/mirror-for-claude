@@ -48,7 +48,7 @@ function run() {
   ok(a.sources.some(r => r[0] === 'reddit.com'), 'source reddit.com read from referrer');
   ok(a.days.reduce((s, x) => s + x.downloaders, 0) === 2, 'per-day downloaders sum 2');
   ok(a.saved === Object.keys(store).length, 'saved count');
-  ok(A.isDatacentre('Amazon.com, Inc.') && A.isDatacentre('DigitalOcean, LLC') && !A.isDatacentre('Bharti Airtel Ltd.') && !A.isDatacentre('Jio') && !A.isDatacentre(''), 'network rules');
+  ok(A.isDatacentre('Internet Archive') && A.isDatacentre('Amazon.com, Inc.') && A.isDatacentre('DigitalOcean, LLC') && !A.isDatacentre('Bharti Airtel Ltd.') && !A.isDatacentre('Jio') && !A.isDatacentre(''), 'network rules');
   return JSON.stringify([a.visitors, a.downloadPeople, a.downloads.map(d => d.ms), a.countries, a.days]);
 }
 
@@ -107,7 +107,7 @@ async function pageTest(chrome) {
       let id = 0; const wait = {}; ws.onmessage = m => { const j = JSON.parse(m.data); if (wait[j.id]) wait[j.id](j.result); };
       const cmd = (method, params) => new Promise(r => { wait[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
       await cmd('Page.navigate', { url });
-      const expr = "JSON.stringify({ready:document.body.getAttribute('data-ready'),num:document.getElementById('num').textContent,gh:document.getElementById('sGh').textContent,vsm:document.getElementById('sVsm').textContent,files:document.querySelectorAll('#files tr').length,text:document.body.innerText,err:window.__err||''})";
+      const expr = "JSON.stringify({ready:document.body.getAttribute('data-ready'),num:document.getElementById('num').textContent,gh:document.getElementById('sWeb').textContent,filesum:[].slice.call(document.querySelectorAll('#files tr td:last-child')).reduce(function(s,td){return s+(parseInt(td.textContent.replace(/,/g,''),10)||0)},0),vsm:document.getElementById('sVsm').textContent,files:document.querySelectorAll('#files tr').length,text:document.body.innerText,err:window.__err||''})";
       for (let t = 0; t < 80; t++) { await sleep(500); const r = await cmd('Runtime.evaluate', { expression: expr }); try { vals = JSON.parse(r.result.value); } catch (e) {} if (vals && vals.ready === '1') break; }
       await cmd('Browser.close').catch(() => {});
     } catch (e) { console.log('  page run ' + i + ' error: ' + e); }
@@ -119,11 +119,11 @@ async function pageTest(chrome) {
     if (vals) {
       const num = vals.num.replace(/,/g, '');
       ok(/^[0-9]+$/.test(num), 'page run ' + i + ': hero number is "' + vals.num + '"');
-      ok(Number(vals.gh) + Number(vals.vsm) === Number(num), 'page run ' + i + ': hero ' + vals.num + ' is not GitHub ' + vals.gh + ' + Marketplace ' + vals.vsm);
-      if (total != null) ok(Number(vals.gh) === total, 'page run ' + i + ': GitHub ' + vals.gh + ' differs from the API total ' + total);
+      ok(Number(vals.gh) + Number(vals.vsm) === Number(num), 'page run ' + i + ': hero ' + vals.num + ' is not website people ' + vals.gh + ' + Marketplace ' + vals.vsm);
+      if (total != null) ok(vals.filesum === total, 'page run ' + i + ': file table adds to ' + vals.filesum + ', the GitHub API says ' + total);
       ok(!/Loading…/.test(vals.text), 'page run ' + i + ': something still says Loading');
       ok(/GitHub release files/.test(vals.text) && /Website visitors/.test(vals.text) && /Left out of the number/.test(vals.text), 'page run ' + i + ': a section is missing');
-      console.log('page run ' + i + ': ' + (fail === before ? 'ok' : 'FAILED') + '  hero ' + vals.num + ' = GitHub ' + vals.gh + ' + Marketplace ' + vals.vsm + ', ' + vals.files + ' file rows');
+      console.log('page run ' + i + ': ' + (fail === before ? 'ok' : 'FAILED') + '  hero ' + vals.num + ' = website people ' + vals.gh + ' + Marketplace ' + vals.vsm + ', ' + vals.files + ' file rows');
     }
   }
   srv.close();

@@ -53,14 +53,14 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
     <div class="lbl">People who downloaded</div>
     <div class="val" id="num">…</div>
     <div class="sum">
-      <div><b id="sGh">…</b><span>GitHub release files</span></div>
+      <div><b id="sWeb">…</b><span>website downloads by verified people</span></div>
       <div><b id="sVsm">…</b><span>VS Code Marketplace installs</span></div>
     </div>
-    <p class="small dim" style="margin:14px 0 0">Real downloads only: npm and Open VSX are not added (mostly bots and mirrors, see below). No site can tell two downloads by one person apart, so this is a ceiling for people, never more.</p>
+    <p class="small dim" style="margin:14px 0 0">Real people only. A website download counts only when the visitor touched the page and did not come from a data-centre, crawler or archive network. Marketplace installs are counted by VS Code on real machines. GitHub release files, npm and Open VSX cannot be checked for bots, so they are <b>not</b> in this number (see below).</p>
   </div>
 
   <div class="card">
-    <h2>Every file, straight from GitHub and the Marketplace</h2>
+    <h2>Release files on GitHub <span class="dim small">(cannot be checked for bots, not in the number above)</span></h2>
     <table><thead><tr><th>File</th><th>Release</th><th>Published</th><th class="n">Size</th><th class="n">Downloads</th></tr></thead><tbody id="files"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table>
     <div class="grid" id="mk"></div>
   </div>
@@ -219,19 +219,16 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
     ]).then(function () { $('skip').innerHTML = c.join(''); });
   }
   function drawHero() {
-    // each source keeps its own last good value, so one site being busy never blanks the other
+    var web = A.analyse(store, Date.now(), 0).downloadPeople;
     var c = {}; try { c = JSON.parse(localStorage[CACHE] || '{}') || {}; } catch (e) { c = {}; }
-    var stale = [];
-    ['gh', 'vsm'].forEach(function (k) {
-      if (typeof counts[k] === 'number') c[k] = { v: counts[k], ms: Date.now() };
-      else if (c[k] && typeof c[k].v === 'number') stale.push((k === 'gh' ? 'GitHub' : 'The Marketplace') + ' did not answer; its number is from ' + ago(c[k].ms));
-    });
+    if (typeof counts.vsm === 'number') c.vsm = { v: counts.vsm, ms: Date.now() };
     try { localStorage[CACHE] = JSON.stringify(c); } catch (e) {}
-    var g = c.gh ? c.gh.v : null, m = c.vsm ? c.vsm.v : null;
-    $('sGh').textContent = g == null ? '–' : n(g); $('sVsm').textContent = m == null ? '–' : n(m);
-    $('num').textContent = g == null || m == null ? (g == null && m == null ? '–' : n((g || 0) + (m || 0))) : n(g + m);
-    $('when').innerHTML = stale.length ? '<span class="warn">' + esc(stale.join('. ')) + '</span>' : 'Checked ' + new Date().toLocaleTimeString();
-    if (g == null || m == null) $('when').innerHTML += ' <span class="warn">Total is incomplete.</span>';
+    var m = c.vsm ? c.vsm.v : null, note = '';
+    if (typeof counts.vsm !== 'number') note = m == null ? 'The Marketplace did not answer, so its installs are missing from the total.' : 'The Marketplace did not answer; its number is from ' + ago(c.vsm.ms) + '.';
+    $('sWeb').textContent = n(web); $('sVsm').textContent = m == null ? '–' : n(m);
+    $('num').textContent = n(web + (m || 0));
+    $('when').innerHTML = note ? '<span class="warn">' + esc(note) + '</span>' : 'Checked ' + new Date().toLocaleTimeString();
+    if (ntfyOk === false) $('when').innerHTML += ' <span class="warn">Website tracker did not answer; showing saved events.</span>';
   }
 
   function load() {

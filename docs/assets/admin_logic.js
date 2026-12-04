@@ -8,7 +8,7 @@
 
   // Networks of hosting companies, scanners and link-preview robots: real people almost never
   // browse from these, so their visits are listed as automated, not as people.
-  var DATACENTRE = /hetzner|amazon|\baws\b|google cloud|googleusercontent|digitalocean|\bovh|linode|akamai|vultr|microsoft corp|azure|alibaba|tencent|oracle|cloudflare|contabo|leaseweb|scaleway|choopa|m247|datacamp|colocrossing|psychz|quadranet|serverius|ionos|hostinger|packet host|equinix|zscaler|netcraft|facebook|meta platforms|censys|shodan|palo alto|stretchoid|ahrefs|semrush|hosting|datacenter|data center/i;
+  var DATACENTRE = /hetzner|amazon|\baws\b|google cloud|googleusercontent|digitalocean|\bovh|linode|akamai|vultr|microsoft corp|azure|alibaba|tencent|oracle|cloudflare|contabo|leaseweb|scaleway|choopa|m247|datacamp|colocrossing|psychz|quadranet|serverius|ionos|hostinger|packet host|equinix|zscaler|netcraft|facebook|meta platforms|internet archive|archive.org|common crawl|bytedance|baidu|yandex|petalbot|censys|shodan|palo alto|stretchoid|ahrefs|semrush|hosting|datacenter|data center/i;
   var DOWNLOAD_GAP = 30000;            // the same person asking for the same file twice within 30 s is one download
   var DAY = 86400000;
 

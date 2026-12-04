@@ -49,6 +49,9 @@ function run() {
   ok(a.days.reduce((s, x) => s + x.downloaders, 0) === 2, 'per-day downloaders sum 2');
   ok(a.saved === Object.keys(store).length, 'saved count');
   ok(A.isDatacentre('Internet Archive') && A.isDatacentre('Amazon.com, Inc.') && A.isDatacentre('DigitalOcean, LLC') && !A.isDatacentre('Bharti Airtel Ltd.') && !A.isDatacentre('Jio') && !A.isDatacentre(''), 'network rules');
+  const gp = A.githubPeople({ stars: [{ login: 'Alice', type: 'User' }, { login: 'dependabot[bot]', type: 'Bot' }, { login: 'viswa-jagadeesan-personal', type: 'User' }], watchers: [{ login: 'alice', type: 'User' }, { login: 'zed', type: 'User' }], forks: [{ owner: { login: 'bob', type: 'User' } }, { owner: { login: 'x[bot]' } }], issues: [{ user: { login: 'Carol', type: 'User' } }, { user: { login: 'bob' }, pull_request: {} }, { user: null }] }, 'Viswa-Jagadeesan-Personal');
+  ok(gp.length === 4 && gp.map(x => x.login).join() === 'Alice,zed,bob,Carol', 'github people: ' + gp.map(x => x.login).join());
+  ok(gp[0].how.join() === 'starred,watching' && gp[2].how.join() === 'forked,opened a pull request', 'github people actions: ' + JSON.stringify(gp.map(x => x.how)));
   return JSON.stringify([a.visitors, a.downloadPeople, a.downloads.map(d => d.ms), a.countries, a.days]);
 }
 

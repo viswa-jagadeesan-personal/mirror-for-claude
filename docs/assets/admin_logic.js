@@ -87,6 +87,24 @@
     };
   }
 
-  var api = { analyse: analyse, isDatacentre: isDatacentre, dayKey: dayKey, DAY: DAY };
+  // Real GitHub accounts that did something on the repo, from GitHub's own API. GitHub marks robot
+  // accounts (type "Bot" or a login ending in [bot]); the owner's own account is left out.
+  // parts: { stars: [user], watchers: [user], forks: [repo with owner], issues: [issue or pull request with user] }
+  function githubPeople(parts, owner) {
+    var seen = {}, order = [];
+    function add(u, how) {
+      if (!u || !u.login || u.type === 'Bot' || /bot\]$/i.test(u.login) || u.login.toLowerCase() === String(owner).toLowerCase()) return;
+      var k = u.login.toLowerCase();
+      if (!seen[k]) { seen[k] = { login: u.login, url: u.html_url || 'https://github.com/' + u.login, how: [] }; order.push(k); }
+      if (seen[k].how.indexOf(how) < 0) seen[k].how.push(how);
+    }
+    (parts.stars || []).forEach(function (u) { add(u, 'starred'); });
+    (parts.watchers || []).forEach(function (u) { add(u, 'watching'); });
+    (parts.forks || []).forEach(function (r) { add(r && r.owner, 'forked'); });
+    (parts.issues || []).forEach(function (i) { add(i && i.user, i && i.pull_request ? 'opened a pull request' : 'opened an issue'); });
+    return order.map(function (k) { return seen[k]; });
+  }
+
+  var api = { analyse: analyse, githubPeople: githubPeople, isDatacentre: isDatacentre, dayKey: dayKey, DAY: DAY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MFCAdmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

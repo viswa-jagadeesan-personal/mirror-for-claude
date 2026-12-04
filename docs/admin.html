@@ -94,6 +94,12 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
   </div>
 
   <div class="card">
+    <h2>Real people on GitHub <span class="dim small">(accounts from GitHub's API; bots and you left out)</span></h2>
+    <div class="grid" id="ppl"></div>
+    <table><thead><tr><th>Account</th><th>What they did</th></tr></thead><tbody id="pplRows"></tbody></table>
+  </div>
+
+  <div class="card">
     <h2>Left out of the number, on purpose</h2>
     <div class="grid" id="skip"></div>
     <p class="small dim" style="margin:8px 0 0">npm counts registry mirrors and scanners; Open VSX is crawled by mirrors and security tools. Neither can be turned into people, so they are shown here only so nothing is hidden.</p>
@@ -238,6 +244,15 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
       }).catch(function (e) { $('keyNote').innerHTML = '<span class="warn">GitHub refused the key (' + esc(e.message) + '). It needs the rights shown above.</span>'; });
     }).then(function () { $('gh').innerHTML = cells.join(''); });
   }
+  function people() {
+    var get = function (p) { return ghCached(R + p, 2).then(function (o) { return o.body; }).catch(function () { return null; }); };
+    return Promise.all([get('/stargazers?per_page=100'), get('/subscribers?per_page=100'), get('/forks?per_page=100'), get('/issues?state=all&per_page=100')]).then(function (r) {
+      if (r.some(function (x) { return !Array.isArray(x); })) { rows('pplRows', [], 2, 'GitHub did not answer for every list (' + (counts.ghErr || 'busy') + '); not shown rather than shown wrong.'); $('ppl').innerHTML = ''; return; }
+      var p = A.githubPeople({ stars: r[0], watchers: r[1], forks: r[2], issues: r[3] }, 'viswa-jagadeesan-personal');
+      $('ppl').innerHTML = tile(n(p.length), 'Different GitHub accounts') + tile(n(r[0].length), 'Stars') + tile(n(r[2].length), 'Forks') + tile(n(r[3].filter(function (i) { return !i.pull_request; }).length), 'Issues');
+      rows('pplRows', p.map(function (x) { return '<tr><td><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.login) + '</a></td><td>' + esc(x.how.join(', ')) + '</td></tr>'; }), 2, 'No other GitHub account has starred, forked, watched or opened an issue yet.');
+    });
+  }
   function skipped() {
     var c = [];
     return Promise.all([
@@ -277,7 +292,7 @@ details summary { cursor:pointer; color:var(--dim); } details[open] summary { ma
   function load() {
     $('when').textContent = 'Checking…';
     counts = { gh: null, vsm: null, ghErr: '' };
-    return Promise.all([files(), market(), repo(), skipped(), pull()]).then(function () { drawHero(); drawWeb(); });
+    return Promise.all([files(), market(), repo(), people(), skipped(), pull()]).then(function () { drawHero(); drawWeb(); });
   }
 
   document.querySelectorAll('[data-r]').forEach(function (b) {

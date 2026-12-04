@@ -50,6 +50,10 @@ async function runCase(name, c, i, srv) {
         if (r.status === 304) return done(304, {}); if (r.status) return done(r.status, r.headers, '{}');
         return done(200, { 'Content-Type': 'application/json', ETag: '"x' + state.calls + '"', Link: r.link || '' }, JSON.stringify(r.body));
       }
+      if (u.includes('/stargazers')) return json([{ login: 'alice', type: 'User' }, { login: 'bot[bot]', type: 'Bot' }]);
+      if (u.includes('/subscribers')) return json([{ login: 'alice', type: 'User' }]);
+      if (u.includes('/forks')) return json([{ owner: { login: 'bob', type: 'User' } }]);
+      if (u.includes('/issues')) return json([{ user: { login: 'carol', type: 'User' } }, { user: { login: 'viswa-jagadeesan-personal' } }]);
       if (u.startsWith('https://api.github.com/repos/')) return json({ stargazers_count: 0, forks_count: 0, subscribers_count: 1, open_issues_count: 0 });
       if (u.includes('marketplace.visualstudio.com')) return json({ results: [{ extensions: [{ statistics: [{ statisticName: 'install', value: 2 }], versions: [{ version: '0.3.8', lastUpdated: '2026-12-01T00:00:00Z' }] }] }] });
       if (u.includes('api.npmjs.org')) return json({ downloads: 1 });
@@ -61,7 +65,7 @@ async function runCase(name, c, i, srv) {
     await cmd('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     await cmd('Page.addScriptToEvaluateOnNewDocument', { source: "try{if(!sessionStorage.__seeded){sessionStorage.__seeded=1;" + c.seed + "}}catch(e){}" });
     await cmd('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + '/admin.html' });
-    const expr = "JSON.stringify({ready:document.body.getAttribute('data-ready'),num:document.getElementById('num').textContent,gh:document.getElementById('sGh').textContent,when:document.getElementById('when').textContent,files:document.getElementById('files').innerText,ls:Object.keys(localStorage).join(','),seeded:String(sessionStorage.__seeded)})";
+    const expr = "JSON.stringify({ready:document.body.getAttribute('data-ready'),num:document.getElementById('num').textContent,gh:document.getElementById('sGh').textContent,when:document.getElementById('when').textContent,files:document.getElementById('files').innerText,ppl:document.getElementById('pplRows').innerText,ls:Object.keys(localStorage).join(','),seeded:String(sessionStorage.__seeded)})";
     for (let t = 0; t < 60; t++) { await sleep(400); const r = await cmd('Runtime.evaluate', { expression: expr }); try { vals = JSON.parse(r.result.value); } catch (e) {} if (vals && vals.ready === '1') break; }
     await cmd('Browser.close').catch(() => {});
   } catch (e) { console.log('  ' + name + ' run ' + i + ' error: ' + e); }
@@ -73,6 +77,7 @@ async function runCase(name, c, i, srv) {
     ok(Number(vals.gh) === c.expect, tag + 'GitHub tile ' + vals.gh + ', expected ' + c.expect);
     ok(Number(vals.num) === c.expect + 2, tag + 'hero ' + vals.num + ', expected ' + (c.expect + 2));
     if (c.warn) ok(c.warn.test(vals.when) || c.warn.test(vals.files), tag + 'reason not shown: ' + vals.when);
+    ok(/alice/.test(vals.ppl) && /bob/.test(vals.ppl) && /carol/.test(vals.ppl) && vals.ppl.indexOf('bot[bot]') < 0 && vals.ppl.indexOf('viswa-jagadeesan-personal') < 0, tag + 'GitHub people list wrong: ' + vals.ppl.split(String.fromCharCode(10)).join(' '));
     if (name === 'cached') ok(state.calls >= 1, tag + 'no request was sent');
   }
   console.log(name + ' run ' + i + ': ' + (fail === before ? 'ok' : 'FAILED') + (vals ? '  GitHub ' + vals.gh + ', hero ' + vals.num + (fail === before ? '' : '  [keys: ' + vals.ls + ' seeded=' + vals.seeded + ' when=' + vals.when + ']') : ''));
